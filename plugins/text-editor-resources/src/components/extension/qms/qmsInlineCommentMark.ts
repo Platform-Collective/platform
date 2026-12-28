@@ -138,17 +138,20 @@ export const QMSInlineCommentMark = Mark.create<QMSInlineCommentMarkOptions>({
       new Plugin({
         key: new PluginKey('handle-qms-inline-comment-click-plugin'),
         props: {
-          handleClick (view, pos) {
-            const marks = view.state.selection.$head
-              .marks()
-              .filter((mark) => mark.type.name === qmsInlineCommentMarkName)
+          handleDOMEvents: {
+            click (view, event) {
+              if (view.dom.ownerDocument.getSelection()?.isCollapsed === false) return false
 
-            const uuids = marks
-              .map((mark) => mark.attrs[qmsInlineCommentMarkName])
-              .filter((uuid) => uuid !== null && uuid !== undefined && uuid.length > 0)
-
-            if (uuids.length !== 0) {
-              options.onNodeClicked?.(uuids)
+              // Selection can still point elsewhere, particularly in a read-only document.
+              const uuids = new Set<string>()
+              for (const target of event.composedPath()) {
+                if (target === view.dom) break
+                if (!(target instanceof Element)) continue
+                const uuid = target.getAttribute(qmsInlineCommentMarkName)
+                if (uuid !== null && uuid !== '') uuids.add(uuid)
+              }
+              if (uuids.size > 0) options.onNodeClicked?.([...uuids])
+              return false
             }
           }
         }
