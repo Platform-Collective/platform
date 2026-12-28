@@ -6,6 +6,17 @@ import { writable } from 'svelte/store'
 import MobileNavigation from '../components/MobileNavigation.svelte'
 
 const inboxText = 'Ein besonders langer übersetzter Posteingangstitel'
+const inbox: Application = {
+  _id: 'workbench:application:Inbox' as Application['_id'],
+  _class: 'workbench:class:Application' as Application['_class'],
+  space: 'core:space:Model' as Application['space'],
+  modifiedBy: 'test:person' as Application['modifiedBy'],
+  modifiedOn: 0,
+  alias: 'inbox',
+  label: 'inbox' as Application['label'],
+  icon: 'icon:inbox' as Application['icon'],
+  hidden: false
+}
 
 jest.mock('@hcengineering/platform', () => ({
   translateCB: (label: string, _params: unknown, _language: string, callback: (text: string) => void) => {
@@ -35,7 +46,7 @@ test('the compact Inbox label exposes its full translation on hover and as link 
     target,
     props: {
       issues: undefined,
-      inbox: { alias: 'inbox', label: 'inbox' } as Application,
+      inbox,
       activeAlias: 'inbox',
       unread: true,
       moreOpen: false,
