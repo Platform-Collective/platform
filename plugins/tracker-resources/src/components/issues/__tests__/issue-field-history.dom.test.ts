@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import type { Issue, IssueFieldHistoryResult } from '@hcengineering/tracker'
+import { IssuePriority, type Issue, type IssueFieldHistoryResult } from '@hcengineering/tracker'
 import { tick } from 'svelte'
 import IssueStatusActivity from '../IssueStatusActivity.svelte'
 
@@ -12,7 +12,7 @@ const mockPage: IssueFieldHistoryResult = {
       modifiedOn: 1766582400000,
       modifiedBy: 'test-user' as IssueFieldHistoryResult['events'][number]['modifiedBy'],
       field: 'priority',
-      current: 1
+      current: IssuePriority.Urgent
     },
     {
       tx: 'clear-estimate' as IssueFieldHistoryResult['events'][number]['tx'],
@@ -26,16 +26,13 @@ const mockPage: IssueFieldHistoryResult = {
 const mockDomainRequest = jest.fn(async (_domain: string, _params: unknown) => ({ value: mockPage }))
 
 jest.mock('@hcengineering/core', () => ({
+  ...jest.requireActual('@hcengineering/core'),
   __esModule: true,
   default: { class: { Tx: 'transaction', TxCreateDoc: 'create', TxUpdateDoc: 'update' } }
 }))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({ query: jest.fn() }),
   getClient: () => ({ domainRequest: mockDomainRequest })
-}))
-jest.mock('@hcengineering/tracker', () => ({
-  issueFieldHistoryDomain: 'tracker-issue-field-history',
-  issuePriorityLabels: { 1: 'Urgent', 2: 'High' }
 }))
 jest.mock('@hcengineering/ui', () => {
   const component = jest.requireActual('./FieldHistoryLabelFixture.svelte').default
@@ -57,10 +54,13 @@ jest.mock('@hcengineering/view-resources', () => ({
 jest.mock('../../../plugin', () => ({
   __esModule: true,
   default: {
+    icon: {},
     string: {
       StatusHistory: 'Status history',
       IssueFieldHistory: 'Field history',
       Priority: 'Priority',
+      Urgent: 'Urgent',
+      High: 'High',
       Estimation: 'Estimation',
       TimeSpendHours: 'Hours'
     }
@@ -93,7 +93,7 @@ it('loads field events only when the issue history is opened', async () => {
     expect(disclosure.textContent).toMatch(/Estimation:\s*—/)
 
     const [priorityEvent] = mockPage.events
-    mockDomainRequest.mockResolvedValueOnce({ value: { events: [{ ...priorityEvent, current: 2 }] } })
+    mockDomainRequest.mockResolvedValueOnce({ value: { events: [{ ...priorityEvent, current: IssuePriority.High }] } })
     disclosure.open = false
     disclosure.dispatchEvent(new Event('toggle'))
     disclosure.open = true
