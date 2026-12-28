@@ -3,6 +3,7 @@
     "Department": "Departman",
     "ParentDepartmentLabel": "Üst departman",
     "Structure": "Yapı",
+    "Organization": "Organizasyon",
     "CreateDepartment": "Departman oluştur",
     "CreateDepartmentLabel": "Departman",
     "DepartmentPlaceholder": "Departman",

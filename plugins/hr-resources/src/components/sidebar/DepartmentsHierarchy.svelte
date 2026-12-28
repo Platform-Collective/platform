@@ -21,6 +21,7 @@
   import { Action, IconEdit } from '@hcengineering/ui'
   import { getActions as getContributedActions, TreeElement } from '@hcengineering/view-resources'
   import hr from '../../plugin'
+  import { getRootDepartmentLabel } from '../../department-name'
 
   export let departments: Ref<Department>[]
   export let descendants: Map<Ref<Department>, Department[]>
@@ -66,7 +67,8 @@
     <TreeElement
       _id={department._id}
       icon={hr.icon.Department}
-      title={department.name}
+      label={getRootDepartmentLabel(department)}
+      title={getRootDepartmentLabel(department) === undefined ? department.name : undefined}
       selected={selected === department._id}
       isFold
       empty={desc.length === 0}

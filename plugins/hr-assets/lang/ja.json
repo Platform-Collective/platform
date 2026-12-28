@@ -3,6 +3,7 @@
     "Department": "部署",
     "ParentDepartmentLabel": "親部署",
     "Structure": "組織図",
+    "Organization": "組織",
     "CreateDepartment": "部署を作成",
     "CreateDepartmentLabel": "部署",
     "DepartmentPlaceholder": "部署",

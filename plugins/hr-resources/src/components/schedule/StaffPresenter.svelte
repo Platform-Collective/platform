@@ -20,6 +20,7 @@
   import { getClient } from '@hcengineering/presentation'
   import { Label } from '@hcengineering/ui'
   import { DocNavLink } from '@hcengineering/view-resources'
+  import { getRootDepartmentLabel } from '../../department-name'
 
   export let value: Staff
 
@@ -47,8 +48,13 @@
         </div>
         {#await getDepartment(value) then department}
           {#if department}
+            {@const rootLabel = getRootDepartmentLabel(department)}
             <div class="member-department text-md">
-              {department.name}
+              {#if rootLabel !== undefined}
+                <Label label={rootLabel} />
+              {:else}
+                {department.name}
+              {/if}
             </div>
           {/if}
         {/await}

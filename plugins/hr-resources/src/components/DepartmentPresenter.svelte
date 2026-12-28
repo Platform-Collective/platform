@@ -14,10 +14,18 @@
 -->
 <script lang="ts">
   import { Department } from '@hcengineering/hr'
+  import { Label } from '@hcengineering/ui'
+  import { getRootDepartmentLabel } from '../department-name'
 
   export let value: Department
+
+  $: rootLabel = getRootDepartmentLabel(value)
 </script>
 
 <span>
-  {value.name}
+  {#if rootLabel !== undefined}
+    <Label label={rootLabel} />
+  {:else}
+    {value.name}
+  {/if}
 </span>

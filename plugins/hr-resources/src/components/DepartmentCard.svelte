@@ -20,6 +20,7 @@
   import { getClient } from '@hcengineering/presentation'
   import { Button, IconAdd, Label, closeTooltip, eventToHTMLElement, showPopup } from '@hcengineering/ui'
   import { openDoc, showMenu } from '@hcengineering/view-resources'
+  import { getRootDepartmentLabel } from '../department-name'
   import hr from '../plugin'
   import { addMember } from '../utils'
   import CreateDepartment from './CreateDepartment.svelte'
@@ -31,6 +32,7 @@
   export let allEmployees: WithLookup<Staff>[] = []
 
   $: currentDescendants = descendants.get(value._id) ?? []
+  $: rootLabel = getRootDepartmentLabel(value)
 
   const client = getClient()
 
@@ -120,7 +122,11 @@
       <Avatar size={'medium'} person={value} icon={hr.icon.Department} name={value.name} />
       <div class="flex-row ml-2 mr-4">
         <div class="fs-title">
-          {value.name}
+          {#if rootLabel !== undefined}
+            <Label label={rootLabel} />
+          {:else}
+            {value.name}
+          {/if}
         </div>
         <Label label={hr.string.MemberCount} params={{ count: activeMembers.length }} />
       </div>
