@@ -91,6 +91,6 @@
   <Duration value={st.duration} />
 {/each}
 
-{#key [issue._id, issue.space]}
+{#key JSON.stringify([issue._id, issue.space])}
   <IssueFieldHistory issueId={issue._id} />
 {/key}

@@ -58,7 +58,9 @@
   }
 
   function onToggle(event: Event): void {
-    if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open && !loaded) void loadPage()
+    if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open && (!loaded || unavailable)) {
+      void loadPage(nextCursor)
+    }
   }
 </script>
 
