@@ -36,12 +36,19 @@ describe('selection of readable UI text', () => {
 
   it.each([
     ['packages/ui/src/components/Status.svelte', '.container'],
-    ['packages/presentation/src/components/MessageBox.svelte', '.msgbox-container'],
+    ['packages/presentation/src/components/MessageBox.svelte', '.msgbox-container']
   ])('allows reading and copying text in %s', (file, selector) => {
     const component = readFileSync(resolve(root, file), 'utf8')
     const style = component.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1]
     if (style === undefined) throw new Error(`Missing style: ${file}`)
     expect(selection(compileString(style).css, selector)).toBe('text')
+  })
+
+  it('lets the pointer reach text underneath a plain tooltip', () => {
+    const component = readFileSync(resolve(root, 'packages/ui/src/components/TooltipInstance.svelte'), 'utf8')
+    const style = component.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1]
+    if (style === undefined) throw new Error('Missing tooltip style')
+    expect(compileString(style).css).toMatch(/\.tooltip\s*\{[^}]*pointer-events:\s*none;/)
   })
 
   it.each([
