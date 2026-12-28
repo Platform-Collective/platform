@@ -114,6 +114,37 @@ test('discards an outdated empty response before showing the latest result', asy
   }
 })
 
+test('ignores a stale category response after the query changes back', async () => {
+  mockCategories = [mockCategory, mockOtherCategory]
+  const result = { doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }
+  let finishOld: (value: Array<typeof result>) => void = () => {}
+  const oldOther = new Promise<Array<typeof result>>((resolve) => { finishOld = resolve })
+  mockSearch.mockResolvedValue([])
+  mockOtherSearch.mockReset().mockImplementationOnce(async () => await oldOther).mockResolvedValue([])
+  const target = document.createElement('div')
+  document.body.append(target)
+  const popup = new ObjectSearchPopup({ target, props: { query: 'first' } })
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    const input = target.querySelector('input') as HTMLInputElement
+    input.value = 'second'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    input.value = 'first'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(mockOtherSearch).toHaveBeenCalledTimes(3)
+    finishOld([result])
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await tick()
+    expect(target.querySelectorAll('.tab')[0].classList.contains('selected')).toBe(true)
+  } finally {
+    popup.$destroy()
+    target.remove()
+    mockCategories = [mockCategory]
+  }
+})
+
 test.each(['pending', 'failed'])('shows selected category results when another category is %s', async (state) => {
   mockCategories = [mockCategory, mockOtherCategory]
   mockSearch.mockResolvedValue([
