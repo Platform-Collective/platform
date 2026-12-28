@@ -8,7 +8,7 @@ module.exports = {
       preset: 'ts-jest',
       testEnvironment: 'node',
       testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
-      testPathIgnorePatterns: ['.*drawing\\.test\\.ts$', '.*externalGif\\.test\\.ts$', '.*gifSettings\\.test\\.ts$', '.*object-search-popup\\.test\\.ts$'],
+      testPathIgnorePatterns: ['.*drawing\\.test\\.ts$', '.*externalGif\\.test\\.ts$', '.*gifSettings\\.test\\.ts$'],
       moduleNameMapper: {
         '^@hcengineering/platform$': '<rootDir>/node_modules/@hcengineering/platform/src/index.ts'
       }
@@ -40,11 +40,20 @@ module.exports = {
       displayName: 'svelte-dom',
       preset: 'ts-jest',
       testEnvironment: 'jsdom',
-      testMatch: ['**/externalGif.test.ts', '**/gifSettings.test.ts', '**/object-search-popup.test.ts'],
+      testMatch: ['**/externalGif.test.ts', '**/gifSettings.test.ts'],
       transform: {
         '^.+\\.ts$': 'ts-jest',
         '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
       },
+      transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+    },
+    // Object search popup with the real Svelte compiler and runtime.
+    {
+      displayName: 'object-search',
+      preset: 'ts-jest',
+      testEnvironment: 'jsdom',
+      testMatch: ['**/src/__tests__/object-search-popup.dom.ts'],
+      transform: { '^.+\\.ts$': 'ts-jest', '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs' },
       transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
     }
   ]
