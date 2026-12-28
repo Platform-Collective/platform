@@ -25,11 +25,18 @@ test.each([
   const addCollection = jest.fn()
   const file: FileOrBlob = new File(['mail'], name, { type, lastModified: 42 })
 
-  await createAttachment({ addCollection } as unknown as TxOperations, 'file' as Ref<Blob>, name, file, {}, {
-    objectClass: 'issue-class' as Ref<Class<Doc>>,
-    space: 'project' as Ref<Space>,
-    objectId: 'issue' as Ref<Doc>
-  })
+  await createAttachment(
+    { addCollection } as unknown as TxOperations,
+    'file' as Ref<Blob>,
+    name,
+    file,
+    {},
+    {
+      objectClass: 'issue-class' as Ref<Class<Doc>>,
+      space: 'project' as Ref<Space>,
+      objectId: 'issue' as Ref<Doc>
+    }
+  )
 
   expect(addCollection).toHaveBeenCalledWith(
     'attachment',
