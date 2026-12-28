@@ -108,3 +108,37 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
     else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollIntoView)
   }
 })
+
+it('restores the account-wide default when the feed is reopened', async () => {
+  const target = document.createElement('div')
+  const object: Doc = {
+    _id: 'issue' as Doc['_id'],
+    _class: 'issue' as Doc['_class'],
+    space: 'space' as Doc['space'],
+    modifiedOn: 0,
+    modifiedBy: 'person' as Doc['modifiedBy']
+  }
+  const component = new Activity({ target, props: { object, showCommenInput: false } })
+  let reopened: Activity | undefined
+  try {
+    await tick()
+    await tick()
+    const toggle: HTMLButtonElement | null = target.querySelector('[data-id="activity-toggle-all-changes"]')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    toggle?.click()
+    await tick()
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+
+    const newTarget = document.createElement('div')
+    reopened = new Activity({ target: newTarget, props: { object, showCommenInput: false } })
+    await tick()
+    await tick()
+    expect(newTarget.querySelector('[data-id="activity-toggle-all-changes"]')?.getAttribute('aria-expanded')).toBe(
+      'true'
+    )
+  } finally {
+    component.$destroy()
+    reopened?.$destroy()
+    localStorage.clear()
+  }
+})
