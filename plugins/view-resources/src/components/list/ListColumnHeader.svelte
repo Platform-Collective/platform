@@ -16,6 +16,7 @@
     minimumColumnWidth,
     minimumRowWidth,
     MIN_COLUMN_WIDTH,
+    MIN_FLEXIBLE_WIDTH,
     splitColumns,
     type ListColumnLayout
   } from './list-columns'
@@ -61,7 +62,7 @@
       {#if key !== '' && !layout.compact && layout.resize !== undefined}
         <ColumnResizeHandle
           {width}
-          minWidth={MIN_COLUMN_WIDTH}
+          minWidth={key === layout.flexibleKey ? MIN_FLEXIBLE_WIDTH : MIN_COLUMN_WIDTH}
           maxWidth={MAX_COLUMN_WIDTH}
           labelledBy={`${id}-${index}`}
           on:preview={(event) => layout.resize?.(key, event.detail, false)}

@@ -55,7 +55,7 @@ const COLUMN_GAP = 8
 const ROW_PADDING = 24
 const MORE_BUTTON_WIDTH = 28
 const ROW_BORDER = 2
-const MIN_FLEXIBLE_WIDTH = 120
+export const MIN_FLEXIBLE_WIDTH = 120
 
 /**
  * Splits the columns with content into those that fit next to the title and those for the "Show more" panel.
@@ -152,7 +152,8 @@ export function mergeColumnModels (models: Iterable<AttributeModel[]>): Attribut
 }
 
 export function columnWidth (key: string, layout: ListColumnLayout): number {
-  return (layout.compact ? layout.compactWidths[key] : layout.widths[key]) ?? layout.defaults[key] ?? 88
+  const width = (layout.compact ? layout.compactWidths[key] : layout.widths[key]) ?? layout.defaults[key] ?? 88
+  return !layout.compact && key === layout.flexibleKey ? Math.max(MIN_FLEXIBLE_WIDTH, width) : width
 }
 
 export function columnFlex (key: string, layout: ListColumnLayout): boolean {
