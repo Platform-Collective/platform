@@ -6,12 +6,13 @@ import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from 
 import { setPlatformStatus, type IntlString } from '@hcengineering/platform'
 import { draftsStore, type KeyedAttribute } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
-import { webcrypto } from 'node:crypto'
 import type { writable } from 'svelte/store'
 import { tick } from 'svelte'
 import AttachmentStyleBoxCollabEditor from '../components/AttachmentStyleBoxCollabEditor.svelte'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
 import { confirmAttachmentUpload } from '../utils'
+
+const { webcrypto } = jest.requireActual<{ webcrypto: Crypto }>('node:crypto')
 
 interface Choice {
   answer: (accepted: boolean) => void
