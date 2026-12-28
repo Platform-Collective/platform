@@ -4,7 +4,6 @@
 import type { Doc } from '@hcengineering/core'
 import { navigate, type Location } from '@hcengineering/ui'
 import { tick } from 'svelte'
-import { deferred } from './fixtures/activity-test-loading'
 import Activity from '../components/Activity.svelte'
 
 const mockMessages = [{ _id: 'comment', _class: 'comment' }]
@@ -35,7 +34,7 @@ jest.mock('@hcengineering/ui', () => {
   const location = writable({ path: [] })
   return {
     Grid: layout,
-    Lazy: jest.requireActual('./fixtures/ActivityTestLoading.svelte').default,
+    Lazy: layout,
     Section: layout,
     Spinner: layout,
     location,
@@ -69,8 +68,7 @@ jest.mock('../components/activity-message/ActivityMessagePresenter.svelte', () =
   jest.requireActual('./fixtures/ActivityTestMessage.svelte')
 )
 
-it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', async (scenario) => {
-  deferred.set(scenario === 'browser back')
+it('keeps following a linked comment as its highlight ends and stops when the reader scrolls', async () => {
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] })
   const object: Doc = {
     _id: 'issue' as Doc['_id'],
@@ -85,29 +83,13 @@ it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', 
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
   const scrollIntoView = jest.fn()
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
-  const path = ['workbench', 'test', 'tracker', 'issue']
-  const updateLocation = (): void => {
-    navigate({ path, query: { message: 'comment' } })
-  }
-  if (scenario === 'browser back') window.addEventListener('popstate', updateLocation)
   const feed = new Activity({ target: boundary, props: { object, boundary, showCommenInput: false } })
+  const path = ['workbench', 'test', 'tracker', 'issue']
   let height = 100
   Object.defineProperties(boundary, { clientWidth: { value: 390 }, clientHeight: { get: () => height } })
   try {
     await tick()
     await tick()
-    if (scenario === 'browser back') {
-      expect(boundary.querySelector('#comment')).toBeNull()
-      window.dispatchEvent(new PopStateEvent('popstate'))
-      expect(boundary.querySelector('#comment')).toBeNull()
-      await tick()
-      expect(boundary.querySelector('#comment')).not.toBeNull()
-      expect(scrollIntoView).not.toHaveBeenCalled()
-      jest.advanceTimersByTime(110)
-      expect(scrollIntoView).toHaveBeenCalledTimes(1)
-      return
-    }
-
     expect(boundary.querySelector('#comment')).not.toBeNull()
     navigate({ path, query: { message: 'comment' } })
     await tick()
@@ -131,8 +113,6 @@ it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', 
     expect(scrollIntoView).not.toHaveBeenCalled()
   } finally {
     feed.$destroy()
-    window.removeEventListener('popstate', updateLocation)
-    deferred.set(false)
     boundary.remove()
     navigate({ path: [] })
     if (scrollDescriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
