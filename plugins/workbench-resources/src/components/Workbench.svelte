@@ -641,7 +641,7 @@
 
     await syncLoc(loc)
     await updateWindowTitle(loc)
-    if (locationToUrl(loc) !== locationToUrl($location)) return
+    if (mobileAdaptive && (isDestroyed || $location !== loc)) return
     checkOnHide()
     if (mobileAdaptive && currentAppAlias === settingId && loc.path[2] === settingId && loc.path[3] === undefined) {
       $deviceInfo.navigator.visible = true
