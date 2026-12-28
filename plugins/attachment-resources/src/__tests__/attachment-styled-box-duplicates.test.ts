@@ -10,6 +10,7 @@ import type { writable } from 'svelte/store'
 import { tick } from 'svelte'
 import AttachmentStyleBoxCollabEditor from '../components/AttachmentStyleBoxCollabEditor.svelte'
 import AttachmentStyledBox from '../components/AttachmentStyledBox.svelte'
+import { confirmAttachmentUpload } from '../utils'
 
 interface Choice {
   answer: (accepted: boolean) => void
@@ -716,4 +717,18 @@ test('skips comparison for a same-size file above the byte cap', async () => {
   } finally {
     box.$destroy()
   }
+})
+
+test('reads an unchanged pending attachment only once across duplicate comparisons', async () => {
+  const size = 1024 * 1024
+  const candidate = new File([new Uint8Array(size)], 'pending.bin')
+  const first = new File([new Uint8Array(size).fill(1)], 'first.bin')
+  const second = new File([new Uint8Array(size).fill(2)], 'second.bin')
+  const signal = new AbortController().signal
+
+  await expect(confirmAttachmentUpload(first, [], [candidate], signal)).resolves.toBe(true)
+  await expect(confirmAttachmentUpload(second, [], [candidate], signal)).resolves.toBe(true)
+
+  expect(setPlatformStatus).not.toHaveBeenCalled()
+  expect(mockReadBytes.mock.calls.filter(([file]) => file === candidate)).toHaveLength(1)
 })
