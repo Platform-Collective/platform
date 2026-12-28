@@ -19,7 +19,7 @@ jest.mock('..', () => ({
 }))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getResource: async (resource: string) => resource === 'other-search' ? mockOtherSearch : mockSearch,
+  getResource: async (resource: string) => (resource === 'other-search' ? mockOtherSearch : mockSearch),
   translateCB: (label: string, _params: unknown, _language: string, set: (value: string) => void) => {
     set(label)
   }
@@ -89,9 +89,11 @@ test('settles an empty query and shows a result after typing again', async () =>
 
 test('discards an outdated empty response before showing the latest result', async () => {
   let finishOld: (value: never[]) => void = () => {}
-  const oldResult = new Promise<never[]>((resolve) => { finishOld = resolve })
+  const oldResult = new Promise<never[]>((resolve) => {
+    finishOld = resolve
+  })
   const result = { doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }
-  mockSearch.mockImplementation(async (_client, query: string) => query === 'old' ? await oldResult : [result])
+  mockSearch.mockImplementation(async (_client, query: string) => (query === 'old' ? await oldResult : [result]))
   const target = document.createElement('div')
   document.body.append(target)
   const popup = new ObjectSearchPopup({ target, props: { query: 'old' } })
@@ -114,7 +116,9 @@ test('discards an outdated empty response before showing the latest result', asy
 
 test.each(['pending', 'failed'])('shows selected category results when another category is %s', async (state) => {
   mockCategories = [mockCategory, mockOtherCategory]
-  mockSearch.mockResolvedValue([{ doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }])
+  mockSearch.mockResolvedValue([
+    { doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }
+  ])
   mockOtherSearch.mockImplementation(async () => {
     if (state === 'failed') throw new Error('Other category failed')
     return await new Promise<never>(() => {})
