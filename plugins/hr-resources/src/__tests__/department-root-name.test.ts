@@ -517,13 +517,19 @@ it.each(PLACEMENTS)(
       expect(view.memberDepartments()).toEqual(['Custom department', 'Organization'])
       expect(view.presenterNames()).toEqual(['Custom department', 'Organization'])
       // The person comes from the department named like the default.
-      expect(await view.moveQuestion('grace', ROOT)).toEqual({ current: 'Organization', department: 'Custom department' })
+      expect(await view.moveQuestion('grace', ROOT)).toEqual({
+        current: 'Organization',
+        department: 'Custom department'
+      })
 
       await view.switchLanguage('en')
       expect(view.treeNames()).toEqual(['Custom department', 'Organization'])
       expect(view.cardNames()).toEqual(['Custom department', 'Organization'])
       expect(view.presenterNames()).toEqual(['Custom department', 'Organization'])
-      expect(await view.moveQuestion('ada', SALES)).toEqual({ current: 'Custom department', department: 'Organization' })
+      expect(await view.moveQuestion('ada', SALES)).toEqual({
+        current: 'Custom department',
+        department: 'Organization'
+      })
     } finally {
       view.destroy()
     }
