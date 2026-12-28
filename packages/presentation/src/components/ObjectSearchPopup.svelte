@@ -142,7 +142,14 @@
     const options = { in: included, nin: excluded }
     const search = await getResource(cat.query)
     const result = await search(client, text, options)
-    if (version !== searchVersion || cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+    if (
+      version !== searchVersion ||
+      cat !== category ||
+      text !== query ||
+      included !== relatedDocuments ||
+      excluded !== ignore
+    )
+      return
 
     items = result
     if (selection >= items.length) selection = 0
@@ -159,7 +166,14 @@
         }
       }
 
-      if (version !== searchVersion || cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+      if (
+        version !== searchVersion ||
+        cat !== category ||
+        text !== query ||
+        included !== relatedDocuments ||
+        excluded !== ignore
+      )
+        return
 
       categoryStatus = { ...newCategoryStatus }
       const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined

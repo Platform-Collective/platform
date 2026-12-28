@@ -118,9 +118,14 @@ test('ignores a stale category response after the query changes back', async () 
   mockCategories = [mockCategory, mockOtherCategory]
   const result = { doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }
   let finishOld: (value: Array<typeof result>) => void = () => {}
-  const oldOther = new Promise<Array<typeof result>>((resolve) => { finishOld = resolve })
+  const oldOther = new Promise<Array<typeof result>>((resolve) => {
+    finishOld = resolve
+  })
   mockSearch.mockResolvedValue([])
-  mockOtherSearch.mockReset().mockImplementationOnce(async () => await oldOther).mockResolvedValue([])
+  mockOtherSearch
+    .mockReset()
+    .mockImplementationOnce(async () => await oldOther)
+    .mockResolvedValue([])
   const target = document.createElement('div')
   document.body.append(target)
   const popup = new ObjectSearchPopup({ target, props: { query: 'first' } })
