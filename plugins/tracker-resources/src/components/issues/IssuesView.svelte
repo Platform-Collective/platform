@@ -62,8 +62,6 @@
   // (without it the Gantt component never renders).
   $: isGanttMode = viewlet?.descriptor === tracker.viewlet.Gantt
   $: isCalendarMode = viewlet?.descriptor === tracker.viewlet.Calendar
-  $: showBoardCount =
-    viewlet?.descriptor === tracker.viewlet.Kanban && (searchRaw.trim() !== '' || $filterStore.length > 0)
   $: if (isGanttMode && viewlet !== undefined) {
     viewOptions = getViewOptions(viewlet, $viewOptionStore)
   }
@@ -77,6 +75,9 @@
   let search = ''
   let searchRaw = ''
   let searchEncoded = ''
+
+  $: showBoardCount =
+    viewlet?.descriptor === tracker.viewlet.Kanban && (searchRaw.trim() !== '' || $filterStore.length > 0)
 
   function onSearchChange(e: CustomEvent<{ raw: string, encoded: string }>): void {
     searchRaw = e.detail.raw
@@ -272,8 +273,7 @@
   <!-- List / Kanban modes: render the chip strip below the SpaceHeader.
        Gantt has its own inline placement inside the search slot above.
        Mounted unconditionally so it stays available the instant the
-       user adds a filter; the visual row hides when $filterStore is
-       empty (via [data-empty='true']). -->
+       user adds a filter. The strip stays visible while showing a board count. -->
   <div
     class="below-header-filters"
     class:with-board-count={showBoardCount}
