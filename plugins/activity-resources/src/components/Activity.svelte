@@ -160,7 +160,7 @@
     if (!visibleMessages.some((message) => message._id === id)) return
 
     function reveal(): boolean {
-      if (pendingFocus !== id || !scrollToMessage(id)) return false
+      if (pendingFocus !== id || !scrollToMessage(id, false, 'nearest')) return false
       focusedMessageId = id
       pendingFocus = undefined
       return true
@@ -178,7 +178,11 @@
     rowObserver = observer
   }
 
-  function scrollToMessage(id: Ref<ActivityMessage> | undefined, withoutAnimation = false): boolean {
+  function scrollToMessage(
+    id: Ref<ActivityMessage> | undefined,
+    withoutAnimation = false,
+    block?: ScrollLogicalPosition
+  ): boolean {
     if (id === undefined || boundary == null || activityBox == null) return false
 
     const row = activityBox.getElementsByClassName('activityMessage').namedItem(id)
@@ -194,7 +198,7 @@
       row.focus({ preventScroll: true })
       row.style.animation = ''
     }
-    row.scrollIntoView({ behavior: 'instant' })
+    row.scrollIntoView({ behavior: 'instant', block })
     return true
   }
 
@@ -215,7 +219,7 @@
       // A little delay to avoid a lot of jumping/twitching
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (shouldScroll) scrollToMessage(selectedMessageId, true)
+        if (shouldScroll) scrollToMessage(selectedMessageId, true, 'nearest')
       }, 300)
     }
 
