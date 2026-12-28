@@ -35,7 +35,7 @@ jest.mock('@hcengineering/presentation', () => ({
 }))
 jest.mock('@hcengineering/tracker', () => ({
   issueFieldHistoryDomain: 'tracker-issue-field-history',
-  issuePriorityLabels: { 1: 'Urgent' }
+  issuePriorityLabels: { 1: 'Urgent', 2: 'High' }
 }))
 jest.mock('@hcengineering/ui', () => {
   const component = jest.requireActual('./FieldHistoryLabelFixture.svelte').default
@@ -91,6 +91,19 @@ it('loads field events only when the issue history is opened', async () => {
     expect(mockDomainRequest).toHaveBeenCalledWith('tracker-issue-field-history', { issueId: issue._id })
     expect(disclosure.textContent).toMatch(/Priority.*Urgent/s)
     expect(disclosure.textContent).toMatch(/Estimation:\s*—/)
+
+    const [priorityEvent] = mockPage.events
+    mockDomainRequest.mockResolvedValueOnce({ value: { events: [{ ...priorityEvent, current: 2 }] } })
+    disclosure.open = false
+    disclosure.dispatchEvent(new Event('toggle'))
+    disclosure.open = true
+    disclosure.dispatchEvent(new Event('toggle'))
+    await tick()
+    await tick()
+    expect(mockDomainRequest).toHaveBeenCalledTimes(2)
+    expect(mockDomainRequest).toHaveBeenLastCalledWith('tracker-issue-field-history', { issueId: issue._id })
+    expect(disclosure.textContent).toMatch(/Priority.*High/s)
+    expect(disclosure.textContent).not.toContain('Urgent')
   } finally {
     component.$destroy()
   }
