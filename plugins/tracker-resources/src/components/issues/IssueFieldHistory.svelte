@@ -30,15 +30,18 @@
   let loaded = false
   let loading = false
   let unavailable = false
+  let requestId = 0
 
   async function loadPage(cursor?: string): Promise<void> {
-    if (loading) return
+    if (cursor !== undefined && loading) return
+    const request = ++requestId
     loading = true
     try {
       const result = await client.domainRequest(issueFieldHistoryDomain, {
         issueId,
         ...(cursor === undefined ? {} : { cursor })
       })
+      if (request !== requestId) return
       const page = result.value as IssueFieldHistoryResult | undefined
       if (page === undefined || page.unsupported !== undefined || !Array.isArray(page.events)) {
         entries = []
@@ -46,14 +49,16 @@
         unavailable = true
         return
       }
-      entries = [...entries, ...page.events]
+      entries = cursor === undefined ? page.events : [...entries, ...page.events]
       nextCursor = page.nextCursor !== cursor ? page.nextCursor : undefined
       unavailable = false
     } catch {
-      unavailable = true
+      if (request === requestId) unavailable = true
     } finally {
-      loaded = true
-      loading = false
+      if (request === requestId) {
+        loaded = true
+        loading = false
+      }
     }
   }
 
@@ -66,8 +71,8 @@
   }
 
   function onToggle(event: Event): void {
-    if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open && (!loaded || unavailable)) {
-      void loadPage(nextCursor)
+    if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open) {
+      void loadPage()
     }
   }
 </script>
