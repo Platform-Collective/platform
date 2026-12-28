@@ -59,7 +59,7 @@
         component={tracker.component.EditIssue}
         shrink={0}
       >
-        <span class="issuePresenterRoot" class:list={kind === 'list'} class:cursor-pointer={!disabled}>
+        <span class="issuePresenterRoot" class:cursor-pointer={!disabled}>
           {#if shouldShowAvatar}
             <div class="icon" use:tooltip={{ label: tracker.string.Issue }}>
               {#if taskType !== undefined}
@@ -93,13 +93,7 @@
     align-items: center;
     flex-shrink: 0;
 
-    &:not(.list) {
-      color: var(--theme-content-color);
-    }
-
-    &.list {
-      color: var(--theme-halfcontent-color);
-    }
+    color: var(--theme-content-color);
 
     .icon {
       margin-right: 0.5rem;
