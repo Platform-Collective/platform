@@ -140,45 +140,52 @@
 
     const client = getClient()
     const options = { in: included, nin: excluded }
-    const search = await getResource(cat.query)
-    const result = await search(client, text, options)
-    if (
-      version !== searchVersion ||
-      cat !== category ||
-      text !== query ||
-      included !== relatedDocuments ||
-      excluded !== ignore
-    )
-      return
+    const isCurrent = (): boolean =>
+      version === searchVersion &&
+      cat === category &&
+      text === query &&
+      included === relatedDocuments &&
+      excluded === ignore
 
-    items = result
+    const searchCategory = async (target: ObjectSearchCategory): Promise<ObjectSearchResult[] | undefined> => {
+      try {
+        const search = await getResource(target.query)
+        if (!isCurrent()) return undefined
+        return await search(client, text, options)
+      } catch (err) {
+        if (isCurrent()) console.error('Error occurred in object search:', err)
+        return undefined
+      }
+    }
+
+    const result = await searchCategory(cat)
+    if (!isCurrent()) return
+
+    items = result ?? []
     if (selection >= items.length) selection = 0
-    completed = { category: cat, query: text, included, excluded }
-    const newCategoryStatus: Record<Ref<ObjectSearchCategory>, number> = { [cat._id]: result.length }
-    categoryStatus = newCategoryStatus
+
+    const status: Record<Ref<ObjectSearchCategory>, number> = {}
+    if (result !== undefined) {
+      status[cat._id] = result.length
+      categoryStatus = { ...categoryStatus, [cat._id]: result.length }
+    }
 
     void (async () => {
+      let failed = result === undefined
       for (const other of categories) {
-        if (other._id !== cat._id) {
-          const searchOther = await getResource(other.query)
-          const otherResult = await searchOther(client, text, options)
-          newCategoryStatus[other._id] = otherResult.length
-        }
+        if (other._id === cat._id) continue
+        const matches = await searchCategory(other)
+        if (!isCurrent()) return
+        if (matches === undefined) failed = true
+        else status[other._id] = matches.length
       }
 
-      if (
-        version !== searchVersion ||
-        cat !== category ||
-        text !== query ||
-        included !== relatedDocuments ||
-        excluded !== ignore
-      )
-        return
-
-      categoryStatus = { ...newCategoryStatus }
-      const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined
+      categoryStatus = status
+      if (result !== undefined && result.length > 0) return
+      const match = categories.find((other) => status[other._id] > 0)
       if (match !== undefined) category = match
-    })().catch((err) => console.error('Error occurred in object search:', err))
+      else if (!failed) completed = { category: cat, query: text, included, excluded }
+    })()
   })
   function scheduleUpdate(
     cat: ObjectSearchCategory | undefined,
@@ -186,6 +193,7 @@
     included: RelatedDocument[] | undefined,
     excluded: RelatedDocument[] | undefined
   ): void {
+    completed = undefined
     void updateItems(cat, text, included, excluded, ++searchVersion)
   }
   $: scheduleUpdate(category, query, relatedDocuments, ignore)
