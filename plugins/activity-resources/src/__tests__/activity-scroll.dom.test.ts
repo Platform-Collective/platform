@@ -197,6 +197,7 @@ class MockQuery {
 
 let Activity: (typeof ActivityModule)['default']
 let mockScrolledIntoView: HTMLElement[] = []
+let mockScrollOptions: ScrollIntoViewOptions[] = []
 let clearMessageInLocation: () => void
 let messageInFocus: Writable<Ref<ActivityMessage> | undefined>
 let feed: SvelteComponent | undefined
@@ -215,8 +216,9 @@ beforeAll(() => {
   // jsdom has no layout. Recording the elements is all the feed needs.
   Object.defineProperty(Element.prototype, 'scrollIntoView', {
     configurable: true,
-    value: function (this: HTMLElement): void {
+    value: function (this: HTMLElement, options: ScrollIntoViewOptions): void {
       mockScrolledIntoView.push(this)
+      mockScrollOptions.push(options)
     }
   })
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: mockScrollTo })
@@ -234,6 +236,7 @@ beforeEach(() => {
   mockQueries.length = 0
   mockScrollTo.mockClear()
   mockScrolledIntoView = []
+  mockScrollOptions = []
 })
 
 afterEach(() => {
@@ -535,6 +538,14 @@ describe('the activity feed in the mobile panel', () => {
     expect(target).toBe(document.activeElement)
     expect(isHighlighted(TARGET)).toBe(true)
     expect(get(messageInFocus)).toBeUndefined()
+  })
+
+  it('reveals the Inbox target at the nearest edge of the viewport', async () => {
+    jest.useFakeTimers()
+    const { target } = await openInboxTarget()
+
+    expect(mockScrolledIntoView).toEqual([target])
+    expect(mockScrollOptions).toEqual([{ block: 'nearest', behavior: 'instant' }])
   })
 
   it('keeps the reading position when only the route or its alias repeats the message', async () => {
