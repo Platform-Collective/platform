@@ -9,7 +9,7 @@
   import IssueFieldHistory from './IssueFieldHistory.svelte'
   import StatusPresenter from './StatusPresenter.svelte'
 
-  export let issue: Issue
+  export let issue: Pick<Issue, '_id' | 'kind' | 'space'>
   export let accentHeader: boolean = false
 
   const query = createQuery()

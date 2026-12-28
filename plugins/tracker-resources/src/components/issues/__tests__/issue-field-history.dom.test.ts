@@ -56,7 +56,11 @@ jest.mock('../StatusPresenter.svelte', () => jest.requireActual('./FieldHistoryL
 
 it('loads field events only when the issue history is opened', async () => {
   const target = document.createElement('div')
-  const issue = { _id: 'issue-1', space: 'project', kind: 'type' } as Issue
+  const issue: Pick<Issue, '_id' | 'space' | 'kind'> = {
+    _id: 'issue-1' as Issue['_id'],
+    space: 'project' as Issue['space'],
+    kind: 'type' as Issue['kind']
+  }
   const component = new IssueStatusActivity({ target, props: { issue } })
   try {
     await tick()

@@ -61,6 +61,10 @@
     return issuePriorityLabels[value as IssuePriority]
   }
 
+  function loadNextPage(): void {
+    void loadPage(nextCursor)
+  }
+
   function onToggle(event: Event): void {
     if (event.currentTarget instanceof HTMLDetailsElement && event.currentTarget.open && (!loaded || unavailable)) {
       void loadPage(nextCursor)
@@ -125,6 +129,6 @@
   {#if loading}
     <Spinner size="small" />
   {:else if nextCursor !== undefined}
-    <Button label={ui.string.ShowMore} kind="ghost" on:click={() => void loadPage(nextCursor)} />
+    <Button label={ui.string.ShowMore} kind="ghost" on:click={loadNextPage} />
   {/if}
 </details>
