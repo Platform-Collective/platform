@@ -1,7 +1,7 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import type { ActivityMessage, WithReferences } from '@hcengineering/activity'
+import type { ActivityMessage } from '@hcengineering/activity'
 import type { Doc } from '@hcengineering/core'
 import { tick } from 'svelte'
 import Activity from '../components/Activity.svelte'
@@ -22,7 +22,9 @@ jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descendi
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {
-      queueMicrotask(() => callback(mockMessages))
+      queueMicrotask(() => {
+        callback(mockMessages)
+      })
       return true
     },
     unsubscribe: jest.fn()
@@ -69,10 +71,14 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
   document.body.appendChild(target)
   const scrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: jest.fn() })
-  const component = new Activity({
-    target: boundary,
-    props: { object: { _id: 'issue', _class: 'issue' } as WithReferences<Doc>, boundary, showCommenInput: false }
-  })
+  const object: Doc = {
+    _id: 'issue' as Doc['_id'],
+    _class: 'issue' as Doc['_class'],
+    space: 'space' as Doc['space'],
+    modifiedOn: 0,
+    modifiedBy: 'person' as Doc['modifiedBy']
+  }
+  const component = new Activity({ target: boundary, props: { object, boundary, showCommenInput: false } })
   const toggle = (): HTMLButtonElement | null => target.querySelector('[data-id="activity-change-run-toggle"]')
   try {
     await tick()

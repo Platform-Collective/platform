@@ -327,7 +327,9 @@ export function combineActivityMessages (
   if (!separateRuns) {
     result.push(...combineActivityUpdates(docUpdateMessages))
   } else {
-    const updates = new Map(docUpdateMessages.map((message) => [message._id, message]))
+    const updates = new Map<Ref<ActivityMessage>, DocUpdateMessage>(
+      docUpdateMessages.map((message) => [message._id, message])
+    )
     let run: DocUpdateMessage[] = []
     function flush (): void {
       if (run.length === 0) return

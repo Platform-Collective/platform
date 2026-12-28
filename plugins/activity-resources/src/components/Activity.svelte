@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import activity, {
+  import type {
     ActivityExtension,
     ActivityMessage,
     ActivityReference,
@@ -26,6 +26,7 @@
   import { onDestroy, onMount, tick } from 'svelte'
 
   import { editingMessageStore, messageInFocus } from '../activity'
+  import activity from '../plugin'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
   import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
   import { activityMessageIncludesId, buildActivityRows } from '../activity-run-utils'
@@ -163,7 +164,7 @@
     isAutoScroll = true
     prevScrollTimestamp = 0
 
-    if (!withoutAnimation) {
+    if (withoutAnimation !== true) {
       restartAnimation(msgElement)
     }
     msgElement.scrollIntoView({ behavior: 'instant' })
@@ -293,11 +294,12 @@
   }
 
   $: isLoading = isMessagesLoading || isRefsLoading
-  $: areMessagesLoaded = !isLoading && filteredMessages.length > 0
-
-  $: if (activityBox && areMessagesLoaded) {
+  async function handleFilteredMessages(event: CustomEvent<DisplayActivityMessage[]>): Promise<void> {
+    filteredMessages = event.detail
+    await tick()
+    if (activityBox === undefined || isLoading || filteredMessages.length === 0) return
     shouldScroll = true
-    void scrollToMessage(selectedMessageId)
+    await scrollToMessage(selectedMessageId)
   }
 
   $: updateActivityMessages(object._id, isNewestFirst ? SortingOrder.Descending : SortingOrder.Ascending)
@@ -348,9 +350,7 @@
     <ActivityFilter
       messages={allMessages}
       {object}
-      on:update={(e) => {
-        filteredMessages = e.detail
-      }}
+      on:update={handleFilteredMessages}
       bind:isNewestFirst
     />
     {#if runs.length > 0}
