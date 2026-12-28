@@ -65,6 +65,31 @@ export async function handleUploadError (err: unknown): Promise<void> {
 const MAX_COMPARISON_BYTES = 32 * 1024 * 1024
 const MAX_COMPARISON_CANDIDATES = 4
 const COMPARISON_TIMEOUT_MS = 5000
+const pendingAttachmentChecksums = new WeakMap<File, Uint8Array>()
+
+async function pendingAttachmentChecksum (
+  file: File,
+  signal: AbortSignal,
+  bytes?: ArrayBuffer
+): Promise<Uint8Array | undefined> {
+  const subtle = globalThis.crypto?.subtle
+  if (subtle === undefined) return undefined
+  signal.throwIfAborted()
+  const cached = pendingAttachmentChecksums.get(file)
+  if (cached !== undefined) return cached
+  try {
+    const input = bytes ?? await file.arrayBuffer()
+    signal.throwIfAborted()
+    const result = new Uint8Array(await subtle.digest('SHA-256', input))
+    signal.throwIfAborted()
+    pendingAttachmentChecksums.set(file, result)
+    return result
+  } catch {
+    signal.throwIfAborted()
+    return undefined
+  }
+}
+
 
 function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): boolean {
   if (actual.length > expected.length - offset) return false
@@ -134,9 +159,18 @@ async function isDuplicateAttachment (
 
   const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
   comparisonSignal.throwIfAborted()
-  const bytes = new Uint8Array(await file.arrayBuffer())
+  const input = await file.arrayBuffer()
+  const bytes = new Uint8Array(input)
+  const checksum = queued.length > 0 ? await pendingAttachmentChecksum(file, comparisonSignal, input) : undefined
   for (const other of queued) {
     comparisonSignal.throwIfAborted()
+    if (checksum !== undefined) {
+      const candidate = await pendingAttachmentChecksum(other, comparisonSignal)
+      if (candidate !== undefined) {
+        if (bytesMatch(checksum, candidate)) return true
+        continue
+      }
+    }
     const candidate = new Uint8Array(await other.arrayBuffer())
     if (candidate.length === bytes.length && bytesMatch(bytes, candidate)) return true
   }
