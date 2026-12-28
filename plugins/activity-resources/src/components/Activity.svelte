@@ -64,11 +64,13 @@
   let activityBox: HTMLElement | undefined
   let selectedMessageId: Ref<ActivityMessage> | undefined = undefined
   let previousLocation: Location | undefined
+  let clearedLinkTarget: Ref<ActivityMessage> | undefined
+  let clearedLinkTimer: ReturnType<typeof setTimeout> | undefined
 
   let shouldScroll = true
   let isAutoScroll = false
   let prevScrollTimestamp = 0
-  let timer: any
+  let timer: ReturnType<typeof setTimeout> | undefined
 
   let prevContainerHeight = -1
   let prevContainerWidth = -1
@@ -85,9 +87,18 @@
   const unsubscribeLocation = location.subscribe((loc) => {
     const id = getMessageFromLoc(loc)
 
+    const clearedLink = isClearedMessageTarget(previousLocation, loc)
+    const previousTarget = selectedMessageId
+    clearClearedLink()
+    clearTimeout(timer)
     if (id === undefined) {
-      // The highlight can clear its URL while the message is still being read.
-      if (resetBoundaryOnNavigation && !isClearedMessageTarget(previousLocation, loc)) boundary?.scrollTo({ top: 0 })
+      if (clearedLink && shouldScroll && previousTarget !== undefined) {
+        clearedLinkTarget = previousTarget
+        // Allow the mobile controls to settle when the highlight leaves the URL.
+        clearedLinkTimer = setTimeout(clearClearedLink, 1500)
+      } else if (resetBoundaryOnNavigation && !clearedLink) {
+        boundary?.scrollTo({ top: 0 })
+      }
       selectedMessageId = undefined
     }
 
@@ -95,35 +106,47 @@
     messageInFocus.set(id)
   })
 
+  function clearClearedLink(): void {
+    clearTimeout(clearedLinkTimer)
+    clearedLinkTarget = undefined
+  }
+
+  function cancelAlignment(): void {
+    shouldScroll = false
+    clearTimeout(timer)
+    clearClearedLink()
+  }
+
+  $: if ($editingMessageStore !== undefined) cancelAlignment()
+
   onMount(() => {
     const scrollBoundary = boundary
     if (scrollBoundary == null) return
 
-    const onWheel = (): void => {
-      shouldScroll = false
-    }
-
     const onScroll = (a: Event): void => {
       const diff = a.timeStamp - prevScrollTimestamp
 
-      if (!isAutoScroll) {
-        shouldScroll = false
-      }
+      if (!isAutoScroll) cancelAlignment()
 
       isAutoScroll = isAutoScroll ? diff < 100 || prevScrollTimestamp === 0 : false
       prevScrollTimestamp = a.timeStamp
     }
 
-    scrollBoundary.addEventListener('wheel', onWheel)
+    scrollBoundary.addEventListener('wheel', cancelAlignment)
+    scrollBoundary.addEventListener('touchmove', cancelAlignment)
+    window.addEventListener('popstate', cancelAlignment)
     scrollBoundary.addEventListener('scroll', onScroll)
     return () => {
-      scrollBoundary.removeEventListener('wheel', onWheel)
+      scrollBoundary.removeEventListener('wheel', cancelAlignment)
+      scrollBoundary.removeEventListener('touchmove', cancelAlignment)
+      window.removeEventListener('popstate', cancelAlignment)
       scrollBoundary.removeEventListener('scroll', onScroll)
     }
   })
 
   onDestroy(() => {
     clearTimeout(timer)
+    clearClearedLink()
     unsubscribe()
     unsubscribeLocation()
   })
@@ -134,16 +157,16 @@
     el.style.animation = ''
   }
 
-  function tryScrollToMessage(delay: number = 100): void {
-    if (timer) {
-      clearTimeout(timer)
-    }
+  function tryScrollToMessage(delay = 100): void {
+    clearTimeout(timer)
     timer = setTimeout(() => {
-      void scrollToMessage(selectedMessageId)
+      if (!shouldScroll) return
+      if (clearedLinkTarget !== undefined) void scrollToMessage(clearedLinkTarget, true)
+      else void scrollToMessage(selectedMessageId)
     }, delay)
   }
 
-  async function scrollToMessage(id?: Ref<ActivityMessage>, withoutAnimation?: boolean): Promise<void> {
+  async function scrollToMessage(id?: Ref<ActivityMessage>, withoutAnimation = false): Promise<void> {
     if (!id || boundary == null || activityBox == null) {
       return
     }
@@ -151,7 +174,7 @@
     const messagesElements = activityBox.getElementsByClassName('activityMessage')
     const msgElement = messagesElements[id as any] as HTMLElement | undefined
 
-    if (msgElement == null && filteredMessages.some((msg) => msg._id === id)) {
+    if (msgElement == null && id !== clearedLinkTarget && filteredMessages.some((msg) => msg._id === id)) {
       tryScrollToMessage()
       return
     } else if (msgElement == null) {
@@ -165,7 +188,7 @@
     if (!withoutAnimation) {
       restartAnimation(msgElement)
     }
-    msgElement.scrollIntoView({ behavior: 'instant' })
+    msgElement.scrollIntoView({ behavior: 'instant', block: id === clearedLinkTarget ? 'nearest' : undefined })
   }
 
   export function onContainerResized(container: HTMLElement): void {
@@ -177,9 +200,8 @@
     }
 
     if (
-      selectedMessageId &&
       container.clientHeight !== prevContainerHeight &&
-      container.clientHeight > prevContainerHeight
+      (clearedLinkTarget !== undefined || (selectedMessageId !== undefined && container.clientHeight > prevContainerHeight))
     ) {
       // A little delay to avoid a lot of jumping/twitching
       tryScrollToMessage(300)
@@ -342,7 +364,7 @@
         <Grid column={1} rowGap={0}>
           {#each filteredMessages as message, index (message._id)}
             {@const canGroup = canGroupMessages(message, filteredMessages[index - 1])}
-            {#if selectedMessageId}
+            {#if selectedMessageId || clearedLinkTarget === message._id}
               <ActivityMessagePresenter
                 value={message}
                 doc={object}
