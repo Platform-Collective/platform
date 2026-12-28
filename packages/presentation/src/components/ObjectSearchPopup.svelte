@@ -78,7 +78,7 @@
       category = categories[0]
     })
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: ObjectSearchResult, changeSize: void }>()
 
   let list: ListView
   let selection = 0
@@ -185,7 +185,7 @@
       </div>
     {/if}
     <div class="tabs">
-      {#each categories as c, i}
+      {#each categories as c, i (c._id)}
         {@const status = categoryStatus[c._id] ?? 0}
         <!-- svelte-ignore a11y-click-events-have-key-events -->
         <!-- svelte-ignore a11y-no-noninteractive-tabindex -->
@@ -198,7 +198,7 @@
           tabindex={i + 1}
           on:click={() => (category = c)}
         >
-          <Icon icon={c.icon} size={'small'} />
+          <Icon icon={c.icon} size="small" />
         </div>
       {/each}
     </div>
@@ -206,8 +206,8 @@
   <div class="pt-2 pb-1 pl-2 pr-2">
     <EditWithIcon
       icon={IconSearch}
-      size={'large'}
-      width={'100%'}
+      size="large"
+      width="100%"
       autoFocus={!$deviceOptionsStore.isMobile}
       bind:value={query}
       placeholder={category?.label}
