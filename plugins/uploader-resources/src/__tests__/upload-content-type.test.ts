@@ -23,6 +23,8 @@ jest.mock('../store', () => ({ trackUpload: jest.fn(), untrackUpload: jest.fn() 
 test.each([
   ['message.msg', '', 'application/vnd.ms-outlook'],
   ['template.oft', 'application/octet-stream', 'application/vnd.ms-outlook'],
+  ['message.eml', '', 'message/rfc822'],
+  ['Message.EML', 'application/octet-stream', 'message/rfc822'],
   ['photo.png', 'image/png', 'image/png']
 ])('stores %s with browser type "%s" as "%s"', async (name, type, expected) => {
   jest.useFakeTimers()
