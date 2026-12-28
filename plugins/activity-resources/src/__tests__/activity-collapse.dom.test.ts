@@ -40,7 +40,8 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/ui', () => {
   const layout = jest.requireActual('./fixtures/ActivityTestLayout.svelte').default
   const { writable } = jest.requireActual('svelte/store')
-  return { Grid: layout, Lazy: layout, Section: layout, Spinner: layout, Label: layout, location: writable({}) }
+  const lazy = jest.requireActual('./fixtures/ActivityTestLazy.svelte').default
+  return { Grid: layout, Lazy: lazy, Section: layout, Spinner: layout, Label: layout, location: writable({}) }
 })
 jest.mock('../plugin', () => ({
   __esModule: true,
@@ -92,6 +93,7 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
     expect(toggle()).not.toBeNull()
     expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
     expect(target.querySelector('#older-change')).toBeNull()
+    expect(target.querySelectorAll('[data-lazy-row]')).toHaveLength(3)
 
     toggle()?.click()
     await tick()
@@ -104,6 +106,7 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
     await tick()
     expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
     expect(target.querySelector('#older-change')).not.toBeNull()
+    expect(target.querySelectorAll('[data-lazy-row]')).toHaveLength(0)
   } finally {
     component.$destroy()
     target.remove()
