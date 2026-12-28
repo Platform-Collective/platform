@@ -7,7 +7,8 @@ import IssueStatusActivity from '../IssueStatusActivity.svelte'
 
 const mockPage: IssueFieldHistoryResult = {
   events: [
-    { tx: 'transaction' as IssueFieldHistoryResult['events'][number]['tx'],
+    {
+      tx: 'transaction' as IssueFieldHistoryResult['events'][number]['tx'],
       modifiedOn: 1766582400000,
       modifiedBy: 'test-user' as IssueFieldHistoryResult['events'][number]['modifiedBy'],
       field: 'priority',
@@ -38,7 +39,8 @@ jest.mock('@hcengineering/view-resources', () => ({
   statusStore: jest.requireActual('svelte/store').writable({ byId: new Map() })
 }))
 jest.mock('../../../plugin', () => ({
-  string: { StatusHistory: 'Status history', IssueFieldHistory: 'Field history', Priority: 'Priority' }
+  __esModule: true,
+  default: { string: { StatusHistory: 'Status history', IssueFieldHistory: 'Field history', Priority: 'Priority' } }
 }))
 jest.mock('../Duration.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
 jest.mock('../StatusPresenter.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
