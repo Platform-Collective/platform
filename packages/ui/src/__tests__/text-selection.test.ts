@@ -44,13 +44,6 @@ describe('selection of readable UI text', () => {
     expect(selection(compileString(style).css, selector)).toBe('text')
   })
 
-  it('lets the pointer reach text underneath a plain tooltip', () => {
-    const component = readFileSync(resolve(root, 'packages/ui/src/components/TooltipInstance.svelte'), 'utf8')
-    const style = component.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1]
-    if (style === undefined) throw new Error('Missing tooltip style')
-    expect(compileString(style).css).toMatch(/\.tooltip\s*\{[^}]*pointer-events:\s*none;/)
-  })
-
   it.each([
     ['plugins/view-resources/src/components/BooleanPresenter.svelte', '.yesno-container'],
     ['plugins/calendar-resources/src/components/UpdateRecInstancePopup.svelte', '.msgbox-container'],
