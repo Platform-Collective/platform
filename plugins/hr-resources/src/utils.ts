@@ -33,6 +33,8 @@ export async function addMember (client: TxOperations, employee?: Employee, valu
       _id: staff.department
     })
     if (current !== undefined) {
+      // A message formats its parameters as given, so the labels are translated here.
+      const [currentName, departmentName] = await Promise.all([getDepartmentName(current), getDepartmentName(value)])
       await new Promise((resolve) => {
         showPopup(
           MessageBox,
@@ -40,10 +42,9 @@ export async function addMember (client: TxOperations, employee?: Employee, valu
             label: hr.string.MoveStaff,
             labelProps: { name: getName(client.getHierarchy(), employee) },
             message: hr.string.MoveStaffDescr,
-            // A message formats its parameters as given, so the label is translated here.
             params: {
-              current: await getDepartmentName(current),
-              department: await getDepartmentName(value)
+              current: currentName,
+              department: departmentName
             },
             action: async () => {
               await client.updateMixin(employee._id, employee._class, employee.space, hr.mixin.Staff, {
