@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc } from '@hcengineering/core'
-import { location, type Location } from '@hcengineering/ui'
+import { navigate, type Location } from '@hcengineering/ui'
 import { tick } from 'svelte'
 import Activity from '../components/Activity.svelte'
 
@@ -31,7 +31,18 @@ jest.mock('@hcengineering/presentation', () => ({
 jest.mock('@hcengineering/ui', () => {
   const layout = jest.requireActual('./fixtures/ActivityTestLayout.svelte').default
   const { writable } = jest.requireActual('svelte/store')
-  return { Grid: layout, Lazy: layout, Section: layout, Spinner: layout, location: writable({ path: [] }) }
+  const location = writable({ path: [] })
+  return {
+    Grid: layout,
+    Lazy: layout,
+    Section: layout,
+    Spinner: layout,
+    location,
+    navigate: (next: Location) => {
+      location.set(next)
+      return true
+    }
+  }
 })
 jest.mock('../activity', () => {
   const { writable } = jest.requireActual('svelte/store')
@@ -79,14 +90,14 @@ it('keeps following a linked comment as its highlight ends and stops when the re
     await tick()
     await tick()
     expect(boundary.querySelector('#comment')).not.toBeNull()
-    location.set({ path, query: { message: 'comment' } })
+    navigate({ path, query: { message: 'comment' } })
     await tick()
     expect(scrollIntoView).toHaveBeenCalled()
 
     feed.onContainerResized(boundary)
     jest.advanceTimersByTime(310)
     scrollIntoView.mockClear()
-    location.set({ path })
+    navigate({ path })
     await tick()
     height = 140
     feed.onContainerResized(boundary)
@@ -102,7 +113,7 @@ it('keeps following a linked comment as its highlight ends and stops when the re
   } finally {
     feed.$destroy()
     boundary.remove()
-    location.set({ path: [] })
+    navigate({ path: [] })
     if (scrollDescriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
     else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', scrollDescriptor)
     jest.useRealTimers()
