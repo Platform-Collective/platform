@@ -281,8 +281,7 @@
   .eventPopup-container {
     display: flex;
     flex-direction: column;
-    max-width: 25rem;
-    min-width: 25rem;
+    width: min(25rem, calc(100vw - 2rem));
     min-height: 0;
     background: var(--theme-popup-color);
     border-radius: 1rem;
