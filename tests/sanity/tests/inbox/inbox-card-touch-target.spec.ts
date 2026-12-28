@@ -47,7 +47,12 @@ async function mountCard (page: Page): Promise<void> {
 }
 
 test.describe('Inbox card selection on touch', () => {
-  test.use({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 } })
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    userAgent: devices['Pixel 7'].userAgent,
+    viewport: { width: 390, height: 844 }
+  })
 
   test('accepts a tap at the lower edge of the enlarged label', async ({ page }) => {
     await mountCard(page)
@@ -61,7 +66,7 @@ test.describe('Inbox card selection on touch', () => {
 })
 
 test.describe('Inbox card selection on desktop', () => {
-  test.use({ ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } })
+  test.use({ viewport: { width: 1440, height: 900 } })
 
   test('keeps the compact label', async ({ page }) => {
     await mountCard(page)
