@@ -78,7 +78,7 @@ async function pendingAttachmentChecksum (
   const cached = pendingAttachmentChecksums.get(file)
   if (cached !== undefined) return cached
   try {
-    const input = bytes ?? await file.arrayBuffer()
+    const input = bytes ?? (await file.arrayBuffer())
     signal.throwIfAborted()
     const result = new Uint8Array(await subtle.digest('SHA-256', input))
     signal.throwIfAborted()
@@ -89,7 +89,6 @@ async function pendingAttachmentChecksum (
     return undefined
   }
 }
-
 
 function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): boolean {
   if (actual.length > expected.length - offset) return false
