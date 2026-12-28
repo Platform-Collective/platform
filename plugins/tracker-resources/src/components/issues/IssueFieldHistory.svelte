@@ -5,7 +5,6 @@
   import { getClient } from '@hcengineering/presentation'
   import {
     issueFieldHistoryDomain,
-    issuePriorityLabels,
     type Issue,
     type IssueFieldHistoryEvent,
     type IssueFieldHistoryField,
@@ -14,6 +13,7 @@
   } from '@hcengineering/tracker'
   import ui, { Button, DatePresenter, Label, Spinner } from '@hcengineering/ui'
   import tracker from '../../plugin'
+  import { issuePriorities } from '../../types'
 
   export let issueId: Ref<Issue>
 
@@ -63,7 +63,7 @@
   }
 
   function priorityLabel(value: number): IntlString | undefined {
-    return issuePriorityLabels[value as IssuePriority]
+    return issuePriorities[value as IssuePriority]?.label
   }
 
   function loadNextPage(): void {
