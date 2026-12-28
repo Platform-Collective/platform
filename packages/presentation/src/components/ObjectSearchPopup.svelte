@@ -48,6 +48,22 @@
   let categoryStatus: Record<Ref<ObjectSearchCategory>, number> = {}
 
   let category: ObjectSearchCategory | undefined
+  let completed:
+    | {
+        category: ObjectSearchCategory
+        query: string
+        included: RelatedDocument[] | undefined
+        excluded: RelatedDocument[] | undefined
+      }
+    | undefined
+  $: noMatches =
+    items.length === 0 &&
+    completed !== undefined &&
+    completed.category === category &&
+    completed.query === query &&
+    completed.included === relatedDocuments &&
+    completed.excluded === ignore
+
   const categoryQuery: DocumentQuery<ObjectSearchCategory> = {
     context: 'search'
   }
@@ -72,6 +88,8 @@
   }
 
   export function onKeyDown(key: KeyboardEvent): boolean {
+    if (items.length === 0) return false
+
     if (key.key === 'ArrowDown') {
       key.stopPropagation()
       key.preventDefault()
@@ -111,47 +129,40 @@
 
   const updateItems = reduceCalls(async function updateItems(
     cat: ObjectSearchCategory | undefined,
-    query: string,
-    relatedDocuments?: RelatedDocument[]
+    text: string,
+    included: RelatedDocument[] | undefined,
+    excluded: RelatedDocument[] | undefined
   ): Promise<void> {
-    if (cat === undefined) {
-      return
-    }
-
-    const newCategoryStatus: Record<Ref<ObjectSearchCategory>, number> = {}
-    const f = await getResource(cat.query)
+    if (cat === undefined) return
 
     const client = getClient()
-    const result = await f(client, query, { in: relatedDocuments, nin: ignore })
-    // We need to sure, results we return is for proper category.
-    if (cat._id === category?._id) {
-      items = result
-      if (selection > items.length) {
-        selection = 0
+    const options = { in: included, nin: excluded }
+    const search = await getResource(cat.query)
+    const result = await search(client, text, options)
+    const newCategoryStatus: Record<Ref<ObjectSearchCategory>, number> = { [cat._id]: result.length }
+
+    for (const other of categories) {
+      if (other._id !== cat._id) {
+        const searchOther = await getResource(other.query)
+        const otherResult = await searchOther(client, text, options)
+        newCategoryStatus[other._id] = otherResult.length
       }
-      newCategoryStatus[cat._id] = result.length
     }
 
-    // Automatic try next category and show available items if so
-    for (const c of categories) {
-      if (c._id !== cat._id) {
-        const ff = await getResource(c.query)
-        const cresult = await ff(client, query, { in: relatedDocuments, nin: ignore })
-        newCategoryStatus[c._id] = cresult.length
-      }
-    }
+    if (cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+
+    items = result
+    if (selection >= items.length) selection = 0
     categoryStatus = newCategoryStatus
 
-    if (items.length === 0) {
-      for (const c of categories) {
-        if (category !== c && (categoryStatus[c._id] ?? 0) > 0) {
-          category = c
-          break
-        }
-      }
+    const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined
+    if (match !== undefined) {
+      category = match
+    } else {
+      completed = { category: cat, query: text, included, excluded }
     }
   })
-  $: void updateItems(category, query, relatedDocuments)
+  $: void updateItems(category, query, relatedDocuments, ignore)
 
   const manager = createFocusManager()
 
@@ -161,7 +172,12 @@
 <FocusHandler {manager} />
 
 <!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
-<form class="antiPopup" on:keydown={onKeyDown} use:resizeObserver={() => dispatch('changeSize')}>
+<form
+  class="antiPopup"
+  on:submit|preventDefault
+  on:keydown={onKeyDown}
+  use:resizeObserver={() => dispatch('changeSize')}
+>
   <div class="ap-menuHeader">
     {#if label}
       <div class="ap-subheader caption">
@@ -195,7 +211,6 @@
       autoFocus={!$deviceOptionsStore.isMobile}
       bind:value={query}
       placeholder={category?.label}
-      on:input={() => updateItems(category, query, relatedDocuments)}
     />
   </div>
   <div class="ap-menuItem separator halfMargin" />
@@ -204,6 +219,11 @@
   </div>
   <div class="ap-scroll">
     <div class="ap-box">
+      {#if noMatches}
+        <div class="ap-subheader" role="status">
+          <Label label={presentation.string.NoMatchesFound} />
+        </div>
+      {/if}
       <!-- svelte-ignore a11y-click-events-have-key-events -->
       <!-- svelte-ignore a11y-no-static-element-interactions -->
       <ListView bind:this={list} bind:selection count={items.length}>
