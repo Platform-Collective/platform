@@ -314,23 +314,45 @@ function wrapMessages (
 
 export function combineActivityMessages (
   messages: ActivityMessage[],
-  sortingOrder: SortingOrder = SortingOrder.Ascending
+  sortingOrder: SortingOrder = SortingOrder.Ascending,
+  separateRuns = false
 ): DisplayActivityMessage[] {
   const client = getClient()
 
   const { uncombined, toCombine } = wrapMessages(client.getHierarchy(), messages)
   const docUpdateMessages = combineByCreateThreshold(toCombine)
+  if (docUpdateMessages.length === 0) return sortActivityMessages(uncombined, sortingOrder)
 
-  if (docUpdateMessages.length === 0) {
-    return sortActivityMessages(uncombined, sortingOrder)
+  const result = [...uncombined]
+  if (!separateRuns) {
+    result.push(...combineActivityUpdates(docUpdateMessages))
+  } else {
+    const updates = new Map(docUpdateMessages.map((message) => [message._id, message]))
+    let run: DocUpdateMessage[] = []
+    function flush (): void {
+      if (run.length === 0) return
+      result.push(...combineActivityUpdates(run))
+      run = []
+    }
+    for (const message of sortActivityMessages([...uncombined, ...docUpdateMessages])) {
+      const update = updates.get(message._id)
+      if (update === undefined || !canCombineMessage(update)) {
+        flush()
+        if (update !== undefined) result.push(update)
+      } else {
+        run.push(update)
+      }
+    }
+    flush()
   }
+  return sortActivityMessages(result, sortingOrder)
+}
+
+function combineActivityUpdates (docUpdateMessages: DocUpdateMessage[]): DisplayActivityMessage[] {
 
   // Only markup is combined per author run, in chronological order. Every other update keeps the
   // generic grouping and the incoming order.
-  const result: Array<DisplayActivityMessage | undefined> = [
-    ...uncombined,
-    ...combineMarkupUpdates(docUpdateMessages.filter(isMarkupUpdate))
-  ]
+  const result: DisplayActivityMessage[] = combineMarkupUpdates(docUpdateMessages.filter(isMarkupUpdate))
 
   const groupedByType: Map<string, DocUpdateMessage[]> = groupByArray(
     docUpdateMessages.filter((message) => !isMarkupUpdate(message)),
@@ -357,10 +379,7 @@ export function combineActivityMessages (
     result.push(...cantMerge)
   }
 
-  return sortActivityMessages(
-    result.filter((msg): msg is DisplayActivityMessage => msg !== undefined),
-    sortingOrder
-  )
+  return result
 }
 
 export function sortActivityMessages<T extends ActivityMessage> (

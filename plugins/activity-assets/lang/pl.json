@@ -1,5 +1,9 @@
 {
   "string": {
+    "ChangesShow": "{count, plural, one {# zmiana} few {# zmiany} many {# zmian} other {# zmiany}} – pokaż",
+    "ChangesHide": "{count, plural, one {# zmiana} few {# zmiany} many {# zmian} other {# zmiany}} – ukryj",
+    "ExpandAllChanges": "Rozwiń wszystkie zmiany",
+    "CollapseAllChanges": "Zwiń wszystkie zmiany",
     "Activity": "Aktywność",
     "Added": "dodano",
     "All": "Wszystkie",

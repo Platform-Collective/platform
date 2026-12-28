@@ -22,13 +22,15 @@
   } from '@hcengineering/activity'
   import { Class, Doc, getCurrentAccount, Ref, SortingOrder } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import { Grid, Lazy, location, Section, Spinner } from '@hcengineering/ui'
-  import { onDestroy, onMount } from 'svelte'
+  import { Grid, Label, location, Section, Spinner } from '@hcengineering/ui'
+  import { onDestroy, onMount, tick } from 'svelte'
 
   import { editingMessageStore, messageInFocus } from '../activity'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
   import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
-  import ActivityMessagePresenter from './activity-message/ActivityMessagePresenter.svelte'
+  import { activityMessageIncludesId, buildActivityRows } from '../activity-run-utils'
+  import ActivityChangeRun from './ActivityChangeRun.svelte'
+  import ActivityFeedMessage from './ActivityFeedMessage.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
   import ActivityFilter from './ActivityFilter.svelte'
   import { Analytics } from '@hcengineering/analytics'
@@ -47,6 +49,10 @@
   let extensions: ActivityExtension[] = []
 
   let filteredMessages: DisplayActivityMessage[] = []
+  let runOwner = object._id
+  let expandedByDefault = false
+  let runOverrides = new Map<string, boolean>()
+  let scrollRequest = 0
   let allMessages: ActivityMessage[] = []
   let messages: ActivityMessage[] = []
   let refs: ActivityReference[] = []
@@ -80,6 +86,7 @@
     if (id === undefined) {
       boundary?.scrollTo({ top: 0 })
       selectedMessageId = undefined
+      scrollRequest++
     }
 
     messageInFocus.set(id)
@@ -109,6 +116,8 @@
   onDestroy(() => {
     unsubscribe()
     unsubscribeLocation()
+    scrollRequest++
+    clearTimeout(timer)
   })
 
   function restartAnimation(el: HTMLElement): void {
@@ -131,13 +140,22 @@
       return
     }
 
-    const messagesElements = activityBox.getElementsByClassName('activityMessage')
-    const msgElement = messagesElements[id as any] as HTMLElement | undefined
+    const request = ++scrollRequest
+    const box = activityBox
+    const displayed = filteredMessages.find((message) => activityMessageIncludesId(message, id))
+    const targetId = displayed?._id ?? id
+    const run = activityRows.find(
+      (row) => row.kind === 'run' && row.messages.some((message) => message._id === targetId)
+    )
+    if (run?.kind === 'run' && !runExpanded(run.key, runOverrides, expandedByDefault)) {
+      setRunExpanded(run.key, true)
+      await tick()
+      if (request !== scrollRequest || activityBox !== box) return
+    }
 
-    if (msgElement == null && filteredMessages.some((msg) => msg._id === id)) {
-      tryScrollToMessage()
-      return
-    } else if (msgElement == null) {
+    const msgElement = box.getElementsByClassName('activityMessage').namedItem(targetId)
+    if (!(msgElement instanceof HTMLElement)) {
+      if (displayed !== undefined) tryScrollToMessage()
       return
     }
 
@@ -173,6 +191,38 @@
   }
 
   let isNewestFirst = getActivityNewestFirst()
+  $: if (runOwner !== object._id) {
+    runOwner = object._id
+    expandedByDefault = false
+    runOverrides = new Map()
+  }
+  $: activityRows = buildActivityRows(filteredMessages, isNewestFirst)
+  $: previousMessages = new Map(filteredMessages.map((message, index) => [message._id, filteredMessages[index - 1]]))
+  $: runs = activityRows.filter((row) => row.kind === 'run')
+  $: allExpanded = runs.length > 0 && runs.every((row) => runExpanded(row.key, runOverrides, expandedByDefault))
+  $: highlightedId = resolveHighlightedId(filteredMessages, selectedMessageId)
+
+  function resolveHighlightedId(
+    messages: DisplayActivityMessage[],
+    selected: Ref<ActivityMessage> | undefined
+  ): Ref<ActivityMessage> | undefined {
+    return selected === undefined
+      ? undefined
+      : messages.find((message) => activityMessageIncludesId(message, selected))?._id
+  }
+
+  function runExpanded(key: string, overrides: ReadonlyMap<string, boolean>, defaultValue: boolean): boolean {
+    return overrides.get(key) ?? defaultValue
+  }
+
+  function setRunExpanded(key: string, expanded: boolean): void {
+    runOverrides = new Map(runOverrides).set(key, expanded)
+  }
+
+  function toggleAllChanges(): void {
+    expandedByDefault = !allExpanded
+    runOverrides = new Map()
+  }
 
   $: extensions = getExtensions(object._class)
 
@@ -222,7 +272,7 @@
       activity.class.ActivityMessage,
       { attachedTo: objectId, space: getSpace(object) },
       (result: ActivityMessage[]) => {
-        messages = combineActivityMessages(result, order)
+        messages = combineActivityMessages(result, order, true)
         isMessagesLoading = false
       },
       {
@@ -303,6 +353,17 @@
       }}
       bind:isNewestFirst
     />
+    {#if runs.length > 0}
+      <button
+        type="button"
+        class="activity-change-toggle"
+        data-id="activity-toggle-all-changes"
+        aria-expanded={allExpanded}
+        on:click={toggleAllChanges}
+      >
+        <Label label={allExpanded ? activity.string.CollapseAllChanges : activity.string.ExpandAllChanges} />
+      </button>
+    {/if}
   </svelte:fragment>
 
   <svelte:fragment slot="content">
@@ -323,28 +384,33 @@
     >
       {#if filteredMessages.length}
         <Grid column={1} rowGap={0}>
-          {#each filteredMessages as message, index (message._id)}
-            {@const canGroup = canGroupMessages(message, filteredMessages[index - 1])}
-            {#if selectedMessageId}
-              <ActivityMessagePresenter
-                value={message}
-                doc={object}
-                hideLink={true}
-                type={canGroup ? 'short' : 'default'}
-                isHighlighted={selectedMessageId === message._id}
-                withShowMore
-              />
-            {:else}
-              <Lazy>
-                <ActivityMessagePresenter
-                  value={message}
-                  doc={object}
-                  hideLink={true}
-                  type={canGroup ? 'short' : 'default'}
-                  isHighlighted={selectedMessageId === message._id}
-                  withShowMore
+          {#each activityRows as row (row.key)}
+            {#if row.kind === 'run'}
+              {@const expanded = runExpanded(row.key, runOverrides, expandedByDefault)}
+              <ActivityChangeRun count={row.count} {expanded} on:toggle={() => setRunExpanded(row.key, !expanded)}>
+                <ActivityFeedMessage
+                  slot="summary"
+                  message={row.latest}
+                  {object}
+                  grouped={false}
+                  highlighted={highlightedId === row.latest._id}
                 />
-              </Lazy>
+                {#each row.messages as message, index (message._id)}
+                  <ActivityFeedMessage
+                    {message}
+                    {object}
+                    grouped={canGroupMessages(message, row.messages[index - 1])}
+                    highlighted={highlightedId === message._id}
+                  />
+                {/each}
+              </ActivityChangeRun>
+            {:else}
+              <ActivityFeedMessage
+                message={row.message}
+                {object}
+                grouped={canGroupMessages(row.message, previousMessages.get(row.message._id))}
+                highlighted={highlightedId === row.message._id}
+              />
             {/if}
           {/each}
         </Grid>
@@ -363,6 +429,21 @@
 </Section>
 
 <style lang="scss">
+  .activity-change-toggle {
+    border: 0;
+    border-radius: var(--small-BorderRadius);
+    padding: 0.25rem 0.5rem;
+    color: var(--global-primary-LinkColor);
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: 0.125rem;
+    }
+  }
+
   .ref-input {
     flex-shrink: 0;
     &.newest-first {
