@@ -351,7 +351,6 @@ export function combineActivityMessages (
 }
 
 function combineActivityUpdates (docUpdateMessages: DocUpdateMessage[]): DisplayActivityMessage[] {
-
   // Only markup is combined per author run, in chronological order. Every other update keeps the
   // generic grouping and the incoming order.
   const result: DisplayActivityMessage[] = combineMarkupUpdates(docUpdateMessages.filter(isMarkupUpdate))

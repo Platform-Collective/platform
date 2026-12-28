@@ -15,9 +15,7 @@ interface ActivityChangeRun {
   count: number
 }
 
-export type ActivityRow =
-  | ActivityChangeRun
-  | { kind: 'message', key: string, message: DisplayActivityMessage }
+export type ActivityRow = ActivityChangeRun | { kind: 'message', key: string, message: DisplayActivityMessage }
 
 function changeMessages (message: DisplayDocUpdateMessage): DisplayDocUpdateMessage[] {
   const pending = [message]

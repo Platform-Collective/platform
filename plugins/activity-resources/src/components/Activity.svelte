@@ -347,12 +347,7 @@
         <Spinner size="small" />
       </div>
     {/if}
-    <ActivityFilter
-      messages={allMessages}
-      {object}
-      on:update={handleFilteredMessages}
-      bind:isNewestFirst
-    />
+    <ActivityFilter messages={allMessages} {object} on:update={handleFilteredMessages} bind:isNewestFirst />
     {#if runs.length > 0}
       <button
         type="button"

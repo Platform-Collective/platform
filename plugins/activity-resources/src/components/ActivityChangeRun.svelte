@@ -26,10 +26,7 @@
     on:click={() => dispatch('toggle')}
   >
     <span aria-hidden="true">{expanded ? '▾' : '▸'}</span>
-    <Label
-      label={expanded ? activity.string.ChangesHide : activity.string.ChangesShow}
-      params={{ count }}
-    />
+    <Label label={expanded ? activity.string.ChangesHide : activity.string.ChangesShow} params={{ count }} />
   </button>
 </div>
 {#if !expanded}

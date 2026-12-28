@@ -14,10 +14,10 @@ const mockMessages = [
   { _id: 'change-with-reply', _class: 'change', action: 'update', replies: 1 }
 ]
 
-jest.mock(
-  '@hcengineering/activity',
-  () => ({ __esModule: true, default: { class: { DocUpdateMessage: 'change' }, icon: {}, string: {} } })
-)
+jest.mock('@hcengineering/activity', () => ({
+  __esModule: true,
+  default: { class: { DocUpdateMessage: 'change' }, icon: {}, string: {} }
+}))
 jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descending: -1 } }))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
