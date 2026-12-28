@@ -33,7 +33,14 @@ jest.mock('@hcengineering/tracker', () => ({
 jest.mock('@hcengineering/ui', () => {
   const component = jest.requireActual('./FieldHistoryLabelFixture.svelte').default
   const { writable } = jest.requireActual('svelte/store')
-  return { Label: component, Row: component, ticker: writable(0), languageStore: writable('en') }
+  return {
+    __esModule: true,
+    default: { string: { NoResults: 'No results', ShowMore: 'Show more' } },
+    Label: component,
+    Row: component,
+    DatePresenter: component,
+    ticker: writable(0)
+  }
 })
 jest.mock('@hcengineering/view-resources', () => ({
   statusStore: jest.requireActual('svelte/store').writable({ byId: new Map() })

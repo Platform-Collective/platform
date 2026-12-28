@@ -205,6 +205,8 @@
     "SearchIssue": "タスクを検索...",
     "SearchMilestone": "マイルストーンを検索...",
     "StatusHistory": "状態履歴",
+    "IssueFieldHistory": "項目の変更履歴",
+    "IssueFieldHistoryUnavailable": "項目の変更履歴を表示できません。",
     "NewSubIssue": "子イシューを追加...",
     "AddLabel": "ラベルを追加",
     "DeleteIssue": "{issueCount, plural, =1 {イシュー} other {イシュー}} を削除",

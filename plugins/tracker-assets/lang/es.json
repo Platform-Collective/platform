@@ -205,6 +205,8 @@
     "SearchIssue": "Buscar tarea...",
     "SearchMilestone": "Buscar hito...",
     "StatusHistory": "Historial de estado",
+    "IssueFieldHistory": "Historial de campos",
+    "IssueFieldHistoryUnavailable": "El historial de campos no está disponible.",
     "NewSubIssue": "Agregar subproblema...",
     "AddLabel": "Agregar etiqueta",
     "DeleteIssue": "Eliminar {issueCount, plural, =1 {problema} other {# problemas}}",

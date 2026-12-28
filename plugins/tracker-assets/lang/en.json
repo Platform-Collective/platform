@@ -232,6 +232,8 @@
     "SearchMilestone": "Search for milestone...",
 
     "StatusHistory": "State History",
+    "IssueFieldHistory": "Field history",
+    "IssueFieldHistoryUnavailable": "Field history is unavailable.",
     "NewSubIssue": "Add sub-issue...",
     "AddLabel": "Add label",
 

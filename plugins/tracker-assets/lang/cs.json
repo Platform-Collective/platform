@@ -203,6 +203,8 @@
     "SearchMilestone": "Hledat milník...",
 
     "StatusHistory": "Historie stavů",
+    "IssueFieldHistory": "Historie polí",
+    "IssueFieldHistoryUnavailable": "Historie polí není k dispozici.",
     "NewSubIssue": "Přidat podúkol...",
     "AddLabel": "Přidat štítek",
 

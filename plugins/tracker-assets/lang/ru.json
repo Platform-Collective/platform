@@ -232,6 +232,8 @@
     "SearchMilestone": "Поиск этапа...",
 
     "StatusHistory": "История состояний",
+    "IssueFieldHistory": "История полей",
+    "IssueFieldHistoryUnavailable": "История полей недоступна.",
     "NewSubIssue": "Добавить подзадачу...",
     "AddLabel": "Добавить метку",
 

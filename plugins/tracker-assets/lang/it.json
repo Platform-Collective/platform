@@ -205,6 +205,8 @@
     "SearchIssue": "Cerca attività...",
     "SearchMilestone": "Cerca traguardo...",
     "StatusHistory": "Storia degli stati",
+    "IssueFieldHistory": "Cronologia dei campi",
+    "IssueFieldHistoryUnavailable": "La cronologia dei campi non è disponibile.",
     "NewSubIssue": "Aggiungi subissue...",
     "AddLabel": "Aggiungi etichetta",
     "DeleteIssue": "Elimina {issueCount, plural, =1 {issue} other {# issue}}",

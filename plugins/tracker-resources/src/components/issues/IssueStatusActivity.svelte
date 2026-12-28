@@ -6,6 +6,7 @@
   import { statusStore } from '@hcengineering/view-resources'
   import tracker from '../../plugin'
   import Duration from './Duration.svelte'
+  import IssueFieldHistory from './IssueFieldHistory.svelte'
   import StatusPresenter from './StatusPresenter.svelte'
 
   export let issue: Issue
@@ -89,3 +90,7 @@
   <StatusPresenter value={st.status} taskType={issue.kind} space={issue.space} />
   <Duration value={st.duration} />
 {/each}
+
+{#key [issue._id, issue.space]}
+  <IssueFieldHistory issueId={issue._id} />
+{/key}
