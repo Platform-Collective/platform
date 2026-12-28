@@ -25,11 +25,6 @@ const mockPage: IssueFieldHistoryResult = {
 }
 const mockDomainRequest = jest.fn(async (_domain: string, _params: unknown) => ({ value: mockPage }))
 
-jest.mock('@hcengineering/core', () => ({
-  ...jest.requireActual('@hcengineering/core'),
-  __esModule: true,
-  default: { class: { Tx: 'transaction', TxCreateDoc: 'create', TxUpdateDoc: 'update' } }
-}))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({ query: jest.fn() }),
   getClient: () => ({ domainRequest: mockDomainRequest })
