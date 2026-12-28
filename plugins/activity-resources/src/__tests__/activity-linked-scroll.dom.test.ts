@@ -4,6 +4,7 @@
 import type { Doc } from '@hcengineering/core'
 import { navigate, type Location } from '@hcengineering/ui'
 import { tick } from 'svelte'
+import { deferred } from './fixtures/activity-test-loading'
 import Activity from '../components/Activity.svelte'
 
 const mockMessages = [{ _id: 'comment', _class: 'comment' }]
@@ -34,7 +35,7 @@ jest.mock('@hcengineering/ui', () => {
   const location = writable({ path: [] })
   return {
     Grid: layout,
-    Lazy: layout,
+    Lazy: jest.requireActual('./fixtures/ActivityTestLoading.svelte').default,
     Section: layout,
     Spinner: layout,
     location,
@@ -67,7 +68,8 @@ jest.mock('../components/activity-message/ActivityMessagePresenter.svelte', () =
   jest.requireActual('./fixtures/ActivityTestMessage.svelte')
 )
 
-it('keeps following a linked comment as its highlight ends and stops when the reader scrolls', async () => {
+it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', async (scenario) => {
+  deferred.set(scenario === 'browser back')
   jest.useFakeTimers({ doNotFake: ['queueMicrotask'] })
   const object: Doc = {
     _id: 'issue' as Doc['_id'],
@@ -89,6 +91,21 @@ it('keeps following a linked comment as its highlight ends and stops when the re
   try {
     await tick()
     await tick()
+    if (scenario === 'browser back') {
+      expect(boundary.querySelector('#comment')).toBeNull()
+      const onPopState = (): void => {
+        navigate({ path, query: { message: 'comment' } })
+      }
+      window.addEventListener('popstate', onPopState, { capture: true, once: true })
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      expect(boundary.querySelector('#comment')).toBeNull()
+      await tick()
+      expect(boundary.querySelector('#comment')).not.toBeNull()
+      jest.advanceTimersByTime(110)
+      expect(scrollIntoView).toHaveBeenCalledTimes(1)
+      return
+    }
+
     expect(boundary.querySelector('#comment')).not.toBeNull()
     navigate({ path, query: { message: 'comment' } })
     await tick()
@@ -112,6 +129,7 @@ it('keeps following a linked comment as its highlight ends and stops when the re
     expect(scrollIntoView).not.toHaveBeenCalled()
   } finally {
     feed.$destroy()
+    deferred.set(false)
     boundary.remove()
     navigate({ path: [] })
     if (scrollDescriptor === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView')
