@@ -132,14 +132,18 @@
       prevScrollTimestamp = a.timeStamp
     }
 
+    const onPopState = (): void => {
+      if (previousLocation === undefined || getMessageFromLoc(previousLocation) === undefined) cancelAlignment()
+    }
+
     scrollBoundary.addEventListener('wheel', cancelAlignment)
     scrollBoundary.addEventListener('touchmove', cancelAlignment)
-    window.addEventListener('popstate', cancelAlignment)
+    window.addEventListener('popstate', onPopState)
     scrollBoundary.addEventListener('scroll', onScroll)
     return () => {
       scrollBoundary.removeEventListener('wheel', cancelAlignment)
       scrollBoundary.removeEventListener('touchmove', cancelAlignment)
-      window.removeEventListener('popstate', cancelAlignment)
+      window.removeEventListener('popstate', onPopState)
       scrollBoundary.removeEventListener('scroll', onScroll)
     }
   })
