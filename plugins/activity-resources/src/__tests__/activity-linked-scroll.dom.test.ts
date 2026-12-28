@@ -85,8 +85,12 @@ it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', 
   const scrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView')
   const scrollIntoView = jest.fn()
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView })
-  const feed = new Activity({ target: boundary, props: { object, boundary, showCommenInput: false } })
   const path = ['workbench', 'test', 'tracker', 'issue']
+  const updateLocation = (): void => {
+    navigate({ path, query: { message: 'comment' } })
+  }
+  if (scenario === 'browser back') window.addEventListener('popstate', updateLocation)
+  const feed = new Activity({ target: boundary, props: { object, boundary, showCommenInput: false } })
   let height = 100
   Object.defineProperties(boundary, { clientWidth: { value: 390 }, clientHeight: { get: () => height } })
   try {
@@ -94,14 +98,11 @@ it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', 
     await tick()
     if (scenario === 'browser back') {
       expect(boundary.querySelector('#comment')).toBeNull()
-      const onPopState = (): void => {
-        navigate({ path, query: { message: 'comment' } })
-      }
-      window.addEventListener('popstate', onPopState, { capture: true, once: true })
       window.dispatchEvent(new PopStateEvent('popstate'))
       expect(boundary.querySelector('#comment')).toBeNull()
       await tick()
       expect(boundary.querySelector('#comment')).not.toBeNull()
+      expect(scrollIntoView).not.toHaveBeenCalled()
       jest.advanceTimersByTime(110)
       expect(scrollIntoView).toHaveBeenCalledTimes(1)
       return
@@ -130,6 +131,7 @@ it.each(['link highlight expiry', 'browser back'] as const)('scrolls after %s', 
     expect(scrollIntoView).not.toHaveBeenCalled()
   } finally {
     feed.$destroy()
+    window.removeEventListener('popstate', updateLocation)
     deferred.set(false)
     boundary.remove()
     navigate({ path: [] })
