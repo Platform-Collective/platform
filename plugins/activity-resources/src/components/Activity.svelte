@@ -51,7 +51,8 @@
 
   let filteredMessages: DisplayActivityMessage[] = []
   let runOwner = object._id
-  let expandedByDefault = false
+  const expandedPreferenceKey = `activity-change-runs-expanded:${getCurrentAccount().uuid}`
+  let expandedByDefault = readExpandedPreference()
   let runOverrides = new Map<string, boolean>()
   let scrollRequest = 0
   let allMessages: ActivityMessage[] = []
@@ -194,7 +195,6 @@
   let isNewestFirst = getActivityNewestFirst()
   $: if (runOwner !== object._id) {
     runOwner = object._id
-    expandedByDefault = false
     runOverrides = new Map()
   }
   $: activityRows = buildActivityRows(filteredMessages, isNewestFirst)
@@ -220,9 +220,22 @@
     runOverrides = new Map(runOverrides).set(key, expanded)
   }
 
+  function readExpandedPreference(): boolean {
+    try {
+      return localStorage.getItem(expandedPreferenceKey) === 'true'
+    } catch {
+      return false
+    }
+  }
+
   function toggleAllChanges(): void {
     expandedByDefault = !allExpanded
     runOverrides = new Map()
+    try {
+      localStorage.setItem(expandedPreferenceKey, String(expandedByDefault))
+    } catch {
+      // The current feed still follows the selected default when storage is disabled.
+    }
   }
 
   $: extensions = getExtensions(object._class)
