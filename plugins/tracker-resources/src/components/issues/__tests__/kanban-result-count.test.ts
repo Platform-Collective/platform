@@ -1,15 +1,21 @@
 /** @jest-environment jsdom */
 // SPDX-License-Identifier: EPL-2.0
 
-import { get } from 'svelte/store'
+import { get, type Writable } from 'svelte/store'
 import type * as Store from 'svelte/store'
 import type * as SvelteModule from 'svelte'
 import type * as FastEquals from 'fast-equals'
 import type * as PlatformModule from '@hcengineering/platform'
 import type * as ViewResources from '@hcengineering/view-resources'
+import { tick } from 'svelte'
+import IssuesViewComponent from '../IssuesView.svelte'
 import KanbanViewComponent from '../KanbanView.svelte'
 
 type Query = Record<string, unknown>
+
+interface TestFilter {
+  key: { key: string }
+}
 
 interface Options {
   limit?: number
@@ -81,9 +87,19 @@ jest.mock('@hcengineering/presentation', () => {
 
 // The count comes from the real store with its owner token. The rest of the package only draws the board.
 jest.mock('@hcengineering/view-resources', () => {
-  const { readable } = jest.requireActual<typeof Store>('svelte/store')
+  const { readable, writable } = jest.requireActual<typeof Store>('svelte/store')
   const stores = jest.requireActual<typeof ViewResources>('../../../../../view-resources/src/stores')
+  const empty = jest.requireActual<{ default: unknown }>('./KanbanLoadingStub.svelte').default
   return {
+    FilterBar: empty,
+    InlineFilterChips: empty,
+    SpaceHeader: jest.requireActual<{ default: unknown }>('./KanbanHeaderStub.svelte').default,
+    filterStore: writable<TestFilter[]>([]),
+    rawSearchTextStore: stores.rawSearchTextStore,
+    resetResultCount: stores.resetResultCount,
+    searchHighlightEnabledStore: stores.searchHighlightEnabledStore,
+    shouldShowSearchEmptyState: () => false,
+    viewOptionStore: readable({}),
     claimResultCountOwner: stores.claimResultCountOwner,
     releaseResultCountOwner: stores.releaseResultCountOwner,
     setResultCount: stores.setResultCount,
@@ -119,6 +135,7 @@ jest.mock('@hcengineering/task-resources', () => {
 jest.mock('@hcengineering/ui', () => {
   const { readable } = jest.requireActual<typeof Store>('svelte/store')
   return {
+    Label: jest.requireActual<{ default: unknown }>('./KanbanCountLabelStub.svelte').default,
     Loading: jest.requireActual<{ default: unknown }>('./KanbanLoadingStub.svelte').default,
     defaultBackground: () => '',
     themeStore: readable({ dark: false }),
@@ -140,7 +157,8 @@ jest.mock('@hcengineering/analytics', () => ({
 jest.mock('@hcengineering/contact', () => ({ __esModule: true, default: { store: { Permissions: '' } } }))
 jest.mock('@hcengineering/tracker', () => ({
   IssuesGrouping: { Status: 'status', Component: 'component', Milestone: 'milestone' },
-  IssuesOrdering: { Manual: 'rank' }
+  IssuesOrdering: { Manual: 'rank' },
+  TrackerEvents: { IssuePlusButtonClicked: 'add-issue' }
 }))
 jest.mock('@hcengineering/attachment-resources', () => ({}))
 jest.mock('@hcengineering/chunter-resources', () => ({}))
@@ -151,12 +169,19 @@ jest.mock('@hcengineering/task', () => ({}))
 jest.mock('@hcengineering/view', () => ({ __esModule: true, default: {} }))
 jest.mock('../../../plugin', () => ({
   __esModule: true,
-  default: { class: { Issue: 'Issue' }, project: { DefaultProject: 'DefaultProject' } }
+  default: {
+    class: { Issue: 'Issue' },
+    project: { DefaultProject: 'DefaultProject' },
+    viewlet: { Kanban: 'board', Gantt: 'gantt', Calendar: 'calendar' },
+    string: { FilterIssueCount: 'Issues found' }
+  }
 }))
 jest.mock('../../../utils', () => ({
   activeProjects: jest.requireActual<typeof Store>('svelte/store').readable(new Map())
 }))
 jest.mock('../../CreateIssue.svelte', () => ({}))
+jest.mock('../../gantt/GanttToolbarBar.svelte', () => ({}))
+jest.mock('../../SearchEmptyState.svelte', () => ({}))
 jest.mock('../../components/ComponentEditor.svelte', () => ({}))
 jest.mock('../../milestones/MilestoneEditor.svelte', () => ({}))
 jest.mock('../AssigneeEditor.svelte', () => ({}))
@@ -178,7 +203,9 @@ type Board = new (options: { target: HTMLElement, props: object }) => MountedBoa
 
 const state = jest.requireMock<{ __state: TestState }>('@hcengineering/presentation').__state
 const { resultIssueCountStore } = jest.requireMock<typeof ViewResources>('@hcengineering/view-resources')
+const { filterStore } = jest.requireMock<{ filterStore: Writable<TestFilter[]> }>('@hcengineering/view-resources')
 let board: MountedBoard | undefined
+let issuesView: MountedBoard | undefined
 
 async function flush (): Promise<void> {
   for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 0))
@@ -202,11 +229,14 @@ beforeEach(() => {
   state.matches = () => 0
   state.answersTotal = true
   state.pending = []
+  filterStore.set([])
 })
 
 afterEach(() => {
   board?.$destroy()
   board = undefined
+  issuesView?.$destroy()
+  issuesView = undefined
 })
 
 describe('result count of the board', () => {
@@ -243,4 +273,21 @@ describe('result count of the board', () => {
     deliver(older)
     expect(get(resultIssueCountStore)).toBe(1100)
   })
+})
+
+it('shows the full match count beside the active issue board filters', async () => {
+  filterStore.set([{ key: { key: 'priority' } }])
+  issuesView = new (IssuesViewComponent as unknown as Board)({ target: document.body, props: {} })
+  await tick()
+  expect(document.querySelector('[role="status"]')?.textContent?.trim() ?? '').toBe('')
+
+  state.matches = () => 1250
+  await open({ priority: 1 })
+  deliver()
+  await tick()
+  expect(document.querySelector('[role="status"]')?.textContent?.trim()).toBe('Issues found: 1250')
+
+  filterStore.set([])
+  await tick()
+  expect(document.querySelector('[role="status"]')).toBeNull()
 })
