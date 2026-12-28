@@ -20,13 +20,13 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   const details = new IssuesDetailsPage(page)
   await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/all-projects`)
   await navigator.pressCreateProjectButton()
-  await new NewProjectPage(page).createNewProject({
-    title: project,
-    identifier,
-    description: 'Activity change groups',
-    private: true,
-    defaultIssueStatus: 'In Progress'
-  })
+  const newProject = new NewProjectPage(page)
+  await expect(newProject.popupHeader()).toBeVisible()
+  await newProject.inputTitle().fill(project)
+  await newProject.inputIdentifier().fill(identifier)
+  await newProject.inputDescription().fill('Activity change groups')
+  await newProject.buttonMakePrivate().click()
+  await newProject.buttonCreateProject().click()
   await navigator.openProject(project)
   await issues.createNewIssue({ title, description: 'Issue activity', priority: 'High', estimation: '2' })
   await issues.openIssueByName(title)
