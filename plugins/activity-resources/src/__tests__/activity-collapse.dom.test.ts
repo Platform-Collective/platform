@@ -18,7 +18,10 @@ jest.mock('@hcengineering/activity', () => ({
   __esModule: true,
   default: { class: { DocUpdateMessage: 'change' }, icon: {}, string: {} }
 }))
-jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descending: -1 } }))
+jest.mock('@hcengineering/core', () => ({
+  SortingOrder: { Ascending: 1, Descending: -1 },
+  getCurrentAccount: () => ({ uuid: 'account' })
+}))
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {

@@ -47,6 +47,13 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   for (const toggle of await toggles.all()) await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await details.checkCommentExist(comment)
 
+  await global.click()
+  await expect(global).toHaveAttribute('aria-expanded', 'true')
+  await page.reload()
+  await expect(global).toHaveAttribute('aria-expanded', 'true')
+  for (const toggle of await toggles.all()) await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await global.click()
+
   const mobile = await browser.newContext({
     ...devices['Pixel 7'],
     viewport: { width: 390, height: 844 },
@@ -61,6 +68,14 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
     await toggle.tap()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
     await new IssuesDetailsPage(phone).checkCommentExist(comment)
+
+    const phoneGlobal = phone.locator('[data-id="activity-toggle-all-changes"]')
+    await phoneGlobal.tap()
+    await expect(phoneGlobal).toHaveAttribute('aria-expanded', 'true')
+    await phone.reload()
+    await expect(phoneGlobal).toHaveAttribute('aria-expanded', 'true')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await phoneGlobal.tap()
   } finally {
     await mobile.close()
   }
