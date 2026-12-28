@@ -188,8 +188,8 @@
       line-height: 105%;
       color: var(--dark-color);
       border: none;
-      -webkit-user-select: none;
-      user-select: none;
+      -webkit-user-select: text;
+      user-select: text;
       cursor: pointer;
 
       span {

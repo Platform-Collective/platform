@@ -501,8 +501,6 @@
     border: 1px solid var(--theme-popup-divider);
     border-radius: 0.75rem;
     box-shadow: var(--theme-popup-shadow);
-    -webkit-user-select: none;
-    user-select: none;
 
     &.doublePadding {
       padding: 1rem;
