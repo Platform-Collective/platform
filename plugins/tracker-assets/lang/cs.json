@@ -207,6 +207,7 @@
     "AddLabel": "Přidat štítek",
 
     "DeleteIssue": "Smazat {issueCount, plural, =1 {úkol} other {# úkolů}}",
+    "FilterIssueCount": "Nalezené úkoly: {count}",
     "DeleteIssueConfirm": "Chcete smazat {issueCount, plural, =1 {úkol} other {úkoly}}{subIssueCount, plural, =0 {?} =1 { a podúkol?} other { a podúkoly?}}",
 
     "Milestone": "Milník",

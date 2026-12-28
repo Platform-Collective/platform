@@ -250,6 +250,7 @@
     "AddLabel": "Label hinzufügen",
 
     "DeleteIssue": "{issueCount, plural, =1 {Aufgabe} other {# Aufgaben}} löschen",
+    "FilterIssueCount": "Gefundene Aufgaben: {count}",
     "DeleteIssueConfirm": "Möchten Sie {issueCount, plural, =1 {die Aufgabe} other {die Aufgaben}}{subIssueCount, plural, =0 {} =1 { und Unteraufgabe} other { und Unteraufgaben}} löschen?",
 
     "Milestone": "Meilenstein",

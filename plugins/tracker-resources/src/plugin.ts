@@ -106,6 +106,7 @@ export default mergeIds(trackerId, tracker, {
     ChooseIcon: '' as IntlString,
     AddIssue: '' as IntlString,
     NewIssue: '' as IntlString,
+    FilterIssueCount: '' as IntlString,
     NewIssuePlaceholder: '' as IntlString,
     ResumeDraft: '' as IntlString,
     NewSubIssue: '' as IntlString,

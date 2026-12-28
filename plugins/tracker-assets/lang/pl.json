@@ -214,6 +214,7 @@
     "AddLabel": "Dodaj etykietę",
 
     "DeleteIssue": "Usuń {issueCount, plural, =1 {zadanie} few {# zadania} other {# zadań}}",
+    "FilterIssueCount": "Znalezione zgłoszenia: {count}",
     "DeleteIssueConfirm": "Czy chcesz usunąć {issueCount, plural, =1 {to zadanie} other {te zadania}}{subIssueCount, plural, =0 {?} =1 { i podzagadnienie?} few { i # podzagadnienia?} other { i # podzagadnień?}}",
 
     "Milestone": "Cel",

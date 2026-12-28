@@ -208,6 +208,7 @@
     "NewSubIssue": "Agregar subproblema...",
     "AddLabel": "Agregar etiqueta",
     "DeleteIssue": "Eliminar {issueCount, plural, =1 {problema} other {# problemas}}",
+    "FilterIssueCount": "Tareas encontradas: {count}",
     "DeleteIssueConfirm": "¿Desea eliminar {issueCount, plural, =1 {problema} other {problemas}}{subIssueCount, plural, =0 {?} =1 { y subproblema?} other { y subproblemas?}}",
     "Milestone": "Hitos",
     "NoMilestone": "Sin hito",

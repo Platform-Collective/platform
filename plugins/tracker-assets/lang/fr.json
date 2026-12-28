@@ -208,6 +208,7 @@
     "NewSubIssue": "Ajouter un sub-ssue...",
     "AddLabel": "Ajouter une étiquette",
     "DeleteIssue": "Supprimer {issueCount, plural, =1 {problème} other {# problèmes}}",
+    "FilterIssueCount": "Issues trouvées : {count}",
     "DeleteIssueConfirm": "Voulez-vous supprimer {issueCount, plural, =1 {le problème} other {les problèmes}}{subIssueCount, plural, =0 {?} =1 { et le sous-problème ?} other { et les sous-problèmes ?}}",
     "Milestone": "Jalon",
     "NoMilestone": "Pas de jalon",

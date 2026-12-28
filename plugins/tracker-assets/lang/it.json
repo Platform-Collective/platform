@@ -208,6 +208,7 @@
     "NewSubIssue": "Aggiungi subissue...",
     "AddLabel": "Aggiungi etichetta",
     "DeleteIssue": "Elimina {issueCount, plural, =1 {issue} other {# issue}}",
+    "FilterIssueCount": "Issue trovate: {count}",
     "DeleteIssueConfirm": "Vuoi eliminare {issueCount, plural, =1 {issue} other {issue}}{subIssueCount, plural, =0 {?} =1 { e subissue?} other { e subissue?}}",
     "Milestone": "Traguardo",
     "NoMilestone": "Nessun traguardo",
