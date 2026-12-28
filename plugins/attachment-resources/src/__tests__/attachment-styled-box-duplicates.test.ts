@@ -6,6 +6,7 @@ import type { Blob as PlatformBlob, Class, Doc, Ref, Space, TxOperations } from 
 import { setPlatformStatus, type IntlString } from '@hcengineering/platform'
 import { draftsStore, type KeyedAttribute } from '@hcengineering/presentation'
 import type { FileUploadCallbackParams, FileUploadOptions } from '@hcengineering/uploader'
+import { webcrypto } from 'node:crypto'
 import type { writable } from 'svelte/store'
 import { tick } from 'svelte'
 import AttachmentStyleBoxCollabEditor from '../components/AttachmentStyleBoxCollabEditor.svelte'
@@ -726,9 +727,16 @@ test('reads an unchanged pending attachment only once across duplicate compariso
   const second = new File([new Uint8Array(size).fill(2)], 'second.bin')
   const signal = new AbortController().signal
 
-  await expect(confirmAttachmentUpload(first, [], [candidate], signal)).resolves.toBe(true)
-  await expect(confirmAttachmentUpload(second, [], [candidate], signal)).resolves.toBe(true)
+  const previous = Object.getOwnPropertyDescriptor(globalThis.crypto, 'subtle')
+  Object.defineProperty(globalThis.crypto, 'subtle', { configurable: true, value: webcrypto.subtle })
+  try {
+    await expect(confirmAttachmentUpload(first, [], [candidate], signal)).resolves.toBe(true)
+    await expect(confirmAttachmentUpload(second, [], [candidate], signal)).resolves.toBe(true)
 
-  expect(setPlatformStatus).not.toHaveBeenCalled()
-  expect(mockReadBytes.mock.calls.filter(([file]) => file === candidate)).toHaveLength(1)
+    expect(setPlatformStatus).not.toHaveBeenCalled()
+    expect(mockReadBytes.mock.calls.filter(([file]) => file === candidate)).toHaveLength(1)
+  } finally {
+    if (previous === undefined) Reflect.deleteProperty(globalThis.crypto, 'subtle')
+    else Object.defineProperty(globalThis.crypto, 'subtle', previous)
+  }
 })
