@@ -39,6 +39,8 @@ jest.mock('@hcengineering/ui', () => {
     Label: component,
     Row: component,
     DatePresenter: component,
+    Spinner: component,
+    Button: component,
     ticker: writable(0)
   }
 })
