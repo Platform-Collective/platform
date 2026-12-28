@@ -4,11 +4,14 @@ import { tick } from 'svelte'
 import type * as SvelteStore from 'svelte/store'
 
 const mockCategory = { _id: 'issues', query: 'issue-search', label: 'Issues' }
+const mockOtherCategory = { _id: 'other', query: 'other-search', label: 'Other' }
+let mockCategories = [mockCategory]
 const mockSearch = jest.fn()
+const mockOtherSearch = jest.fn()
 const mockIssue = { _id: 'visible-issue' }
 
 jest.mock('../utils', () => ({
-  getClient: () => ({ findAll: async () => [mockCategory] })
+  getClient: () => ({ findAll: async () => mockCategories })
 }))
 jest.mock('..', () => ({
   hasResource: () => true,
@@ -16,7 +19,7 @@ jest.mock('..', () => ({
 }))
 jest.mock('@hcengineering/platform', () => ({
   ...jest.requireActual('@hcengineering/platform'),
-  getResource: async () => mockSearch,
+  getResource: async (resource: string) => resource === 'other-search' ? mockOtherSearch : mockSearch,
   translateCB: (label: string, _params: unknown, _language: string, set: (value: string) => void) => {
     set(label)
   }
@@ -81,6 +84,30 @@ test('settles an empty query and shows a result after typing again', async () =>
   } finally {
     popup.$destroy()
     target.remove()
+  }
+})
+
+test.each(['pending', 'failed'])('shows selected category results when another category is %s', async (state) => {
+  mockCategories = [mockCategory, mockOtherCategory]
+  mockSearch.mockResolvedValue([{ doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }])
+  mockOtherSearch.mockImplementation(async () => {
+    if (state === 'failed') throw new Error('Other category failed')
+    return await new Promise<never>(() => {})
+  })
+  const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+  const target = document.createElement('div')
+  document.body.append(target)
+  const popup = new ObjectSearchPopup({ target, props: { query: 'visible' } })
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await tick()
+    expect(mockOtherSearch).toHaveBeenCalled()
+    expect(target.querySelector('.ap-menuItem.withComp')).not.toBeNull()
+  } finally {
+    popup.$destroy()
+    target.remove()
+    mockCategories = [mockCategory]
+    error.mockRestore()
   }
 })
 
