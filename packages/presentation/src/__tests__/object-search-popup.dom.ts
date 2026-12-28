@@ -87,6 +87,31 @@ test('settles an empty query and shows a result after typing again', async () =>
   }
 })
 
+test('discards an outdated empty response before showing the latest result', async () => {
+  let finishOld: (value: never[]) => void = () => {}
+  const oldResult = new Promise<never[]>((resolve) => { finishOld = resolve })
+  const result = { doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }
+  mockSearch.mockImplementation(async (_client, query: string) => query === 'old' ? await oldResult : [result])
+  const target = document.createElement('div')
+  document.body.append(target)
+  const popup = new ObjectSearchPopup({ target, props: { query: 'old' } })
+  try {
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    const input = target.querySelector('input') as HTMLInputElement
+    input.value = 'new'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await tick()
+    finishOld([])
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await tick()
+    expect(target.querySelector('[role="status"]')).toBeNull()
+    expect(target.querySelector('.ap-menuItem.withComp')).not.toBeNull()
+  } finally {
+    popup.$destroy()
+    target.remove()
+  }
+})
+
 test.each(['pending', 'failed'])('shows selected category results when another category is %s', async (state) => {
   mockCategories = [mockCategory, mockOtherCategory]
   mockSearch.mockResolvedValue([{ doc: mockIssue, component: jest.requireActual('./ObjectSearchFixture.svelte').default }])
