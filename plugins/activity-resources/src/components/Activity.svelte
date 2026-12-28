@@ -67,6 +67,8 @@
   let focusedMessageId: Ref<ActivityMessage> | undefined
   let rowObserver: MutationObserver | undefined
   let previousLocation: Location | undefined
+  let clearedLinkTarget: Ref<ActivityMessage> | undefined
+  let clearedLinkTimer: ReturnType<typeof setTimeout> | undefined
 
   let shouldScroll = true
   let isAutoScroll = false
@@ -92,6 +94,7 @@
 
   const unsubscribe = messageInFocus.subscribe((id) => {
     if (id !== undefined) {
+      clearClearedLink()
       if (id === selectedMessageId && pendingFocus === undefined) {
         // Selecting the current message again asks for it to be brought back into view.
         clearTimeout(timer)
@@ -106,38 +109,62 @@
 
   const unsubscribeLocation = location.subscribe((loc) => {
     const id = getMessageFromLoc(loc)
-    if (id === undefined && !isClearedMessageTarget(previousLocation, loc)) {
-      if (resetBoundaryOnNavigation) boundary?.scrollTo({ top: 0 })
-      focusedMessageId = undefined
+    const clearedLink = isClearedMessageTarget(previousLocation, loc)
+    const previousTarget = selectedMessageId
+    clearClearedLink()
+    if (id === undefined) {
+      if (clearedLink && shouldScroll && previousTarget !== undefined) {
+        clearedLinkTarget = previousTarget
+        // Allow the mobile controls to settle when the highlight leaves the URL.
+        clearedLinkTimer = setTimeout(clearClearedLink, 1500)
+      } else if (!clearedLink) {
+        if (resetBoundaryOnNavigation) boundary?.scrollTo({ top: 0 })
+        focusedMessageId = undefined
+      }
     }
 
     previousLocation = loc
     requestFocus(id)
   })
 
+  function clearClearedLink(): void {
+    clearTimeout(clearedLinkTimer)
+    clearedLinkTarget = undefined
+  }
+
+  function cancelAlignment(): void {
+    shouldScroll = false
+    clearTimeout(timer)
+    clearClearedLink()
+  }
+
+  $: if ($editingMessageStore !== undefined) cancelAlignment()
+
   onMount(() => {
     const scrollBoundary = boundary
     if (scrollBoundary == null) return
 
-    const onWheel = (): void => {
-      shouldScroll = false
-    }
-
     const onScroll = (a: Event): void => {
       const diff = a.timeStamp - prevScrollTimestamp
 
-      if (!isAutoScroll) {
-        shouldScroll = false
-      }
+      if (!isAutoScroll) cancelAlignment()
 
       isAutoScroll = isAutoScroll ? diff < 100 || prevScrollTimestamp === 0 : false
       prevScrollTimestamp = a.timeStamp
     }
 
-    scrollBoundary.addEventListener('wheel', onWheel)
+    const onPopState = (): void => {
+      if (previousLocation === undefined || getMessageFromLoc(previousLocation) === undefined) cancelAlignment()
+    }
+
+    scrollBoundary.addEventListener('wheel', cancelAlignment)
+    scrollBoundary.addEventListener('touchmove', cancelAlignment)
+    window.addEventListener('popstate', onPopState)
     scrollBoundary.addEventListener('scroll', onScroll)
     return () => {
-      scrollBoundary.removeEventListener('wheel', onWheel)
+      scrollBoundary.removeEventListener('wheel', cancelAlignment)
+      scrollBoundary.removeEventListener('touchmove', cancelAlignment)
+      window.removeEventListener('popstate', onPopState)
       scrollBoundary.removeEventListener('scroll', onScroll)
     }
   })
@@ -146,6 +173,7 @@
     pendingFocus = undefined
     stopObservingRow()
     clearTimeout(timer)
+    clearClearedLink()
     unsubscribe()
     unsubscribeLocation()
   })
@@ -211,15 +239,15 @@
     }
 
     if (
-      selectedMessageId !== undefined &&
       pendingFocus === undefined &&
       container.clientHeight !== prevContainerHeight &&
-      container.clientHeight > prevContainerHeight
+      (clearedLinkTarget !== undefined ||
+        (selectedMessageId !== undefined && container.clientHeight > prevContainerHeight))
     ) {
       // A little delay to avoid a lot of jumping/twitching
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (shouldScroll) scrollToMessage(selectedMessageId, true, 'nearest')
+        if (shouldScroll) scrollToMessage(clearedLinkTarget ?? selectedMessageId, true, 'nearest')
       }, 300)
     }
 
