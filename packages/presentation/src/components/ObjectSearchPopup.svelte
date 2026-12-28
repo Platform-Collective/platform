@@ -139,28 +139,29 @@
     const options = { in: included, nin: excluded }
     const search = await getResource(cat.query)
     const result = await search(client, text, options)
-    const newCategoryStatus: Record<Ref<ObjectSearchCategory>, number> = { [cat._id]: result.length }
-
-    for (const other of categories) {
-      if (other._id !== cat._id) {
-        const searchOther = await getResource(other.query)
-        const otherResult = await searchOther(client, text, options)
-        newCategoryStatus[other._id] = otherResult.length
-      }
-    }
-
     if (cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
 
     items = result
     if (selection >= items.length) selection = 0
+    completed = { category: cat, query: text, included, excluded }
+    const newCategoryStatus: Record<Ref<ObjectSearchCategory>, number> = { [cat._id]: result.length }
     categoryStatus = newCategoryStatus
 
-    const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined
-    if (match !== undefined) {
-      category = match
-    } else {
-      completed = { category: cat, query: text, included, excluded }
-    }
+    void (async () => {
+      for (const other of categories) {
+        if (other._id !== cat._id) {
+          const searchOther = await getResource(other.query)
+          const otherResult = await searchOther(client, text, options)
+          newCategoryStatus[other._id] = otherResult.length
+        }
+      }
+
+      if (cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+
+      categoryStatus = { ...newCategoryStatus }
+      const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined
+      if (match !== undefined) category = match
+    })().catch((err) => console.error('Error occurred in object search:', err))
   })
   $: void updateItems(category, query, relatedDocuments, ignore)
 
