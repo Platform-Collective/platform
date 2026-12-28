@@ -103,6 +103,13 @@ describe('list column layout', () => {
     ])
   })
 
+  it('keeps the minimum readable title width when an older preference is narrower', () => {
+    const resized = { ...layout, widths: { ...layout.widths, summary: 48 } }
+    expect(columnWidth(columnKey(title), resized)).toBe(120)
+    expect(minimumColumnWidth(columnKey(title), resized)).toBe(120)
+    expect(columnWidth(columnKey(identifier), resized)).toBe(128)
+  })
+
   it('uses fixed widths on narrow panels without overwriting the desktop widths', () => {
     const resized = { ...layout, widths: { ...layout.widths, summary: 250 } }
     const compact = { ...resized, compact: true }
