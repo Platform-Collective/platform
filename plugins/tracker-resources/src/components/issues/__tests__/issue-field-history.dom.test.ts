@@ -13,6 +13,13 @@ const mockPage: IssueFieldHistoryResult = {
       modifiedBy: 'test-user' as IssueFieldHistoryResult['events'][number]['modifiedBy'],
       field: 'priority',
       current: 1
+    },
+    {
+      tx: 'clear-estimate' as IssueFieldHistoryResult['events'][number]['tx'],
+      modifiedOn: 1766582400000,
+      modifiedBy: 'test-user' as IssueFieldHistoryResult['events'][number]['modifiedBy'],
+      field: 'estimation',
+      current: null
     }
   ]
 }
@@ -49,7 +56,15 @@ jest.mock('@hcengineering/view-resources', () => ({
 }))
 jest.mock('../../../plugin', () => ({
   __esModule: true,
-  default: { string: { StatusHistory: 'Status history', IssueFieldHistory: 'Field history', Priority: 'Priority' } }
+  default: {
+    string: {
+      StatusHistory: 'Status history',
+      IssueFieldHistory: 'Field history',
+      Priority: 'Priority',
+      Estimation: 'Estimation',
+      TimeSpendHours: 'Hours'
+    }
+  }
 }))
 jest.mock('../Duration.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
 jest.mock('../StatusPresenter.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
@@ -75,6 +90,7 @@ it('loads field events only when the issue history is opened', async () => {
     await tick()
     expect(mockDomainRequest).toHaveBeenCalledWith('tracker-issue-field-history', { issueId: issue._id })
     expect(disclosure.textContent).toMatch(/Priority.*Urgent/s)
+    expect(disclosure.textContent).toMatch(/Estimation:\s*—/)
   } finally {
     component.$destroy()
   }
