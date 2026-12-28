@@ -22,7 +22,7 @@ jest.mock('@hcengineering/core', () => ({ SortingOrder: { Ascending: 1, Descendi
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {
-      callback(mockMessages)
+      queueMicrotask(() => callback(mockMessages))
       return true
     },
     unsubscribe: jest.fn()
@@ -76,12 +76,13 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
   const toggle = (): HTMLButtonElement | null => target.querySelector('[data-id="activity-change-run-toggle"]')
   try {
     await tick()
-    expect(toggle()).not.toBeNull()
-    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
-    expect(target.querySelector('#older-change')).toBeNull()
+    await tick()
     expect(target.querySelector('#latest-change')).not.toBeNull()
     expect(target.querySelector('#comment')).not.toBeNull()
     expect(target.querySelector('#change-with-reply')).not.toBeNull()
+    expect(toggle()).not.toBeNull()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+    expect(target.querySelector('#older-change')).toBeNull()
 
     toggle()?.click()
     await tick()
