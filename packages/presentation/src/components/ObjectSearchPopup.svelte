@@ -127,11 +127,14 @@
 
   export function done(): void {}
 
+  let searchVersion = 0
+
   const updateItems = reduceCalls(async function updateItems(
     cat: ObjectSearchCategory | undefined,
     text: string,
     included: RelatedDocument[] | undefined,
-    excluded: RelatedDocument[] | undefined
+    excluded: RelatedDocument[] | undefined,
+    version: number
   ): Promise<void> {
     if (cat === undefined) return
 
@@ -139,7 +142,7 @@
     const options = { in: included, nin: excluded }
     const search = await getResource(cat.query)
     const result = await search(client, text, options)
-    if (cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+    if (version !== searchVersion || cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
 
     items = result
     if (selection >= items.length) selection = 0
@@ -156,14 +159,22 @@
         }
       }
 
-      if (cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
+      if (version !== searchVersion || cat !== category || text !== query || included !== relatedDocuments || excluded !== ignore) return
 
       categoryStatus = { ...newCategoryStatus }
       const match = result.length === 0 ? categories.find((other) => newCategoryStatus[other._id] > 0) : undefined
       if (match !== undefined) category = match
     })().catch((err) => console.error('Error occurred in object search:', err))
   })
-  $: void updateItems(category, query, relatedDocuments, ignore)
+  function scheduleUpdate(
+    cat: ObjectSearchCategory | undefined,
+    text: string,
+    included: RelatedDocument[] | undefined,
+    excluded: RelatedDocument[] | undefined
+  ): void {
+    void updateItems(cat, text, included, excluded, ++searchVersion)
+  }
+  $: scheduleUpdate(category, query, relatedDocuments, ignore)
 
   const manager = createFocusManager()
 
