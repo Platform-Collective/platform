@@ -119,7 +119,7 @@ jest.mock('@hcengineering/task-resources', () => {
 jest.mock('@hcengineering/ui', () => {
   const { readable } = jest.requireActual<typeof Store>('svelte/store')
   return {
-    Loading: jest.requireActual<{ default: unknown }>('../edit/__tests__/DraftEmptyStub.svelte').default,
+    Loading: jest.requireActual<{ default: unknown }>('./KanbanLoadingStub.svelte').default,
     defaultBackground: () => '',
     themeStore: readable({ dark: false }),
     viewportStore: readable({ compact: false, layoutWidth: 0 })
