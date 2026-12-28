@@ -103,7 +103,7 @@
           <Label label={labels[entry.field]} />:
           {#if entry.unknown === true}
             <Label label={tracker.string.IssueFieldHistoryUnavailable} />
-          {:else if entry.current === undefined && entry.delta === undefined}
+          {:else if entry.current == null && entry.delta === undefined}
             —
           {:else if entry.field === 'priority' && typeof entry.current === 'number'}
             {@const label = priorityLabel(entry.current)}
