@@ -351,8 +351,9 @@
   // bars the manual-status falls back to the tooltip suffix only.
   $: showManualPin = schedulingMode === 'manual' && !isSummary
   $: manualPinVisible = showManualPin && w >= 24
+  $: barLabel = issue.identifier ? `${issue.identifier} · ${issue.title}` : issue.title
   $: tooltipText = visible
-    ? `${issue.title} (${new Date(startVal).toISOString().slice(0, 10)} → ${new Date(dueVal).toISOString().slice(0, 10)})${
+    ? `${barLabel} (${new Date(startVal).toISOString().slice(0, 10)} → ${new Date(dueVal).toISOString().slice(0, 10)})${
         showManualPin ? ' · manual schedule' : ''
       }`
     : ''
@@ -425,7 +426,7 @@
         class:active-drag={isThisBarActive || coDragMember !== undefined}
         role="button"
         tabindex="-1"
-        aria-label={issue.title}
+        aria-label={barLabel}
         on:pointerdown={onBarPointer('body')}
         on:pointermove={onBarPointerMove}
         on:pointerup={onBarPointerEnd}
@@ -503,7 +504,7 @@
       class:violated={isViolated}
       role="button"
       tabindex="-1"
-      aria-label={issue.title}
+      aria-label={barLabel}
       on:pointerdown={onBarPointer('body')}
       on:pointermove={onBarPointerMove}
       on:pointerup={onBarPointerEnd}
