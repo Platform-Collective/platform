@@ -1,0 +1,66 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: EPL-2.0
+
+import type { Issue, IssueFieldHistoryResult } from '@hcengineering/tracker'
+import { tick } from 'svelte'
+import IssueStatusActivity from '../IssueStatusActivity.svelte'
+
+const mockPage: IssueFieldHistoryResult = {
+  events: [
+    { tx: 'transaction' as IssueFieldHistoryResult['events'][number]['tx'],
+      modifiedOn: 1766582400000,
+      modifiedBy: 'test-user' as IssueFieldHistoryResult['events'][number]['modifiedBy'],
+      field: 'priority',
+      current: 1
+    }
+  ]
+}
+const mockDomainRequest = jest.fn(async (_domain: string, _params: unknown) => ({ value: mockPage }))
+
+jest.mock('@hcengineering/core', () => ({
+  __esModule: true,
+  default: { class: { Tx: 'transaction', TxCreateDoc: 'create', TxUpdateDoc: 'update' } }
+}))
+jest.mock('@hcengineering/presentation', () => ({
+  createQuery: () => ({ query: jest.fn() }),
+  getClient: () => ({ domainRequest: mockDomainRequest })
+}))
+jest.mock('@hcengineering/tracker', () => ({
+  issueFieldHistoryDomain: 'tracker-issue-field-history',
+  issuePriorityLabels: { 1: 'Urgent' }
+}))
+jest.mock('@hcengineering/ui', () => {
+  const component = jest.requireActual('./FieldHistoryLabelFixture.svelte').default
+  const { writable } = jest.requireActual('svelte/store')
+  return { Label: component, Row: component, ticker: writable(0), languageStore: writable('en') }
+})
+jest.mock('@hcengineering/view-resources', () => ({
+  statusStore: jest.requireActual('svelte/store').writable({ byId: new Map() })
+}))
+jest.mock('../../../plugin', () => ({
+  string: { StatusHistory: 'Status history', IssueFieldHistory: 'Field history', Priority: 'Priority' }
+}))
+jest.mock('../Duration.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
+jest.mock('../StatusPresenter.svelte', () => jest.requireActual('./FieldHistoryLabelFixture.svelte'))
+
+it('loads field events only when the issue history is opened', async () => {
+  const target = document.createElement('div')
+  const issue = { _id: 'issue-1', space: 'project', kind: 'type' } as Issue
+  const component = new IssueStatusActivity({ target, props: { issue } })
+  try {
+    await tick()
+    expect(mockDomainRequest).not.toHaveBeenCalled()
+    const disclosure = target.querySelector<HTMLDetailsElement>('[data-id="issue-field-history"]')
+    expect(disclosure).not.toBeNull()
+    if (disclosure === null) return
+
+    disclosure.open = true
+    disclosure.dispatchEvent(new Event('toggle'))
+    await tick()
+    await tick()
+    expect(mockDomainRequest).toHaveBeenCalledWith('tracker-issue-field-history', { issueId: issue._id })
+    expect(disclosure.textContent).toMatch(/Priority.*Urgent/s)
+  } finally {
+    component.$destroy()
+  }
+})
