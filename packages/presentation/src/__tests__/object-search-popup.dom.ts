@@ -201,56 +201,62 @@ test.each(['pending', 'failed'])('shows selected category results when another c
   }
 })
 
-test.each(['empty', 'match'])('waits for another category before deciding whether there are no matches (%s)', async (state) => {
-  mockCategories = [mockCategory, mockOtherCategory]
-  mockSearch.mockResolvedValue([])
-  let finishOther: (value: Array<typeof searchResult>) => void = () => {}
-  const otherResult = new Promise<Array<typeof searchResult>>((resolve) => {
-    finishOther = resolve
-  })
-  mockOtherSearch.mockReset().mockImplementationOnce(async () => await otherResult)
-  const matches = state === 'match' ? [searchResult] : []
-  mockOtherSearch.mockResolvedValue(matches)
+test.each(['empty', 'match'])(
+  'waits for another category before deciding whether there are no matches (%s)',
+  async (state) => {
+    mockCategories = [mockCategory, mockOtherCategory]
+    mockSearch.mockResolvedValue([])
+    let finishOther: (value: Array<typeof searchResult>) => void = () => {}
+    const otherResult = new Promise<Array<typeof searchResult>>((resolve) => {
+      finishOther = resolve
+    })
+    mockOtherSearch.mockReset().mockImplementationOnce(async () => await otherResult)
+    const matches = state === 'match' ? [searchResult] : []
+    mockOtherSearch.mockResolvedValue(matches)
 
-  const { target, destroy } = mountSearch('searched')
-  try {
-    await flushSearch()
-    expect(mockOtherSearch).toHaveBeenCalledTimes(1)
-    expect(target.querySelector('[role="status"]')).toBeNull()
-
-    finishOther(matches)
-    await flushSearch()
-    if (state === 'match') {
-      expect(target.querySelectorAll('.tab')[1].classList.contains('selected')).toBe(true)
-      expect(target.querySelector('.ap-menuItem.withComp')).not.toBeNull()
+    const { target, destroy } = mountSearch('searched')
+    try {
+      await flushSearch()
+      expect(mockOtherSearch).toHaveBeenCalledTimes(1)
       expect(target.querySelector('[role="status"]')).toBeNull()
-    } else {
-      expect(target.querySelector('[role="status"]')).not.toBeNull()
+
+      finishOther(matches)
+      await flushSearch()
+      if (state === 'match') {
+        expect(target.querySelectorAll('.tab')[1].classList.contains('selected')).toBe(true)
+        expect(target.querySelector('.ap-menuItem.withComp')).not.toBeNull()
+        expect(target.querySelector('[role="status"]')).toBeNull()
+      } else {
+        expect(target.querySelector('[role="status"]')).not.toBeNull()
+      }
+    } finally {
+      destroy()
     }
-  } finally {
-    destroy()
   }
-})
+)
 
-test.each(['selected', 'other'])('continues after the %s category fails and leaves the empty status hidden', async (state) => {
-  mockCategories = [mockCategory, mockOtherCategory, mockLastCategory]
-  mockSearch.mockResolvedValue([])
-  mockOtherSearch.mockResolvedValue([])
-  mockLastSearch.mockReset().mockResolvedValue([])
-  const failingSearch = state === 'selected' ? mockSearch : mockOtherSearch
-  failingSearch.mockRejectedValue(new Error('Category failed'))
-  const error = jest.spyOn(console, 'error').mockImplementation(() => {})
+test.each(['selected', 'other'])(
+  'continues after the %s category fails and leaves the empty status hidden',
+  async (state) => {
+    mockCategories = [mockCategory, mockOtherCategory, mockLastCategory]
+    mockSearch.mockResolvedValue([])
+    mockOtherSearch.mockResolvedValue([])
+    mockLastSearch.mockReset().mockResolvedValue([])
+    const failingSearch = state === 'selected' ? mockSearch : mockOtherSearch
+    failingSearch.mockRejectedValue(new Error('Category failed'))
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {})
 
-  const { target, destroy } = mountSearch('unknown')
-  try {
-    await flushSearch()
-    expect(mockLastSearch).toHaveBeenCalledTimes(1)
-    expect(target.querySelector('[role="status"]')).toBeNull()
-  } finally {
-    destroy()
-    error.mockRestore()
+    const { target, destroy } = mountSearch('unknown')
+    try {
+      await flushSearch()
+      expect(mockLastSearch).toHaveBeenCalledTimes(1)
+      expect(target.querySelector('[role="status"]')).toBeNull()
+    } finally {
+      destroy()
+      error.mockRestore()
+    }
   }
-})
+)
 
 test('keeps a previously available tab enabled and keyboard-selectable while refreshing categories', async () => {
   mockCategories = [mockCategory, mockOtherCategory]
