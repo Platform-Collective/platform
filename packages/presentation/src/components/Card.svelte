@@ -37,6 +37,7 @@
   // Prevent dismissing an in-flight action when its caller retains transient state until it settles.
   export let preventCloseWhileProcessing = false
   export let canSave: boolean = false
+  export let clearActionError: ((status: ActionStatus) => boolean) | undefined = undefined
   export let okLabel: IntlString = presentation.string.Create
   export let onCancel: (() => void) | undefined = undefined
   export let backAction: () => Promise<void> | void = () => {}
@@ -61,6 +62,13 @@
 
   let okProcessing = false
   let actionError: ActionStatus | undefined
+  let wasSaveEnabled = canSave
+  $: {
+    if (canSave && !wasSaveEnabled && actionError !== undefined && clearActionError?.(actionError) === true) {
+      actionError = undefined
+    }
+    wasSaveEnabled = canSave
+  }
   $: headerDivide = hideContent && numberOfBlocks > 1
 
   function handleKeyDown(event: KeyboardEvent) {

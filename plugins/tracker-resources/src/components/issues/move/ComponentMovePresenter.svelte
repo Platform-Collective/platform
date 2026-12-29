@@ -25,6 +25,7 @@
   export let targetProject: Project
   export let issueToUpdate = new Map<Ref<Issue>, IssueToUpdate>()
   export let components: Component[]
+  export let disabled = false
 
   $: current = components.find((it) => it._id === issue.component)
   $: replace = components.find((it) => it._id === issueToUpdate.get(issue._id)?.component)
@@ -40,6 +41,7 @@
       <Button
         size={'large'}
         width={'min-content'}
+        {disabled}
         on:click={(event) => {
           showPopup(
             ComponentReplacementPopup,
