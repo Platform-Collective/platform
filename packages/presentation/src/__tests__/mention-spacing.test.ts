@@ -22,7 +22,7 @@ function setupRuntime (): ReturnType<typeof componentRuntime> {
   for (const component of ['ErrorPresenter', 'Loading', 'AppLoading']) {
     runtime.modules.set(resolve(ui, `components/${component}.svelte`), empty)
   }
-  for (const component of ['CodeBlockNode', 'MarkdownNode', 'ExternalGif']) {
+  for (const component of ['CodeBlockNode', 'MarkdownNode', 'ExternalGif', 'ImageNode', 'BlobImage']) {
     runtime.modules.set(resolve(presentation, `components/markup/${component}.svelte`), empty)
   }
 

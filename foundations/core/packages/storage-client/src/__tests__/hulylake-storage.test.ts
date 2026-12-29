@@ -51,7 +51,13 @@ describe('HulylakeStorage', () => {
 
       const url = storage.getFileUrl(workspace, file)
 
-      expect(url).toBe(`${baseUrl}/api/${workspace}/${file}`)
+      expect(url).toBe(`${baseUrl}/api/${workspace}/file%20123`)
+    })
+
+    it('keeps a file id inside its own path segment', () => {
+      const url = storage.getFileUrl('test-workspace', '../../other/file?x=1#y')
+
+      expect(url).toBe(`${baseUrl}/api/test-workspace/..%2F..%2Fother%2Ffile%3Fx%3D1%23y`)
     })
 
     it('should handle base URL with trailing slash', () => {

@@ -157,3 +157,63 @@ describe('ReferenceInput emoji button', () => {
     })
   })
 })
+
+describe('ReferenceInput persistence state', () => {
+  it('blocks toolbar actions and pending picker selections during readonly', async () => {
+    const target = document.createElement('div')
+    const input = new ReferenceInput({ target })
+    await tick()
+    emojiButton(target).click()
+    const selectEmoji = showPopupMock.mock.calls[0][3]
+
+    input.$set({ readonly: true })
+    await tick()
+    emojiButton(target).click()
+    buttons(target)[0].click()
+    selectEmoji({ text: ':party:' })
+
+    input.$set({ readonly: false })
+    await tick()
+    selectEmoji({ text: ':late:' })
+
+    expect({
+      popups: showPopupMock.mock.calls.length,
+      mentions: editorSpy.insertText.mock.calls,
+      emoji: editorSpy.insertEmoji.mock.calls,
+      focus: editorSpy.focus.mock.calls
+    }).toEqual({ popups: 1, mentions: [], emoji: [], focus: [] })
+    input.$destroy()
+  })
+
+  it('blocks appending a quote while readonly and allows it after saving', async () => {
+    const target = document.createElement('div')
+    const input = new ReferenceInput({ target, props: { readonly: true } })
+    await tick()
+    const quote = { type: 'blockquote', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Quoted' }] }] }
+
+    input.appendMarkup(JSON.stringify(quote))
+    expect(editorSpy.appendMarkup).not.toHaveBeenCalled()
+
+    input.$set({ readonly: false })
+    await tick()
+    input.appendMarkup(JSON.stringify(quote))
+    expect(editorSpy.appendMarkup).toHaveBeenCalledWith(quote)
+    input.$destroy()
+  })
+
+  it('keeps send loading editable and applies readonly independently', async () => {
+    const target = document.createElement('div')
+    const input = new ReferenceInput({ target, props: { loading: true, readonly: false } })
+    await tick()
+    expect(editorSpy.setEditable).toHaveBeenLastCalledWith(true)
+
+    input.$set({ readonly: true })
+    await tick()
+    expect(editorSpy.setEditable).toHaveBeenLastCalledWith(false)
+
+    input.$set({ loading: false, readonly: false })
+    await tick()
+    expect(editorSpy.setEditable).toHaveBeenLastCalledWith(true)
+    input.$destroy()
+  })
+})

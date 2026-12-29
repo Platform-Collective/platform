@@ -37,11 +37,50 @@ export async function getImageSize (file: Blob): Promise<{ width: number, height
       })
     }
 
-    img.onerror = reject
+    img.onerror = () => {
+      URL.revokeObjectURL(src)
+      reject(new Error(`Unable to decode image (${file.type || 'unknown type'}, ${file.size} bytes)`))
+    }
     img.src = src
   })
 
   return await promise
+}
+
+/** Image dimensions are optional metadata and must not prevent attachment insertion. @public */
+export async function getImageWidth (file: Blob): Promise<number | undefined> {
+  try {
+    const size = await getImageSize(file)
+    return imageSizeToRatio(size.width, size.pixelRatio)
+  } catch (err) {
+    console.warn('Unable to determine image dimensions', err)
+    return undefined
+  }
+}
+
+const INLINE_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/png',
+  'image/x-png',
+  'image/apng',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'image/svg+xml',
+  'image/bmp',
+  'image/x-ms-bmp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon'
+])
+
+/**
+ * Whether browsers render this MIME type in an img element. Other image types (HEIC, TIFF, ...) must stay
+ * ordinary attachments, otherwise the sent message shows only a broken placeholder. @public
+ */
+export function isInlineImageType (type: string): boolean {
+  return INLINE_IMAGE_TYPES.has(type.split(';')[0].trim().toLowerCase())
 }
 
 function isPng (file: Blob): boolean {
