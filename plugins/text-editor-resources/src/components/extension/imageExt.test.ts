@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { type Editor, type NodeViewRendererProps } from '@tiptap/core'
-import { type NodeType } from '@tiptap/pm/model'
+import { type NodeType, Schema } from '@tiptap/pm/model'
+import { EditorState, NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state'
 
 import { ImageExtension } from './imageExt'
 import { setLoadingState } from './toolbar/toolbar'
@@ -184,4 +185,39 @@ describe('image node view', () => {
       jest.useRealTimers()
     }
   })
+})
+
+it('moves End out of a selected inline image before typing', () => {
+  const schema = new Schema({
+    nodes: {
+      doc: { content: 'paragraph+' },
+      paragraph: { content: 'inline*', group: 'block' },
+      text: { group: 'inline' },
+      image: { group: 'inline', inline: true, atom: true, selectable: true }
+    }
+  })
+  const image = schema.nodes.image.create()
+  const paragraph = schema.nodes.paragraph.create(null, [schema.text('Before '), image, schema.text(' after')])
+  const doc = schema.nodes.doc.create(null, [paragraph])
+  const selected = EditorState.create({ schema, doc, selection: NodeSelection.create(doc, 8) })
+  let state = selected
+  const editor = {
+    state: selected,
+    view: { dispatch: (transaction: Transaction) => (state = state.apply(transaction)) }
+  } as unknown as Editor
+  const shortcut = ImageExtension.config.addKeyboardShortcuts?.call({
+    name: ImageExtension.name,
+    options: ImageExtension.options,
+    storage: ImageExtension.storage,
+    type: schema.nodes.image,
+    editor,
+    parent: undefined
+  })
+
+  expect(shortcut?.End?.({ editor }) ?? false).toBe(true)
+  expect(state.selection).toBeInstanceOf(TextSelection)
+  const updated = state.apply(state.tr.insertText(' updated'))
+
+  expect(updated.doc.firstChild?.child(1).eq(image)).toBe(true)
+  expect(updated.doc.textContent).toBe('Before  after updated')
 })
