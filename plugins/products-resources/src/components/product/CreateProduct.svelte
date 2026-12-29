@@ -38,7 +38,15 @@
     notEmpty
   } from '@hcengineering/core'
   import { getEmbeddedLabel } from '@hcengineering/platform'
-  import { Card, MessageBox, IconWithEmoji, createQuery, getClient } from '@hcengineering/presentation'
+  import {
+    Card,
+    MessageBox,
+    IconWithEmoji,
+    createQuery,
+    createTransactionState,
+    getClientWithTxErrors,
+    runCreateTransaction
+  } from '@hcengineering/presentation'
   import {
     Button,
     DropdownLabelsIntl,
@@ -56,13 +64,18 @@
   import products from '../../plugin'
 
   const dispatch = createEventDispatcher()
-  const client = getClient()
+  const client = getClientWithTxErrors()
   const manager = createFocusManager()
 
   const productId: Ref<Product> = generateId()
   const currentAccount = getCurrentAccount()
 
   let descriptionBox: AttachmentStyledBox
+  let creation = createTransactionState()
+
+  export function canClose(): boolean {
+    return !creation.creating
+  }
 
   let object: Data<Product> = createDefaultObject()
   let attachments: Map<Ref<Attachment>, Attachment> = new Map<Ref<Attachment>, Attachment>()
@@ -152,44 +165,59 @@
   }
 
   async function handleOkAction(): Promise<void> {
-    if (typeId === undefined || spaceType?.targetClass === undefined) {
+    const productType = typeId
+    const targetClass = spaceType?.targetClass
+    if (productType === undefined || targetClass === undefined) {
       return
     }
 
-    const ops = client.apply()
+    try {
+      await runCreateTransaction({
+        state: creation,
+        prepare: async () => {
+          const ops = client.apply()
 
-    await ops.createDoc(
-      products.class.Product,
-      core.space.Space,
-      {
-        ...object,
-        type: typeId,
-        name: object.name.trim()
-      },
-      productId
-    )
+          await ops.createDoc(
+            products.class.Product,
+            core.space.Space,
+            {
+              ...object,
+              type: productType,
+              name: object.name.trim()
+            },
+            productId
+          )
 
-    await ops.createDoc(products.class.ProductVersion, productId, {
-      readonly: false,
-      major: 1,
-      minor: 0,
-      patch: 0,
-      name: '1.0.0',
-      codename: '',
-      description: '',
-      parent: products.ids.NoParentVersion,
-      state: ProductVersionState.Active
-    })
+          await ops.createDoc(products.class.ProductVersion, productId, {
+            readonly: false,
+            major: 1,
+            minor: 0,
+            patch: 0,
+            name: '1.0.0',
+            codename: '',
+            description: '',
+            parent: products.ids.NoParentVersion,
+            state: ProductVersionState.Active
+          })
 
-    // Create space type's mixin with roles assignments
-    await ops.createMixin(productId, products.class.Product, core.space.Space, spaceType.targetClass, rolesAssignment)
-    await descriptionBox.createAttachments(undefined, ops)
-    await ops.commit()
-    object = createDefaultObject()
-    dispatch('close', productId)
+          // Create space type's mixin with roles assignments
+          await ops.createMixin(productId, products.class.Product, core.space.Space, targetClass, rolesAssignment)
+          const finalize = await descriptionBox.prepareAttachments(ops, productId)
+          return { context: ops, finalize, commit: async () => await ops.commit() }
+        },
+        extend: async () => {},
+        committed: () => {
+          object = createDefaultObject()
+          dispatch('close', productId)
+        }
+      })
+    } finally {
+      creation = creation
+    }
   }
 
   async function handleClose(): Promise<void> {
+    if (creation.creating) return
     const noChanges = deepEqual(object, createDefaultObject())
     if (noChanges) {
       dispatch('close')
@@ -202,9 +230,9 @@
         },
         'top',
         (result?: boolean) => {
-          if (result === true) {
+          if (result === true && !creation.creating) {
+            descriptionBox?.removeDraft(false)
             dispatch('close')
-            descriptionBox?.removeDraft(true)
           }
         }
       )
@@ -240,7 +268,8 @@
 <Card
   label={products.string.CreateProduct}
   okAction={handleOkAction}
-  {canSave}
+  preventCloseWhileProcessing
+  canSave={canSave && !creation.commitUncertain && !creation.creationCommitted}
   on:close={handleClose}
   hideAttachments={attachments.size === 0}
 >

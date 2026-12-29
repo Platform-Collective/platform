@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: EPL-2.0
-import { PlatformError, Severity, Status, type StatusCode } from '@hcengineering/platform'
+import { Analytics } from '@hcengineering/analytics'
+import platform, { PlatformError, Severity, Status, type StatusCode } from '@hcengineering/platform'
 import type { Blob, Markup, Ref } from '@hcengineering/core'
 import presentation from './plugin'
 
@@ -45,7 +46,7 @@ export interface CreateFinalizer {
 export interface CreatePreparation<T> {
   context: T
   finalize: CreateFinalizer
-  commit: () => Promise<{ result: boolean }>
+  commit: () => Promise<{ result?: boolean }>
 }
 
 export interface CreateTransactionOptions<T> {
@@ -77,15 +78,30 @@ export async function runCreateTransaction<T> (options: CreateTransactionOptions
       finalize.cancelBeforeCommit()
       throw error
     }
-    let result: { result: boolean }
+    let result: boolean
     try {
-      result = await commit()
+      const { result: reportedResult } = await commit()
+      if (typeof reportedResult !== 'boolean') {
+        throw new Error('Create transaction returned no commit result')
+      }
+      result = reportedResult
     } catch (error) {
+      // These statuses reject the transaction before it can persist.
+      if (
+        error instanceof PlatformError &&
+        (error.status.code === platform.status.Forbidden ||
+          error.status.code === platform.status.Unauthorized ||
+          error.status.code === platform.status.BadRequest)
+      ) {
+        finalize.cancelBeforeCommit()
+        throw error
+      }
       state.commitUncertain = true
       finalize.markCommitUncertain()
-      throw error
+      Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+      throw createError(presentation.status.CreateOutcomeUnknown)
     }
-    if (!result.result) {
+    if (!result) {
       finalize.cancelBeforeCommit()
       throw createError(presentation.status.CreateNotCommitted)
     }

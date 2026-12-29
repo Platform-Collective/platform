@@ -132,6 +132,7 @@
     "ApplicationExists": "Application already exists",
     "TalentRequired": "Please select talent",
     "TalentAlreadySaved": "A talent was already saved from this draft. Open the talent and check it, then discard the draft.",
+    "VacancySetupIncomplete": "The vacancy was created, but roles or template tasks could not be fully saved.",
     "VacancyRequired": "Please select vacancy"
   }
 }

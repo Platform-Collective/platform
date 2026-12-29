@@ -132,6 +132,7 @@
     "ApplicationExists": "Bewerbung existiert bereits",
     "TalentRequired": "Bitte Talent auswählen",
     "TalentAlreadySaved": "Aus diesem Entwurf wurde bereits ein Talent gespeichert. Öffnen und prüfen Sie das Talent, verwerfen Sie dann den Entwurf.",
+    "VacancySetupIncomplete": "Die Stelle wurde angelegt, aber Rollen oder Vorlagenaufgaben konnten nicht vollständig gespeichert werden.",
     "VacancyRequired": "Bitte Stelle auswählen"
   }
 }

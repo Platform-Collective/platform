@@ -2,6 +2,7 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import type { AttachedData, DocumentUpdate, Ref, Space, TxOperations } from '@hcengineering/core'
+import platform, { PlatformError } from '@hcengineering/platform'
 import { TrackerEvents } from '@hcengineering/tracker'
 import type { Issue, TimeSpendReport } from '@hcengineering/tracker'
 import tracker from '../../../plugin'
@@ -54,6 +55,7 @@ export async function saveTimeSpendReport (client: TxOperations, options: SaveTi
   try {
     await writeTimeSpendReport(client, options)
   } catch (err) {
+    if (err instanceof PlatformError && err.status.code === platform.status.Forbidden) throw err
     if (options.value === undefined && options.reportId !== undefined) throw err
     await options.onSaveFailed()
   }

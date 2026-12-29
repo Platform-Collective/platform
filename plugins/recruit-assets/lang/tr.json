@@ -129,6 +129,7 @@
     "ApplicationExists": "Başvuru zaten mevcut",
     "TalentRequired": "Lütfen yetenek seçin",
     "TalentAlreadySaved": "Bu taslaktan zaten bir yetenek kaydedildi. Yeteneği açıp kontrol edin, ardından taslağı silin.",
+    "VacancySetupIncomplete": "Açık pozisyon oluşturuldu ancak rollerin veya şablon görevlerinin tümü kaydedilemedi.",
     "VacancyRequired": "Lütfen ilan seçin"
   }
 }
