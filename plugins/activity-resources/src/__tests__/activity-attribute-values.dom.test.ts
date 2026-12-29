@@ -6,7 +6,7 @@ import { tick } from 'svelte'
 import ChangeAttributesTemplate from '../components/doc-update-message/attributes/ChangeAttributesTemplate.svelte'
 import ValuePresenter from './fixtures/ActivityTestValue.svelte'
 
-let mockResolveStatus: ((values: number[]) => void) | undefined
+let mockResolveStatus: ((values: string[]) => void) | undefined
 
 jest.mock('@hcengineering/presentation', () => ({ getClient: () => ({}) }))
 jest.mock('@hcengineering/ui', () => {
@@ -17,9 +17,9 @@ jest.mock('@hcengineering/view-resources', () => ({
   ObjectPresenter: jest.requireActual('./fixtures/ActivityTestLayout.svelte').default
 }))
 jest.mock('../activityMessagesUtils', () => ({
-  getAttributeValues: async (_client: unknown, values: Array<string | number>) =>
-    values[0] === 2
-      ? await new Promise<number[]>((resolve) => {
+  getAttributeValues: async (_client: unknown, values: string[]) =>
+    values[0] === 'Completed'
+      ? await new Promise<string[]>((resolve) => {
           mockResolveStatus = resolve
         })
       : values,
@@ -48,14 +48,14 @@ it('does not pass the previous attribute value to the next presenter while resol
     await tick()
     expect(target.textContent).toContain('Old milestone title')
 
-    component.$set({ attributeModel: model('status'), values: [2] })
+    component.$set({ attributeModel: model('status'), values: ['Completed'] })
     await tick()
     expect(target.textContent).not.toContain('Old milestone title')
 
-    mockResolveStatus?.([2])
+    mockResolveStatus?.(['Completed'])
     await tick()
     await tick()
-    expect(target.textContent).toContain('2')
+    expect(target.textContent).toContain('Completed')
   } finally {
     component.$destroy()
   }
