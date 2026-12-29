@@ -176,6 +176,7 @@ jest.mock(
       showPopup: () => {},
       getEventPositionElement: () => undefined,
       defineSeparators: () => {},
+      resizeObserver: () => ({ destroy: () => {} }),
       Separator: empty,
       Label: empty,
       Loading: empty,
