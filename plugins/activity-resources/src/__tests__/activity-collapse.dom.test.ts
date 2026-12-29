@@ -169,6 +169,34 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
   }
 })
 
+it('keeps the creation entry visible after subsequent changes are grouped', async () => {
+  const target = document.createElement('div')
+  const object: Doc = {
+    _id: 'template' as Doc['_id'],
+    _class: 'template' as Doc['_class'],
+    space: 'space' as Doc['space'],
+    modifiedOn: 0,
+    modifiedBy: 'person' as Doc['modifiedBy']
+  }
+  const component = new Activity({ target, props: { object, showCommenInput: false } })
+  try {
+    await tick()
+    const creation: TestMessage = { _id: 'template-created', _class: 'change', action: 'create' }
+    mockActivityUpdate?.([creation])
+    await tick()
+    expect(target.querySelector('#template-created')).not.toBeNull()
+
+    mockActivityUpdate?.([creation, ...mockMessages.slice(0, 2)])
+    await tick()
+    expect(target.querySelector('#template-created')).not.toBeNull()
+    expect(target.querySelector('#latest-change')).not.toBeNull()
+    expect(target.querySelector('#older-change')).toBeNull()
+    expect(target.querySelector('[data-id="activity-change-run-toggle"]')?.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    component.$destroy()
+  }
+})
+
 it('restores the account-wide default when the feed is reopened', async () => {
   const target = document.createElement('div')
   const object: Doc = {
