@@ -1,0 +1,7 @@
+{
+  "name": "platform-rig-format-test",
+  "private": true,
+  "scripts": {
+    "format": "format src"
+  }
+}

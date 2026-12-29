@@ -8,6 +8,7 @@
     "build": "compile ui",
     "build:docs": "api-extractor run --local",
     "svelte-check": "do-svelte-check",
+    "_phase:svelte-check": "do-svelte-check",
     "test": "jest --passWithNoTests --silent",
     "format": "format src",
     "build:watch": "compile ui",

@@ -3,6 +3,8 @@
   "version": "0.7.21",
   "scripts": {
     "build": "echo 'Not required'",
+    "test": "node --test test/do-svelte-check.test.js test/format.test.mjs",
+    "_phase:test": "node --test test/do-svelte-check.test.js test/format.test.mjs",
     "format": "echo 'Not required'"
   },
   "exports": {

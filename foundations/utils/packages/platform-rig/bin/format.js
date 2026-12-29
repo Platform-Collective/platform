@@ -247,95 +247,140 @@ if (process.argv.includes('-f') || process.argv.includes('--force')) {
   filesToCheck = allFiles
 }
 
+// A pass runs Prettier and then ESLint over the whole selection. ESLint fixes can make the output
+// relevant for Prettier again, so passes repeat until one leaves every file unchanged.
+const MAX_FORMAT_PASSES = 3
+
 if (filesToCheck.length > 0) {
   ;(async () => {
     try {
-      console.info(`running prettier ${filesToCheck.length}`)
-
-      // Run Prettier
       const prettierLog = []
       const prettierErrors = []
+      let printedEntries = 0
+      let eslintFailed = false
+      let stable = false
+      let changedFiles = []
 
-      for (const file of filesToCheck) {
-        try {
-          let options = await prettier.resolveConfig(file)
-          const fileInfo = await prettier.getFileInfo(file)
+      for (let pass = 1; pass <= MAX_FORMAT_PASSES; pass++) {
+        // The digests of the selection at the beginning and at the end tell whether the pass changed a file.
+        const before = filesToCheck.map((file) => crypto.createHash('md5').update(readFileSync(file)).digest('hex'))
 
-          if (!fileInfo.ignored) {
-            const input = readFileSync(file, 'utf8')
+        console.info(`running prettier ${filesToCheck.length}`)
 
-            // Build prettier options - remove plugins from config to avoid resolution issues
-            const prettierOptions = {
-              ...(options || {}),
-              filepath: file,
-              plugins: [] // Clear any plugins from config
+        // Run Prettier
+        for (const file of filesToCheck) {
+          try {
+            let options = await prettier.resolveConfig(file)
+            const fileInfo = await prettier.getFileInfo(file)
+
+            if (!fileInfo.ignored) {
+              const input = readFileSync(file, 'utf8')
+
+              // Build prettier options - remove plugins from config to avoid resolution issues
+              const prettierOptions = {
+                ...(options || {}),
+                filepath: file,
+                plugins: [] // Clear any plugins from config
+              }
+
+              // Add svelte plugin directly if available and file is .svelte
+              if (pluginSvelte && file.endsWith('.svelte')) {
+                prettierOptions.plugins = [pluginSvelte]
+                prettierOptions.parser = 'svelte'
+              }
+
+              const formatted = await prettier.format(input, prettierOptions)
+
+              if (input !== formatted) {
+                writeFileSync(file, formatted, 'utf8')
+                prettierLog.push(`Formatted: ${relative(process.cwd(), file)}`)
+              }
             }
-
-            // Add svelte plugin directly if available and file is .svelte
-            if (pluginSvelte && file.endsWith('.svelte')) {
-              prettierOptions.plugins = [pluginSvelte]
-              prettierOptions.parser = 'svelte'
-            }
-
-            const formatted = await prettier.format(input, prettierOptions)
-
-            if (input !== formatted) {
-              writeFileSync(file, formatted, 'utf8')
-              prettierLog.push(`Formatted: ${relative(process.cwd(), file)}`)
-            }
+          } catch (error) {
+            prettierErrors.push(`Error formatting ${file}: ${error.message}`)
           }
-        } catch (error) {
-          prettierErrors.push(`Error formatting ${file}: ${error.message}`)
         }
-      }
 
-      const prettierLogData = prettierLog.join('\n')
-      const prettierErrData = prettierErrors.join('\n')
+        const prettierLogData = prettierLog.join('\n')
+        const prettierErrData = prettierErrors.join('\n')
 
-      if (prettierLogData) {
-        writeFileSync('.format/prettier.log', prettierLogData)
-        console.info(prettierLogData)
-      }
+        if (prettierLogData) {
+          writeFileSync('.format/prettier.log', prettierLogData)
+        }
 
-      if (prettierErrData) {
-        writeFileSync('.format/prettier.err', prettierErrData)
-        console.error(prettierErrData)
-      }
+        // The log file collects every pass, the console shows the entries of the current one.
+        if (prettierLog.length > printedEntries) {
+          console.info(prettierLog.slice(printedEntries).join('\n'))
+          printedEntries = prettierLog.length
+        }
 
-      console.log(`running eslint ${filesToCheck.length}`)
+        if (prettierErrData) {
+          writeFileSync('.format/prettier.err', prettierErrData)
+          console.error(prettierErrData)
+        }
 
-      // Run ESLint
-      const eslint = new ESLint({
-        fix: true,
-        overrideConfigFile: true,
-        overrideConfig: await loadEslintConfig()
-      })
-      const results = await eslint.lintFiles(filesToCheck)
-      await ESLint.outputFixes(results)
+        console.log(`running eslint ${filesToCheck.length}`)
 
-      const formatter = await eslint.loadFormatter('stylish')
-      const resultText = formatter.format(results)
+        // Run ESLint
+        const eslint = new ESLint({
+          fix: true,
+          overrideConfigFile: true,
+          overrideConfig: await loadEslintConfig()
+        })
+        const results = await eslint.lintFiles(filesToCheck)
+        await ESLint.outputFixes(results)
 
-      writeFileSync('.format/eslint.log', resultText)
+        const formatter = await eslint.loadFormatter('stylish')
+        const resultText = formatter.format(results)
 
-      // Check for errors
-      const hasErrors = results.some((result) => result.errorCount > 0)
-      const hasWarnings = results.some((result) => result.warningCount > 0)
+        writeFileSync('.format/eslint.log', resultText)
 
-      if (resultText) {
-        if (hasErrors) {
-          console.error(resultText)
-        } else {
-          console.info(resultText)
+        // Check for errors
+        const hasErrors = results.some((result) => result.errorCount > 0)
+        const hasWarnings = results.some((result) => result.warningCount > 0)
+
+        if (resultText) {
+          if (hasErrors) {
+            console.error(resultText)
+          } else {
+            console.info(resultText)
+          }
+        }
+
+        eslintFailed = eslintFailed || hasErrors
+        const after = filesToCheck.map((file) => crypto.createHash('md5').update(readFileSync(file)).digest('hex'))
+        changedFiles = filesToCheck.filter((file, index) => before[index] !== after[index])
+
+        // The errors of a pass stay visible, nothing runs after it.
+        if (eslintFailed || prettierErrors.length > 0) {
+          break
+        }
+
+        if (changedFiles.length === 0) {
+          stable = true
+          break
+        }
+
+        if (pass < MAX_FORMAT_PASSES) {
+          console.info(
+            `formatting changed ${changedFiles.length} file(s), running pass ${pass + 1} of ${MAX_FORMAT_PASSES}`
+          )
         }
       }
 
       const prettierFailed = prettierErrors.length > 0
-      const eslintFailed = hasErrors
 
       if (prettierFailed || eslintFailed) {
         console.info('prettier or eslint failed')
         // Make file empty, to prevent false passing if called without -f or --force.
+        writeFileSync('.format/format.json', JSON.stringify({}, undefined, 2))
+        process.exit(1)
+      }
+
+      if (!stable) {
+        const names = changedFiles.map((file) => relative(process.cwd(), file)).join(', ')
+        console.error(`Formatting did not settle in ${MAX_FORMAT_PASSES} passes, still changed: ${names}`)
+        // No settled result, so leave no usable cache behind.
         writeFileSync('.format/format.json', JSON.stringify({}, undefined, 2))
         process.exit(1)
       }
