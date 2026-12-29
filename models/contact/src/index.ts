@@ -146,6 +146,8 @@ export class TContact extends TDoc implements Contact {
   avatarProps?: {
     color?: string
     url?: string
+    /** Set to 'provider' when the avatar was synced from an identity provider */
+    source?: string
   }
 
   @Prop(CollectionType(contact.class.Channel), contact.string.ContactInfo)
@@ -914,7 +916,7 @@ export function createModel (builder: Builder): void {
       type: AvatarType.EXTERNAL,
       getUrl: contact.function.GetExternalUrl
     },
-    contact.avatarProvider.Color
+    contact.avatarProvider.External
   )
 
   builder.createDoc(
