@@ -65,8 +65,17 @@
     return location
   }
 
+  const disabledClicks = new WeakSet<MouseEvent>()
+
+  function captureClick(e: MouseEvent): void {
+    if (disabled) {
+      disabledClicks.add(e)
+      e.preventDefault()
+    }
+  }
+
   function clickHandler(e: MouseEvent): void {
-    if (disabled || e.metaKey || e.ctrlKey) return
+    if (disabled || disabledClicks.has(e) || e.metaKey || e.ctrlKey) return
     e.preventDefault()
     navigate(loc)
   }
@@ -78,13 +87,17 @@
   class="noBold"
   style:flex-shrink={shrink}
   href={disabled ? undefined : href}
+  on:click|capture={captureClick}
   on:click={clickHandler}
 >
   <slot />
 </a>
 
 <style lang="scss">
-  a.disabled {
+  a.disabled.noBold {
     display: contents;
+    color: inherit;
+    font-weight: inherit;
+    text-decoration: none;
   }
 </style>
