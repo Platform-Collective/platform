@@ -103,10 +103,18 @@
     value: ValueType,
     defaultStatus: Ref<IssueStatus> | undefined
   ): WithLookup<IssueStatus> | undefined {
+    if (statuses === undefined || statuses.length === 0) {
+      return undefined
+    }
+
     if (value.status !== undefined) {
-      const current = statuses?.find((status) => status._id === value.status)
+      const current = statuses.find((status) => status._id === value.status)
       if (current != null) {
         return current
+      }
+      // Never change a saved issue only because its status is not in the list. Drafts still need a valid status.
+      if ('_class' in value) {
+        return undefined
       }
     }
 
