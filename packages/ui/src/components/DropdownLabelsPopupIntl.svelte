@@ -63,7 +63,7 @@
   async function fillSearchMap(items: DropdownIntlItem[], lang: string): Promise<void> {
     const result: Record<IntlString, string> = {}
     for (const item of items) {
-      result[item.label] = (await translate(item.label, item.params, lang)).toLowerCase()
+      result[item.label] = (await translate(item.label, item.params ?? params, lang)).toLowerCase()
     }
     searchMap = result
   }
