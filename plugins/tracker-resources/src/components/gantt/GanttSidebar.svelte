@@ -8,7 +8,16 @@
   import type { IntlString } from '@hcengineering/platform'
   import type { Issue, IssueRelation, Milestone } from '@hcengineering/tracker'
   import { formatPredecessors, resolveIssueNumber } from './lib/predecessor-format'
-  import { Icon, IconChevronDown, IconChevronRight, Label, themeStore, tooltip } from '@hcengineering/ui'
+  import {
+    Icon,
+    IconChevronDown,
+    IconChevronRight,
+    Label,
+    getFormattedDate,
+    themeStore,
+    tooltip,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import tracker from '../../plugin'
   import type { DragState, LayoutRow } from './lib/types'
   import type { TimeScale, SidebarColumnKey } from '@hcengineering/gantt'
@@ -18,6 +27,7 @@
   import GanttSidebarColumn from './GanttSidebarColumn.svelte'
   import { activeDragTargetId, sliceVisibleRows, DEFAULT_COLUMNS, DEFAULT_WIDTHS } from '@hcengineering/gantt'
   import type { GanttSortState, SortDirection } from './lib/sidebar-sort'
+  import { GANTT_COMPACT_DATE_WIDTH } from './lib/date-layout'
 
   export let rows: LayoutRow[]
   $: groupRanges = (() => {
@@ -33,6 +43,7 @@
     return ranges
   })()
   export let width: number = 280
+  $: compactDateWidth = GANTT_COMPACT_DATE_WIDTH[$workspaceDateNotationStore]
   export let timeScale: TimeScale | undefined = undefined
   export let viewportLeft: number = 0
   export let viewportRight: number = 0
@@ -258,10 +269,10 @@
     locale: string
   ): string | null {
     if (start == null && due == null) return null
-    const format = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' })
-    if (start == null) return format.format(due as number)
-    if (due == null || due === start) return format.format(start)
-    return `${format.format(start)} – ${format.format(due)}`
+    const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' }
+    if (start == null) return getFormattedDate(due ?? null, options, locale)
+    if (due == null || due === start) return getFormattedDate(start, options, locale)
+    return `${getFormattedDate(start, options, locale)} – ${getFormattedDate(due, options, locale)}`
   }
 
   function rowJumpTarget(row: LayoutRow): { startDate: number | null, dueDate: number | null } | null {
@@ -356,7 +367,10 @@
             <span class="gantt-group-count">{row.groupCount ?? 0}</span>
             {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
               {@const range = groupRanges.get(row.groupKey)}
-              <span class="gantt-group-dates">{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}</span>
+              <span class="gantt-group-dates" class:iso={$workspaceDateNotationStore === 'iso'}>
+                {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ??
+                    ''}{/key}
+              </span>
             {/if}
           </div>
         {:else}
@@ -446,7 +460,10 @@
           <span class="gantt-group-count">{row.groupCount ?? 0}</span>
           {#if row.groupKey !== undefined && groupRanges.has(row.groupKey)}
             {@const range = groupRanges.get(row.groupKey)}
-            <span class="gantt-group-dates">{formatDates(range?.start, range?.due, $themeStore.language) ?? ''}</span>
+            <span class="gantt-group-dates" style="flex-basis: {compactDateWidth}px;">
+              {#key $workspaceDateNotationStore}{formatDates(range?.start, range?.due, $themeStore.language) ??
+                  ''}{/key}
+            </span>
           {/if}
         </div>
       {:else}
@@ -583,13 +600,15 @@
               <span class="cell-title" />
             {/if}
           {/if}
-          <span class="cell-dates">
-            {#if row.issue !== null}
-              {@const dates = formatDates(row.issue.startDate, row.issue.dueDate, $themeStore.language)}
-              {#if dates === null}<Label label={tracker.string.GanttNotScheduled} />{:else}{dates}{/if}
-            {:else if row.milestone !== null}
-              {formatDates(row.milestone.startDate, row.milestone.targetDate, $themeStore.language) ?? ''}
-            {/if}
+          <span class="cell-dates" style="flex-basis: {compactDateWidth}px;">
+            {#key $workspaceDateNotationStore}
+              {#if row.issue !== null}
+                {@const dates = formatDates(row.issue.startDate, row.issue.dueDate, $themeStore.language)}
+                {#if dates === null}<Label label={tracker.string.GanttNotScheduled} />{:else}{dates}{/if}
+              {:else if row.milestone !== null}
+                {formatDates(row.milestone.startDate, row.milestone.targetDate, $themeStore.language) ?? ''}
+              {/if}
+            {/key}
           </span>
           <span class="cell-jump">
             {#if dir !== null && jumpX !== null}
@@ -959,7 +978,7 @@
   }
   .sidebar-row.gantt-group-header .gantt-group-dates {
     /* The compact issue rows reserve a 28px jump cell and two 8px gaps
-       after dates. Match that inset and the 110px date column exactly. */
+       after dates. Match that inset and the date column exactly. */
     flex: 0 0 110px;
     margin-right: 36px;
     overflow: hidden;

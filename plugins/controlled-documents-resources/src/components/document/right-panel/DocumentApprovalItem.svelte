@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PersonRefPresenter } from '@hcengineering/contact-resources'
   import { DocumentValidationState } from '@hcengineering/controlled-documents'
-  import { Chevron, Label, tooltip } from '@hcengineering/ui'
+  import { Chevron, getFormattedDate, Label, tooltip, workspaceDateNotationStore } from '@hcengineering/ui'
   import { slide } from 'svelte/transition'
 
   import documentsRes from '../../../plugin'
@@ -16,12 +16,12 @@
 
   let expanded: boolean = initiallyExpanded
 
-  const dtf = new Intl.DateTimeFormat('default', {
-    day: 'numeric',
-    month: 'short'
-  })
-
   $: snapshot = state?.snapshot
+  let modifiedOn = ''
+  $: {
+    void $workspaceDateNotationStore
+    modifiedOn = getFormattedDate(state?.modifiedOn ?? null, { day: 'numeric', month: 'short' })
+  }
   $: approvals = state?.approvals ?? []
 
   const roleString = {
@@ -47,7 +47,7 @@
       {/if}
     </span>
     <span>•</span>
-    <span class="date">{dtf.format(state?.modifiedOn)}</span>
+    <span class="date">{modifiedOn}</span>
     <div class="chevron" class:visible={expanded}>
       <Chevron outline {expanded} size="small" />
     </div>

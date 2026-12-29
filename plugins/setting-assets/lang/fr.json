@@ -88,6 +88,7 @@
     "WorkspaceTheme": "Thème de l’espace de travail",
     "WorkspaceThemeDescription": "Choisissez la feuille de style utilisée pour cet espace de travail.",
     "WorkspaceThemeDefault": "Thème par défaut",
+    "WorkspaceDateNotationDescription": "Choisissez comment les dates sont affichées dans cet espace de travail.",
     "Select": "Sélectionner",
     "AddOwner": "Ajouter un propriétaire",
     "ReadonlyGuest": "Invité en lecture seule",

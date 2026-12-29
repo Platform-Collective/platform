@@ -26,7 +26,9 @@
     MILLISECONDS_IN_WEEK,
     IconArrowLeft,
     IconArrowRight,
-    IconAdd
+    IconAdd,
+    getFormattedDate,
+    workspaceDateNotationStore
   } from '..'
   import { createEventDispatcher, onMount } from 'svelte'
 
@@ -69,6 +71,10 @@
     days: [],
     timelineBox: nillRect,
     viewBox: nillRect
+  }
+  $: {
+    void $workspaceDateNotationStore
+    time.todayMarker.label = getFormattedDate(currentDate.getTime())
   }
 
   const checkRange = (reverse: boolean) => {
@@ -181,7 +187,7 @@
     time.offsetView = Math.floor(time.viewBox.width / 2)
     time.todayMarker.x = 0
     time.todayMarker.date = currentDate
-    time.todayMarker.label = Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(currentDate)
+    time.todayMarker.label = getFormattedDate(currentDate.getTime())
 
     let mass: number[] = [currentTime]
     lines?.forEach((line) => {

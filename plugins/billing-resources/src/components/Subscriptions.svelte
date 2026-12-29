@@ -31,7 +31,9 @@
     navigate,
     showPopup,
     addNotification,
-    NotificationSeverity
+    NotificationSeverity,
+    getFormattedDate,
+    workspaceDateNotationStore
   } from '@hcengineering/ui'
   import { onMount, onDestroy } from 'svelte'
 
@@ -374,8 +376,7 @@
   $: isCheckoutPolling = pollingCheckoutId !== null
 
   function formatEndDate(endDate: number): string {
-    const date = new Date(endDate)
-    return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+    return getFormattedDate(endDate, { year: 'numeric', month: 'long', day: 'numeric' })
   }
 
   function getTypeAndPlan(tierId: Ref<Tier>): { type: SubscriptionType, plan: string } {
@@ -462,14 +463,16 @@
             {/if}
 
             <div class="curr-tier-footer">
-              {#if currentSubscription?.periodEnd}
-                {@const date = formatEndDate(currentSubscription.periodEnd)}
-                {#if isCurrentCanceled}
-                  <div><Label label={plugin.string.SubscriptionValidUntil} params={{ date }} /></div>
-                {:else}
-                  <div><Label label={plugin.string.SubscriptionRenews} params={{ date }} /></div>
+              {#key $workspaceDateNotationStore}
+                {#if currentSubscription?.periodEnd}
+                  {@const date = formatEndDate(currentSubscription.periodEnd)}
+                  {#if isCurrentCanceled}
+                    <div><Label label={plugin.string.SubscriptionValidUntil} params={{ date }} /></div>
+                  {:else}
+                    <div><Label label={plugin.string.SubscriptionRenews} params={{ date }} /></div>
+                  {/if}
                 {/if}
-              {/if}
+              {/key}
 
               {#if !isCurrentCanceled}
                 <Button

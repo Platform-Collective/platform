@@ -88,6 +88,7 @@
     "WorkspaceTheme": "Çalışma alanı teması",
     "WorkspaceThemeDescription": "Bu çalışma alanında kullanılacak stil sayfasını seçin.",
     "WorkspaceThemeDefault": "Varsayılan tema",
+    "WorkspaceDateNotationDescription": "Bu çalışma alanında tarihlerin nasıl görüntüleneceğini seçin.",
     "Select": "Seç",
     "AddOwner": "Sahip ekle",
     "ReadonlyGuest": "Salt okunur misafir",

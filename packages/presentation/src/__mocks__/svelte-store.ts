@@ -65,6 +65,10 @@ export const writable = <T> (initialValue: T): Writable<T> => {
   return store
 }
 
+export const readonly = <T> (store: Readable<T>): Readable<T> => ({
+  subscribe: store.subscribe
+})
+
 export const derived = <T> (
   stores: Readable<any> | Array<Readable<any>>,
   fn: (values: any) => T,

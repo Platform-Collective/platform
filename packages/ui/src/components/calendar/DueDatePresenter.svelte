@@ -20,6 +20,7 @@
   import DatePresenter from './DatePresenter.svelte'
   import { getDaysDifference, getDueDateIconModifier, getFormattedDate } from './internal/DateUtils'
   import { ButtonKind, ButtonSize } from '../../types'
+  import { workspaceDateNotationStore } from '../../workspace-date-notation'
 
   export let value: number | null = null
   export let shouldRender: boolean = true
@@ -36,7 +37,10 @@
   $: daysDifference = dueDate === null ? null : getDaysDifference(today, dueDate)
   $: iconModifier = getDueDateIconModifier(isOverdue, daysDifference, shouldIgnoreOverdue)
   let formattedDate = getFormattedDate(value)
-  $: formattedDate = getFormattedDate(value)
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate = getFormattedDate(value)
+  }
 
   const handleDueDateChanged = async (event: CustomEvent<Timestamp>) => {
     const newDate = event.detail

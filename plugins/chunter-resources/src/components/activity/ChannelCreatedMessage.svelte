@@ -16,18 +16,22 @@
 <script lang="ts">
   import { DocUpdateMessage } from '@hcengineering/activity'
   import chunter, { Channel } from '@hcengineering/chunter'
-  import { Label } from '@hcengineering/ui'
+  import { getFormattedDate, Label, workspaceDateNotationStore } from '@hcengineering/ui'
 
   import ChannelIcon from '../ChannelIcon.svelte'
 
   export let message: DocUpdateMessage
   export let value: Channel | undefined
 
-  $: date = new Date(message.createdOn ?? message.modifiedOn).toLocaleString('default', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric'
-  })
+  let date = ''
+  $: {
+    void $workspaceDateNotationStore
+    date = getFormattedDate(message.createdOn ?? message.modifiedOn, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    })
+  }
 </script>
 
 {#if value}

@@ -19,6 +19,7 @@ import type {
   Blob,
   Class,
   Configuration,
+  DateNotationFormat,
   Doc,
   Mixin,
   Ref,
@@ -172,6 +173,7 @@ export interface WorkspaceSetting extends Doc {
   syncWorkspaceLogo?: boolean
   identificationColorEnabled?: boolean
   theme?: string | null
+  dateNotation?: DateNotationFormat
 }
 
 export enum IntegrationError {
@@ -263,6 +265,7 @@ export default plugin(settingId, {
     WorkspaceTheme: '' as IntlString,
     WorkspaceThemeDescription: '' as IntlString,
     WorkspaceThemeDefault: '' as IntlString,
+    WorkspaceDateNotationDescription: '' as IntlString,
     IdentificationColor: '' as IntlString,
     SyncWorkspaceLogo: '' as IntlString,
     ColorDefault: '' as IntlString,

@@ -88,6 +88,7 @@
     "WorkspaceTheme": "工作区主题",
     "WorkspaceThemeDescription": "选择此工作区使用的样式表。",
     "WorkspaceThemeDefault": "默认主题",
+    "WorkspaceDateNotationDescription": "选择此工作区中日期的显示方式。",
     "Select": "选择",
     "AddOwner": "添加所有者",
     "ReadonlyGuest": "只读访客",

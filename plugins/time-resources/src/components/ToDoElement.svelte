@@ -16,7 +16,17 @@
   import type { WithLookup } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
   import tags from '@hcengineering/tags'
-  import { Component, IconInfo, IconMoreV2, Spinner, showPanel, Icon, tooltip } from '@hcengineering/ui'
+  import {
+    Component,
+    getFormattedDate,
+    IconInfo,
+    IconMoreV2,
+    Spinner,
+    showPanel,
+    Icon,
+    tooltip,
+    workspaceDateNotationStore
+  } from '@hcengineering/ui'
   import { showMenu } from '@hcengineering/view-resources'
   import type { ToDo, WorkSlot } from '@hcengineering/time'
   import time from '@hcengineering/time'
@@ -65,6 +75,11 @@
   $: isDone = todo.doneOn != null
   $: priority = planningValues?.priority ?? todo.priority
   $: dueDate = planningValues?.dueDate ?? todo.dueDate
+  let dueDateLabel = ''
+  $: {
+    void $workspaceDateNotationStore
+    dueDateLabel = dueDate == null ? '' : getFormattedDate(dueDate, { month: 'short', day: 'numeric' })
+  }
 
   function onContextMenu(e: MouseEvent): void {
     showMenu(e, { object: todo })
@@ -117,7 +132,7 @@
     {/if}
     {#if dueDate}
       <span class="font-regular-12 secondary-textColor">
-        {new Date(dueDate).toLocaleDateString('default', { month: 'short', day: 'numeric' })}
+        {dueDateLabel}
       </span>
     {/if}
   </div>

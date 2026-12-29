@@ -88,6 +88,7 @@
     "WorkspaceTheme": "Motyw przestrzeni roboczej",
     "WorkspaceThemeDescription": "Wybierz arkusz stylów używany w tej przestrzeni roboczej.",
     "WorkspaceThemeDefault": "Motyw domyślny",
+    "WorkspaceDateNotationDescription": "Wybierz sposób wyświetlania dat w tej przestrzeni roboczej.",
     "Select": "Wybierz",
     "AddOwner": "Dodaj właściciela",
     "ReadonlyGuest": "Gość z dostępem tylko do odczytu",

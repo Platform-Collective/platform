@@ -27,6 +27,7 @@
   import DPCalendarOver from './icons/DPCalendarOver.svelte'
   import { formatDate } from './internal/DateUtils'
   import { registerFocus } from '../../focus'
+  import { workspaceDateNotationStore } from '../../workspace-date-notation'
 
   export let value: number | null | undefined
   export let mode: DateRangeMode = DateRangeMode.DATE
@@ -65,6 +66,14 @@
   }
 
   $: withTime = mode !== DateRangeMode.DATE
+  let formattedDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate =
+      value === null || value === undefined
+        ? ''
+        : formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())
+  }
 
   // Focusable control with index
   export let focusIndex = -1
@@ -127,7 +136,7 @@
   {#if value !== null && value !== undefined}
     {#if shouldShowLabel}
       {#if mode !== DateRangeMode.TIMEONLY}
-        {formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())}
+        {formattedDate}
       {/if}
       {#if withTime}
         {#if mode !== DateRangeMode.TIMEONLY}

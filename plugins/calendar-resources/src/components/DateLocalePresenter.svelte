@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { getUserTimezone } from '@hcengineering/ui'
+  import { getFormattedDate, getUserTimezone, workspaceDateNotationStore } from '@hcengineering/ui'
 
   export let date: number
   export let timeZone: string = getUserTimezone()
@@ -30,6 +30,11 @@
     timeZone,
     year: current.getFullYear() !== new Date(date).getFullYear() ? '2-digit' : undefined
   }
+  let formattedDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate = getFormattedDate(date, options)
+  }
 </script>
 
-{new Date(date).toLocaleDateString('default', options)}
+{formattedDate}

@@ -1,10 +1,19 @@
 <!-- SPDX-License-Identifier: EPL-2.0 -->
 <script lang="ts">
-  import ui, { Label, themeStore } from '@hcengineering/ui'
+  import ui, { getFormattedDate, Label, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import time from '../plugin'
 
   export let blockers: string[] = []
   export let startDate: number | undefined = undefined
+
+  let formattedStartDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedStartDate =
+      startDate === undefined
+        ? ''
+        : getFormattedDate(startDate, { day: 'numeric', month: 'numeric', year: 'numeric' }, $themeStore.language)
+  }
 </script>
 
 <div class="flex-col flex-gap-1">
@@ -15,9 +24,6 @@
     <Label label={ui.string.MoreCount} params={{ count: blockers.length - 3 }} />
   {/if}
   {#if startDate !== undefined}
-    <Label
-      label={time.string.StartsOn}
-      params={{ date: new Date(startDate).toLocaleDateString($themeStore.language) }}
-    />
+    <Label label={time.string.StartsOn} params={{ date: formattedStartDate }} />
   {/if}
 </div>

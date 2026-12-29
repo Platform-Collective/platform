@@ -25,6 +25,7 @@
   import DPCalendar from './icons/DPCalendar.svelte'
   import DPCalendarOver from './icons/DPCalendarOver.svelte'
   import { daysInMonth, formatDate } from './internal/DateUtils'
+  import { workspaceDateNotationStore } from '../../workspace-date-notation'
 
   export let value: number | null | undefined = null
   export let mode: DateRangeMode = DateRangeMode.DATE
@@ -71,6 +72,14 @@
 
   $: withTime = mode !== DateRangeMode.DATE
   $: withDate = mode !== DateRangeMode.TIME
+  let formattedDate = ''
+  $: {
+    void $workspaceDateNotationStore
+    formattedDate =
+      value === null || value === undefined
+        ? ''
+        : formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())
+  }
 
   const getValue = (date: Date | null | undefined = today, id: TEdits): number => {
     switch (id) {
@@ -312,7 +321,7 @@
     {/if}
     {#if value !== undefined && value !== null && value.toString() !== ''}
       {#if withDate}
-        {formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())}
+        {formattedDate}
       {/if}
       {#if withTime}
         {#if withDate}
@@ -483,7 +492,7 @@
       {/if}
       {#if value !== undefined && value !== null && value.toString() !== ''}
         {#if withDate}
-          {formatDate(new Date(value), new Date(value).getFullYear() !== today.getFullYear())}
+          {formattedDate}
         {/if}
         {#if withTime}
           {#if withDate}

@@ -25,6 +25,7 @@ import { ConfigurationMiddleware } from '../configuration'
 
 interface TestWorkspaceSetting extends Doc {
   theme?: string
+  dateNotation?: 'regional' | 'iso'
   identificationColor?: string
 }
 
@@ -96,6 +97,32 @@ function wrappedThemeTransactions (): Tx[] {
   )
 }
 
+function dateNotationTransactions (): Tx[] {
+  const factory = new TxFactory(AUTHOR)
+  const operatorUpdates = [
+    { $unset: { dateNotation: true } },
+    { $rename: { dateNotation: 'archivedDateNotation' } },
+    { $rename: { identificationColor: 'dateNotation' } }
+  ]
+  return [
+    factory.createTxCreateDoc(WORKSPACE_SETTING, core.space.Workspace, { dateNotation: 'iso' }, WORKSPACE_SETTING_ID),
+    factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, { dateNotation: 'iso' }),
+    ...operatorUpdates.map((operations) =>
+      Object.assign(factory.createTxUpdateDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID, {}), {
+        operations
+      })
+    ),
+    factory.createTxRemoveDoc(WORKSPACE_SETTING, core.space.Workspace, WORKSPACE_SETTING_ID)
+  ]
+}
+
+function wrappedDateNotationTransactions (): Tx[] {
+  const factory = new TxFactory(AUTHOR)
+  return dateNotationTransactions().map((tx) =>
+    factory.createTxApplyIf(core.space.Workspace, undefined, [], [], [tx as TxCUD<Doc>], 'workspace-date-notation-test')
+  )
+}
+
 describe('workspace theme authorization', () => {
   afterEach(() => {
     jest.restoreAllMocks()
@@ -143,6 +170,34 @@ describe('workspace theme authorization', () => {
     ]
     for (const tx of txes) {
       await expect(middleware.tx(makeContext(account), [tx])).resolves.toEqual({})
+    }
+  })
+})
+
+describe('workspace date notation authorization', () => {
+  afterEach(() => {
+    jest.restoreAllMocks()
+  })
+
+  it.each([AccountRole.User, AccountRole.Maintainer])('rejects every date notation mutation for %s', async (role) => {
+    const account = makeAccount(role)
+    const middleware = await makeMiddleware()
+    for (const tx of [...dateNotationTransactions(), ...wrappedDateNotationTransactions()]) {
+      await expect(async () => await middleware.tx(makeContext(account), [tx])).rejects.toHaveProperty(
+        'status.code',
+        'platform:status:Forbidden'
+      )
+    }
+  })
+
+  it.each([
+    ['owner', makeAccount(AccountRole.Owner), false],
+    ['admin session', makeAccount(AccountRole.User), true],
+    ['system account', makeAccount(AccountRole.User, systemAccountUuid), false]
+  ])('allows date notation mutations for %s', async (_name, account, admin) => {
+    const middleware = await makeMiddleware()
+    for (const tx of [...dateNotationTransactions(), ...wrappedDateNotationTransactions()]) {
+      await expect(middleware.tx(makeContext(account, admin), [tx])).resolves.toEqual({})
     }
   })
 })

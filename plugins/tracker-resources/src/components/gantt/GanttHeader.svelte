@@ -3,8 +3,9 @@
 -->
 <script lang="ts">
   import { type TimeScale, type ZoomLevel } from '@hcengineering/gantt'
-  import { themeStore } from '@hcengineering/ui'
+  import { getFormattedDate, themeStore, workspaceDateNotationStore } from '@hcengineering/ui'
   import { computeTickViewport } from '@hcengineering/gantt'
+  import { GANTT_WEEK_DATE_MIN_WIDTH } from './lib/date-layout'
 
   export let timeScale: TimeScale
   export let zoom: ZoomLevel = 'week'
@@ -25,7 +26,7 @@
     return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric', timeZone: 'UTC' }).format(date)
   }
   function weekStart(date: number, locale: string): string {
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(date)
+    return getFormattedDate(date, { month: 'short', day: 'numeric', timeZone: 'UTC' }, locale)
   }
 </script>
 
@@ -77,9 +78,9 @@
     <text x={x + 4} y={height - 8} class="tick-label tick-label-{tick.level}" fill="var(--theme-content-color)">
       {tick.label}
     </text>
-    {#if zoom === 'week' && nextX - x >= 80}
+    {#if zoom === 'week' && nextX - x >= GANTT_WEEK_DATE_MIN_WIDTH[$workspaceDateNotationStore]}
       <text x={x + 42} y={height - 8} class="tick-label tick-label-week-date" fill="var(--theme-dark-color)"
-        >{weekStart(tick.date, $themeStore.language)}</text
+        >{#key $workspaceDateNotationStore}{weekStart(tick.date, $themeStore.language)}{/key}</text
       >
     {/if}
   {/each}

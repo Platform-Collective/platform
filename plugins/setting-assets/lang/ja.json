@@ -88,6 +88,7 @@
     "WorkspaceTheme": "ワークスペースのテーマ",
     "WorkspaceThemeDescription": "このワークスペースで使用するスタイルシートを選択します。",
     "WorkspaceThemeDefault": "デフォルトのテーマ",
+    "WorkspaceDateNotationDescription": "このワークスペースでの日付の表示形式を選択します。",
     "Select": "選択",
     "AddOwner": "所有者を追加",
     "ReadonlyGuest": "読み取り専用ゲスト",
