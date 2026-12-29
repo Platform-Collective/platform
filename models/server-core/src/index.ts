@@ -42,6 +42,7 @@ export class TTrigger extends TDoc implements Trigger {
 export class TTxValidator extends TDoc implements TxValidator {
   validator!: Resource<TxValidatorFunc>
   objectClass!: TxValidator['objectClass']
+  domain?: TxValidator['domain']
 }
 
 @Model(serverCore.mixin.ObjectDDParticipant, core.class.Class)

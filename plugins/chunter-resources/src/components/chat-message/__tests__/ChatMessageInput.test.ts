@@ -25,6 +25,7 @@ jest.mock('@hcengineering/attachment-resources', () => ({
   AttachmentRefInput: jest.requireActual('./mocks/AttachmentRefInputMock.svelte').default
 }))
 jest.mock('@hcengineering/presentation', () => ({
+  ComponentExtensions: jest.requireActual('./mocks/EmptyMock.svelte').default,
   getClient: () => ({
     getHierarchy: () => ({
       isDerived: (a: string, b: string) => a === b,

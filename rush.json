@@ -1702,6 +1702,41 @@
       "shouldPublish": false
     },
     {
+      "packageName": "@hcengineering/model-action-request",
+      "projectFolder": "models/action-request",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/model-server-action-request",
+      "projectFolder": "models/server-action-request",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/action-request",
+      "projectFolder": "plugins/action-request",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/action-request-assets",
+      "projectFolder": "plugins/action-request-assets",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/action-request-resources",
+      "projectFolder": "plugins/action-request-resources",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/server-action-request",
+      "projectFolder": "server-plugins/action-request",
+      "shouldPublish": false
+    },
+    {
+      "packageName": "@hcengineering/server-action-request-resources",
+      "projectFolder": "server-plugins/action-request-resources",
+      "shouldPublish": false
+    },
+    {
       "packageName": "@hcengineering/server-view",
       "projectFolder": "server-plugins/view",
       "shouldPublish": false

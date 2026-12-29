@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import type { ActionRequestReminderMessage } from '@hcengineering/action-request'
 import type { Class, Doc, Ref } from '@hcengineering/core'
 
 /**
@@ -21,7 +22,7 @@ import type { Class, Doc, Ref } from '@hcengineering/core'
  * `kind === 'eventReminder'` covers any `calendar.Event` subclass — including `WorkSlot`,
  * which is handled with a small ToDo-specific branch in the worker.
  */
-export interface ScheduledNotificationMessage {
+interface CalendarReminderMessage {
   kind: 'eventReminder'
   id: string
   eventId: Ref<Doc>
@@ -29,3 +30,5 @@ export interface ScheduledNotificationMessage {
   shiftMs: number
   targetDate: number
 }
+
+export type ScheduledNotificationMessage = CalendarReminderMessage | ActionRequestReminderMessage
