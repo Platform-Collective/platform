@@ -200,7 +200,7 @@ export function setLocationStorageKey (storageKey: string): void {
   locationStorageKeyId = storageKey
 }
 
-function saveLastLocation (location: PlatformLocation): void {
+export function saveLastLocation (location: PlatformLocation): void {
   // Login pages receive auth tokens in the query, they must not be persisted
   const { token, ...query } = location.query ?? {}
   const value = JSON.stringify(token === undefined ? location : { ...location, query })

@@ -47,6 +47,7 @@
     locationToUrl,
     navigate,
     resolvedLocationStore,
+    saveLastLocation,
     SearchEdit,
     ticker,
     WorkspaceAvatar
@@ -139,6 +140,9 @@
       closePopup()
       const current = getCurrentLocation()
       if (wsUrl !== current.path[1]) {
+        if (current.path[0] === workbenchId && current.path.length > 2) {
+          saveLastLocation(current)
+        }
         let last: Location | undefined
         try {
           last = JSON.parse(localStorage.getItem(`${locationStorageKeyId}_${wsUrl}`) ?? '')

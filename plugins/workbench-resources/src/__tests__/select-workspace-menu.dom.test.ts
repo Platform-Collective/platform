@@ -5,7 +5,7 @@
 
 import { resolve } from 'node:path'
 import type { Location } from '@hcengineering/ui'
-import { isSameSegments } from '@hcengineering/ui/src/location'
+import * as browserLocation from '@hcengineering/ui/src/location'
 import type * as SvelteStore from 'svelte/store'
 
 interface MountedComponent {
@@ -24,8 +24,9 @@ const { componentRuntime } = require('../../../../packages/ui/src/__test__/svelt
 }
 
 const navigate = jest.fn()
-const currentLocation: Location = {
-  path: ['workbench', 'current-workspace', 'tracker', 'old-project', 'issues']
+const directLink: Location = {
+  path: ['workbench', 'current-workspace', 'tracker', 'old-project', 'issues'],
+  fragment: 'issue|KR-1|tracker:class:Issue'
 }
 let component: MountedComponent | undefined
 
@@ -43,12 +44,18 @@ afterEach(() => {
   jest.clearAllMocks()
 })
 
-test('opens the remembered location when switching to another workspace', async () => {
+test.each([false, true])('restores a workspace location (start with a direct link: %s)', async (fromDirectLink) => {
+  let currentLocation = directLink
+  navigate.mockImplementation((destination: Location) => {
+    currentLocation = destination
+  })
   const remembered: Location = {
     path: ['workbench', 'target-workspace', 'tracker', 'project-a', 'issues'],
     fragment: 'issue|KR-2|tracker:class:Issue'
   }
-  localStorage.setItem('platform_last_loc_target-workspace', JSON.stringify(remembered))
+  if (!fromDirectLink) {
+    localStorage.setItem('platform_last_loc_target-workspace', JSON.stringify(remembered))
+  }
   const { writable } = jest.requireActual<typeof SvelteStore>('svelte/store')
   const runtime = componentRuntime()
   const empty = runtime.evaluate('', 'empty.svelte').default
@@ -107,6 +114,7 @@ test('opens the remembered location when switching to another workspace', async 
     }
   })
   runtime.modules.set('@hcengineering/ui', {
+    ...browserLocation,
     default: { string: { DaysShort: 'Days short' } },
     closePopup: jest.fn(),
     Component: empty,
@@ -115,7 +123,6 @@ test('opens the remembered location when switching to another workspace', async 
     getWorkspaceLastVisitDays: () => undefined,
     Icon: empty,
     IconCheck: empty,
-    isSameSegments,
     Label: empty,
     Loading: empty,
     locationStorageKeyId: 'platform_last_loc',
@@ -150,5 +157,14 @@ test('opens the remembered location when switching to another workspace', async 
   targetEntry?.click()
   await settle(runtime.tick)
 
-  expect(navigate).toHaveBeenCalledWith(remembered)
+  if (fromDirectLink) {
+    expect(navigate).toHaveBeenLastCalledWith({ path: ['workbench', 'target-workspace'] })
+    const originalEntry = Array.from(entries).find((entry) => entry.textContent?.includes('Current Workspace'))
+    expect(originalEntry).toBeDefined()
+    originalEntry?.click()
+    await settle(runtime.tick)
+    expect(navigate).toHaveBeenLastCalledWith(directLink)
+  } else {
+    expect(navigate).toHaveBeenLastCalledWith(remembered)
+  }
 })
