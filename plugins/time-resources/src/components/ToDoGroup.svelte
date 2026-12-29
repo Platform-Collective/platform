@@ -20,7 +20,7 @@
   import type { Project } from '@hcengineering/tracker'
   import type { ToDosMode } from '..'
   import type { IssuePlanningConstraints } from '../issue-planning'
-  import { AccordionItem } from '@hcengineering/ui'
+  import ui, { AccordionItem, Label } from '@hcengineering/ui'
   import { getClient } from '@hcengineering/presentation'
   import { makeRank } from '@hcengineering/task'
   import ToDoProjectGroup from './ToDoProjectGroup.svelte'
@@ -28,6 +28,7 @@
   import ToDoElement from './ToDoElement.svelte'
   import { dragging } from '../dragging'
   import { calculateEventsDuration } from '../utils'
+  import { TODO_LIMIT, groupToDosByPriority, type ToDoGrouping, type ToDoPlanningValues } from '../todo-view'
 
   export let mode: ToDosMode
   export let title: IntlString
@@ -36,6 +37,9 @@
   export let showDuration: boolean
   export let projects: IdMap<Project>
   export let planningConstraints: Map<Ref<ToDo>, IssuePlanningConstraints> = new Map()
+  export let planningValues: Map<Ref<ToDo>, ToDoPlanningValues> = new Map()
+  export let grouping: ToDoGrouping = 'project'
+  export let reorderable: boolean = true
 
   function getAllWorkslots(todos: WithLookup<ToDo>[]): WorkSlot[] {
     const workslots: WorkSlot[] = []
@@ -51,7 +55,8 @@
   let withoutProject: boolean = false
 
   $: id = `group:${title}`
-  $: groups = updateGroups(todos, projects)
+  $: visible = todos.slice(0, TODO_LIMIT)
+  $: groups = updateGroups(visible, projects)
 
   const updateGroups = (_todos: WithLookup<ToDo>[], _projects: IdMap<Project>): Project[] | undefined => {
     let wp: boolean = false
@@ -106,32 +111,70 @@
     fixHeader
     background={'var(--theme-navpanel-color)'}
   >
-    {#if groups}
-      {#each groups as group}
+    {#if grouping === 'priority'}
+      {#each groupToDosByPriority(visible, planningValues) as group (group.priority)}
         <ToDoProjectGroup
-          todos={todos.filter((td) => td.attachedSpace === group._id)}
-          project={group}
+          todos={group.todos}
+          priority={group.priority}
           groupName={title}
           {mode}
           {planningConstraints}
+          {planningValues}
+          {reorderable}
         />
       {/each}
-    {/if}
-    {#if withoutProject}
+    {:else if grouping === 'none'}
       <ToDoProjectGroup
-        todos={todos.filter((td) => !hasProject(td.attachedSpace))}
+        todos={visible}
         project={false}
         groupName={title}
         {mode}
         {planningConstraints}
+        {planningValues}
+        {reorderable}
       />
+    {:else}
+      {#if groups}
+        {#each groups as group (group._id)}
+          <ToDoProjectGroup
+            todos={visible.filter((td) => td.attachedSpace === group._id)}
+            project={group}
+            groupName={title}
+            {mode}
+            {planningConstraints}
+            {planningValues}
+            {reorderable}
+          />
+        {/each}
+      {/if}
+      {#if withoutProject}
+        <ToDoProjectGroup
+          todos={visible.filter((td) => !hasProject(td.attachedSpace))}
+          project={false}
+          groupName={title}
+          {mode}
+          {planningConstraints}
+          {planningValues}
+          {reorderable}
+        />
+      {/if}
+    {/if}
+    {#if todos.length > visible.length}
+      <div class="p-2 font-regular-12 secondary-textColor">
+        <Label label={ui.string.MoreCount} params={{ count: todos.length - visible.length }} />
+      </div>
     {/if}
   </AccordionItem>
 {:else}
   <div class="flex-col p-4 w-full">
-    {#each todos as todo, index}
-      <ToDoDraggable {todo} {index} groupName={title} projectId={false} on:drop={handleDrop}>
-        <ToDoElement {todo} planned={mode !== 'unplanned'} constraints={planningConstraints.get(todo._id)} />
+    {#each todos as todo, index (todo._id)}
+      <ToDoDraggable {todo} {index} groupName={title} projectId={false} {reorderable} on:drop={handleDrop}>
+        <ToDoElement
+          {todo}
+          planned={mode !== 'unplanned'}
+          constraints={planningConstraints.get(todo._id)}
+          planningValues={planningValues.get(todo._id)}
+        />
       </ToDoDraggable>
     {/each}
   </div>

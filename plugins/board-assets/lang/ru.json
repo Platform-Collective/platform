@@ -71,6 +71,7 @@
     "CreateMultiple": "Создать несколько ({number})",
     "MoveCard": "Переместить карточку",
     "SelectDestination": "Выберите список",
+    "NoDestinationCardType": "На целевой доске нет списка с доступным типом карточки.",
     "Cancel": "Отмена",
     "List": "Список",
     "Position": "Позиция",

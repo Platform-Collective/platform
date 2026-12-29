@@ -339,8 +339,8 @@
   // pan the canvas like empty-space drags.
   // GanttCanvas / GanttSidebar / GanttResizeOverlay subscribe to this store;
   // the reducer in lib/drag-controller.ts mutates it.
-  // editableIssueIds gates the resize handles + the Set-start-date menu entry
-  // per issue based on canEditIssue() (utils.ts:280).
+  // editableIssueIds gates the issue editing controls based on
+  // canEditIssue() (utils.ts:280).
   const activeDrag = writable<DragState>({ kind: 'idle' })
 
   /**
@@ -1758,6 +1758,7 @@
   }
 
   function onIssueOpen(e: CustomEvent<{ issue: { _id: string, _class: string } }>): void {
+    if (layoutMode === 'phone') mobileDrawerOpen = false
     showPanel(
       tracker.component.EditIssue,
       e.detail.issue._id as Ref<Doc>,
@@ -1917,21 +1918,26 @@
     // (no modifiers) and only when the user has flipped the ViewOption.
     if (quickInfoOnClick && e.detail.target.kind === 'issue') {
       const issueDoc = e.detail.target.doc
-      showPopup(GanttQuickInfoPopup, { issue: issueDoc }, 'top', (result?: 'openFull') => {
-        // Mobile-A11Y: the quick-info popover is the canonical
-        // "open issue" entry point on phones (double-tap conflicts with
-        // iOS/Android system zoom). When the user clicks "Open full
-        // editor", route through the same showPanel path that the
-        // desktop dblclick uses so behaviour stays consistent.
-        if (result === 'openFull') {
-          showPanel(
-            tracker.component.EditIssue,
-            issueDoc._id as Ref<Doc>,
-            issueDoc._class as Ref<Class<Doc>>,
-            'content'
-          )
+      showPopup(
+        GanttQuickInfoPopup,
+        { issue: issueDoc, editable: editableIssueIds.has(idStr) },
+        'top',
+        (result?: 'openFull') => {
+          // Mobile-A11Y: the quick-info popover is the canonical
+          // "open issue" entry point on phones (double-tap conflicts with
+          // iOS/Android system zoom). When the user clicks "Open full
+          // editor", route through the same showPanel path that the
+          // desktop dblclick uses so behaviour stays consistent.
+          if (result === 'openFull') {
+            showPanel(
+              tracker.component.EditIssue,
+              issueDoc._id as Ref<Doc>,
+              issueDoc._class as Ref<Class<Doc>>,
+              'content'
+            )
+          }
         }
-      })
+      )
     }
   }
 

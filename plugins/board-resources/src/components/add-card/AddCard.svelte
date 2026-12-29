@@ -15,20 +15,22 @@
 <script lang="ts">
   import type { Card as BoardCard } from '@hcengineering/board'
   import board from '../../plugin'
-  import core, { AttachedData, generateId, Ref, Space } from '@hcengineering/core'
+  import core, { AttachedData, generateId, Ref, Sequence, Space, Status } from '@hcengineering/core'
   import { IconAdd, Button, showPopup } from '@hcengineering/ui'
+  import { TaskType } from '@hcengineering/task'
   import { getClient } from '@hcengineering/presentation'
   import AddCardEditor from './AddCardEditor.svelte'
   import AddMultipleCardsPopup from './AddMultipleCardsPopup.svelte'
 
   export let space: Ref<Space>
-  export let state: any
+  export let state: Status
+  export let kind: Ref<TaskType>
 
   let anchorRef: HTMLDivElement
   const client = getClient()
 
   async function addCard(title: string) {
-    const newCardId = generateId()
+    const newCardId = generateId<BoardCard>()
 
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
     if (sequence === undefined) {
@@ -36,10 +38,13 @@
     }
 
     const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
+    const number = (incResult as { object: Sequence }).object.sequence
 
     const value: AttachedData<BoardCard> = {
       status: state._id,
-      number: (incResult as any).object.sequence,
+      number,
+      identifier: `CARD-${number}`,
+      kind,
       title,
       rank: '',
       assignee: null,
@@ -106,7 +111,7 @@
     isOpened = false
   }
 
-  const onOpen = (e: any) => {
+  const onOpen = (e: MouseEvent) => {
     isOpened = true
     e.preventDefault()
   }

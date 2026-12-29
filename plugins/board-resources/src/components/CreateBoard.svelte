@@ -57,7 +57,7 @@
     <Component
       is={task.component.ProjectTypeSelector}
       props={{
-        categories: [board.category.BoardType],
+        descriptors: [board.descriptors.BoardType],
         type: typeId
       }}
       on:change={(evt) => {

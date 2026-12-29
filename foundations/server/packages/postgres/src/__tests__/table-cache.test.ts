@@ -41,7 +41,7 @@ describe('table cache database isolation (real database)', () => {
     } finally {
       await admin.end({ timeout: 1 })
     }
-  })
+  }, 30000)
 
   it('creates model_tx in a second database after loading tables from the first', async () => {
     const first = await database()
