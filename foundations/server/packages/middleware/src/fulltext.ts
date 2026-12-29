@@ -222,10 +222,13 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
 
     if ($personName !== undefined) {
       const score = (id: Ref<Doc>): number => (indexedDocMap.get(id) ?? childIndexedDocMap.get(id))?._score ?? 0
+      const storedQuery: DocumentQuery<T> = {}
+      Object.assign(storedQuery, mainQuery)
+      if (_id !== undefined) storedQuery._id = _id
       return await this.findByStoredName(
         ctx,
         _class,
-        _id === undefined ? mainQuery : { ...mainQuery, _id },
+        storedQuery,
         $personName,
         Array.from(new Set(resultIds)),
         score,
