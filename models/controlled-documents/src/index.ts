@@ -1082,7 +1082,7 @@ export function createModel (builder: Builder): void {
       visibilityTester: view.function.CanEditSpace,
       query: {},
       context: {
-        mode: ['context', 'browser'],
+        mode: ['context', 'browser', 'spaceEditor'],
         group: 'edit'
       }
     },
