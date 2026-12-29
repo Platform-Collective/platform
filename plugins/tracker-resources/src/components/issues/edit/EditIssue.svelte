@@ -70,6 +70,7 @@
   export let _id: Ref<Issue> | string
   export let _class: Ref<Class<Issue>>
   export let embedded: boolean = false
+  export let allowClose: boolean | undefined = undefined
   export let readonly: boolean = false
 
   let lastId: Ref<Issue> | undefined
@@ -262,7 +263,7 @@
     object={issue}
     isHeader={false}
     withoutInput={effectiveReadonly}
-    allowClose={!embedded}
+    allowClose={allowClose ?? !embedded}
     isAside={true}
     isSub={false}
     {embedded}
