@@ -66,16 +66,25 @@
   }
 
   function clickHandler(e: MouseEvent): void {
-    if (e.metaKey || e.ctrlKey) return
+    if (disabled || e.metaKey || e.ctrlKey) return
     e.preventDefault()
     navigate(loc)
   }
 </script>
 
-{#if disabled}
+<a
+  class:noUnderline
+  class:disabled
+  class="noBold"
+  style:flex-shrink={shrink}
+  href={disabled ? undefined : href}
+  on:click={clickHandler}
+>
   <slot />
-{:else}
-  <a class:noUnderline class="noBold" style:flex-shrink={shrink} {href} on:click={clickHandler}>
-    <slot />
-  </a>
-{/if}
+</a>
+
+<style lang="scss">
+  a.disabled {
+    display: contents;
+  }
+</style>
