@@ -14,7 +14,7 @@
 // limitations under the License.
 //
 
-import type { AccountRole, AccountUuid, Class, Doc, DocumentQuery, Obj, Ref, Space } from '@hcengineering/core'
+import type { AccountRole, AccountUuid, Class, Doc, DocumentQuery, Domain, Obj, Ref, Space } from '@hcengineering/core'
 import { DocNotifyContext, InboxNotification } from '@hcengineering/notification'
 import type { Asset, IntlString, Resource } from '@hcengineering/platform'
 import type { Preference } from '@hcengineering/preference'
@@ -123,6 +123,16 @@ export interface ApplicationNavModel extends Doc {
 /** @public */
 export interface HiddenApplication extends Preference {
   attachedTo: Ref<Application>
+}
+
+/** @public */
+export const DOMAIN_WORKSPACE_NAVIGATION = 'workspace-navigation' as Domain
+
+/** @public */
+export interface WorkspaceNavigation extends Doc {
+  startApplication?: Ref<Application> | null
+  order?: Array<Ref<Application>> | null
+  revision: string
 }
 
 /** @public */

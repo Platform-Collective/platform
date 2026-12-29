@@ -30,8 +30,10 @@ import type {
   WidgetPreference,
   WidgetTab,
   WidgetType,
-  WorkbenchTab
+  WorkbenchTab,
+  WorkspaceNavigation
 } from '@hcengineering/workbench'
+import { DOMAIN_WORKSPACE_NAVIGATION } from '@hcengineering/workbench'
 import { type AnyComponent } from '@hcengineering/ui/src/types'
 import presentation from '@hcengineering/model-presentation'
 
@@ -64,6 +66,13 @@ export class TApplicationNavModel extends TDoc implements ApplicationNavModel {
 export class THiddenApplication extends TPreference implements HiddenApplication {
   @Prop(TypeRef(workbench.class.Application), workbench.string.HiddenApplication)
   declare attachedTo: Ref<Application>
+}
+
+@Model(workbench.class.WorkspaceNavigation, core.class.Doc, DOMAIN_WORKSPACE_NAVIGATION)
+export class TWorkspaceNavigation extends TDoc implements WorkspaceNavigation {
+  startApplication?: Ref<Application> | null
+  order?: Array<Ref<Application>> | null
+  revision!: string
 }
 
 @Mixin(workbench.mixin.SpaceView, core.class.Class)
@@ -113,8 +122,15 @@ export function createModel (builder: Builder): void {
     TApplicationNavModel,
     TWidget,
     TWidgetPreference,
-    TWorkbenchTab
+    TWorkbenchTab,
+    TWorkspaceNavigation
   )
+
+  builder.mixin(workbench.class.WorkspaceNavigation, core.class.Class, core.mixin.TxAccessLevel, {
+    createAccessLevel: AccountRole.Owner,
+    updateAccessLevel: AccountRole.Owner,
+    removeAccessLevel: AccountRole.Owner
+  })
 
   builder.mixin(workbench.class.WorkbenchTab, core.class.Class, core.mixin.TxAccessLevel, {
     createAccessLevel: AccountRole.Guest,

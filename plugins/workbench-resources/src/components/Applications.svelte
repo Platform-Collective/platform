@@ -28,6 +28,7 @@
   import { NotificationType } from '@hcengineering/communication-types'
 
   import AppItem from './AppItem.svelte'
+  import { applicationGroup, orderedApplications } from '../application-order'
 
   export let active: Ref<Application> | undefined
   export let apps: Application[] = []
@@ -47,12 +48,24 @@
 
   let loaded: boolean = false
   let permissionsLoaded: boolean = false
+  let navigationLoaded: boolean = false
   let hiddenAppsIds: Array<Ref<Application>> = []
+  let workspaceOrder: Array<Ref<Application>> | null | undefined
   let excludedApps: string[] = []
   let disabledApplications: Set<Ref<Application>> = new Set<Ref<Application>>()
 
   const hiddenAppsIdsQuery = createQuery()
   const modulePermissionGroupsQuery = createQuery()
+  const navigationQuery = createQuery()
+  navigationQuery.query(
+    workbench.class.WorkspaceNavigation,
+    { _id: workbench.ids.WorkspaceNavigation },
+    (res) => {
+      workspaceOrder = res[0]?.order
+      navigationLoaded = true
+    },
+    { limit: 1 }
+  )
   modulePermissionGroupsQuery.query(core.class.ModulePermissionGroup, {}, (res) => {
     try {
       const modulePermissionGroups = res as ModulePermissionGroup[]
@@ -110,27 +123,15 @@
 
   updateExcludedApps()
 
-  let topApps: Application[] = []
-  let midApps: Application[] = []
-  let bottomApps: Application[] = []
+  let orderedApps: Application[] = []
 
-  // Single reactive block so reads of hiddenAppsIds / excludedApps / disabledApplications
-  $: {
-    const hidden = hiddenAppsIds
-    const excluded = excludedApps
-    const disabled = disabledApplications
-
-    const isApplicationVisibleInSidebar = (app: Application): boolean =>
-      !hidden.includes(app._id) && !excluded.includes(app.alias) && !disabled.has(app._id)
-
-    topApps = apps
-      .filter((it) => it.position === 'top' && isApplicationVisibleInSidebar(it))
-      .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
-    midApps = apps
-      .filter((it) => it.position !== 'top' && it.position !== 'bottom' && isApplicationVisibleInSidebar(it))
-      .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity))
-    bottomApps = apps.filter((it) => it.position === 'bottom' && isApplicationVisibleInSidebar(it))
-  }
+  $: orderedApps = orderedApplications(
+    apps.filter(
+      (app) =>
+        !hiddenAppsIds.includes(app._id) && !excludedApps.includes(app.alias) && !disabledApplications.has(app._id)
+    ),
+    workspaceOrder ?? undefined
+  )
 
   const inboxClient = InboxNotificationsClientImpl.getClient()
   const inboxNotificationsByContextStore = inboxClient.inboxNotificationsByContext
@@ -164,7 +165,7 @@
 </script>
 
 <div class="flex-{direction === 'horizontal' ? 'row-center' : 'col-center'} clear-mins apps-{direction} relative">
-  {#if loaded && permissionsLoaded}
+  {#if loaded && permissionsLoaded && navigationLoaded}
     <Scroller
       invertScroll
       padding={direction === 'horizontal' ? '.75rem .5rem' : '.5rem .75rem'}
@@ -174,56 +175,26 @@
       align={direction === 'horizontal' ? 'center' : 'start'}
       buttons={'union'}
     >
-      {#each topApps as app}
+      {#each orderedApps as app, index (app._id)}
         {@const customProps = customAppProps.get(app.alias) ?? {}}
+        {#if index > 0 && applicationGroup(app) !== applicationGroup(orderedApps[index - 1])}
+          <div class="divider" />
+        {/if}
         <NavLink app={app.alias} shrink={0} disabled={app._id === active}>
           <AppItem
             selected={app._id === active}
             icon={app.icon}
             label={app.label}
             navigator={app._id === active && $deviceInfo.navigator.visible}
-            notify={showNotify(app.alias, hasInboxNotifications, hasNewInboxNotifications, hasNewMessagesNotification)}
+            notify={applicationGroup(app) === 'bottom'
+              ? app.alias === chatId && hasNewInboxNotifications
+              : showNotify(app.alias, hasInboxNotifications, hasNewInboxNotifications, hasNewMessagesNotification)}
             {...customProps}
             dataId={`app-sidebar-${app.alias}`}
             on:click={getClickHandler(app, customProps)}
           />
         </NavLink>
       {/each}
-      {#if topApps.length > 0}
-        <div class="divider" />
-      {/if}
-      {#each midApps as app}
-        {@const customProps = customAppProps.get(app.alias) ?? {}}
-        <NavLink app={app.alias} shrink={0} disabled={app._id === active}>
-          <AppItem
-            selected={app._id === active}
-            icon={app.icon}
-            label={app.label}
-            navigator={app._id === active && $deviceInfo.navigator.visible}
-            {...customProps}
-            dataId={`app-sidebar-${app.alias}`}
-            on:click={getClickHandler(app, customProps)}
-          />
-        </NavLink>
-      {/each}
-      {#if bottomApps.length > 0}
-        <div class="divider" />
-        {#each bottomApps as app}
-          {@const customProps = customAppProps.get(app.alias) ?? {}}
-          <NavLink app={app.alias} shrink={0} disabled={app._id === active}>
-            <AppItem
-              selected={app._id === active}
-              icon={app.icon}
-              label={app.label}
-              navigator={app._id === active && $deviceInfo.navigator.visible}
-              notify={app.alias === chatId && hasNewInboxNotifications}
-              {...customProps}
-              dataId={`app-sidebar-${app.alias}`}
-              on:click={getClickHandler(app, customProps)}
-            />
-          </NavLink>
-        {/each}
-      {/if}
       <div class="apps-space-{direction}" />
     </Scroller>
   {/if}

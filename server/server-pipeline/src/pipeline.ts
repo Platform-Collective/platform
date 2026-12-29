@@ -75,6 +75,7 @@ import {
 import { generateToken } from '@hcengineering/server-token'
 import { createStorageDataAdapter } from './blobStorage'
 import { CommunicationMiddleware, type CommunicationApiFactory } from './communication'
+import { WorkspaceNavigationMiddleware } from './workspaceNavigation'
 
 /**
  * @public
@@ -163,6 +164,7 @@ export function createServerPipeline (
         : []),
       UserStatusMiddleware.create,
       ApplyTxMiddleware.create, // Extract apply
+      WorkspaceNavigationMiddleware.create,
       VersioningMiddleware.create,
       IdentifierMiddleware.create, // After ApplyTx to ensure that it pass
       TxValidatorMiddleware.createDerived,

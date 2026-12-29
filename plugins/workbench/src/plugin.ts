@@ -28,7 +28,8 @@ import type {
   Widget,
   WidgetPreference,
   WidgetTab,
-  WorkbenchTab
+  WorkbenchTab,
+  WorkspaceNavigation
 } from './types'
 
 /** @public */
@@ -42,7 +43,11 @@ export const workbenchPlugin = plugin(workbenchId, {
     HiddenApplication: '' as Ref<Class<HiddenApplication>>,
     Widget: '' as Ref<Class<Widget>>,
     WidgetPreference: '' as Ref<Class<WidgetPreference>>,
-    WorkbenchTab: '' as Ref<Class<WorkbenchTab>>
+    WorkbenchTab: '' as Ref<Class<WorkbenchTab>>,
+    WorkspaceNavigation: '' as Ref<Class<WorkspaceNavigation>>
+  },
+  ids: {
+    WorkspaceNavigation: '' as Ref<WorkspaceNavigation>
   },
   mixin: {
     SpaceView: '' as Ref<Mixin<SpaceView>>
