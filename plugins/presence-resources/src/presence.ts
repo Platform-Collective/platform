@@ -14,8 +14,14 @@
 // limitations under the License
 
 import { type Employee, type Person } from '@hcengineering/contact'
-import { type Class, type Doc, type Ref, type Space } from '@hcengineering/core'
-import { createQuery, getClient } from '@hcengineering/presentation'
+import { type AccountRole, type Class, type Doc, getCurrentAccount, type Ref, type Space } from '@hcengineering/core'
+import platform, { PlatformError } from '@hcengineering/platform'
+import {
+  createQuery,
+  getClient,
+  getClientConnectionGeneration,
+  getClientWithTxErrors
+} from '@hcengineering/presentation'
 import pulse, { type DocumentPresence } from '@hcengineering/pulse'
 
 export interface PresenceInfo {
@@ -80,17 +86,38 @@ export function presence (node: HTMLElement, params: PresenceActionParams): any 
   }
 }
 
-export async function updatePresence (info: PresenceInfo): Promise<void> {
+interface PresenceWriteContext {
+  connection: number
+  role: AccountRole
+}
+
+const deniedWrites = new WeakMap<PresenceInfo, PresenceWriteContext>()
+
+async function writePresence (info: PresenceInfo, operation: 'update' | 'delete'): Promise<void> {
+  const connection = getClientConnectionGeneration()
+  const role = getCurrentAccount().role
+  const denied = deniedWrites.get(info)
+  if (denied?.connection === connection && denied.role === role) return
+  deniedWrites.delete(info)
+
   try {
-    const client = getClient()
     const id = presenceDocId(info.objectId, info.personId)
-    const existing = await client.findOne(pulse.class.DocumentPresence, { _id: id })
-    const now = Date.now()
-    if (existing !== undefined) {
-      await client.diffUpdate(existing, { lastActive: now })
+    const existing = await getClient().findOne(pulse.class.DocumentPresence, { _id: id })
+    if (getClientConnectionGeneration() !== connection || getCurrentAccount().role !== role) return
+    const writer = getClientWithTxErrors()
+    if (operation === 'delete') {
+      if (existing !== undefined) {
+        await writer.removeDoc(pulse.class.DocumentPresence, existing.space, existing._id)
+      }
       return
     }
-    await client.createDoc(
+
+    const now = Date.now()
+    if (existing !== undefined) {
+      await writer.diffUpdate(existing, { lastActive: now })
+      return
+    }
+    await writer.createDoc(
       pulse.class.DocumentPresence,
       info.space,
       {
@@ -102,19 +129,20 @@ export async function updatePresence (info: PresenceInfo): Promise<void> {
       id
     )
   } catch (err) {
-    console.warn('failed to update presence:', err)
+    if (err instanceof PlatformError && err.status.code === platform.status.Forbidden) {
+      deniedWrites.set(info, { connection, role })
+      return
+    }
+    if (err instanceof PlatformError && err.status.code === platform.status.ConnectionClosed) return
+    console.warn('failed to write presence:', err)
   }
 }
 
+/** Reuse the same info object for the lifetime of a mounted presence view. */
+export async function updatePresence (info: PresenceInfo): Promise<void> {
+  await writePresence(info, 'update')
+}
+
 export async function deletePresence (info: PresenceInfo): Promise<void> {
-  try {
-    const client = getClient()
-    const id = presenceDocId(info.objectId, info.personId)
-    const existing = await client.findOne(pulse.class.DocumentPresence, { _id: id })
-    if (existing !== undefined) {
-      await client.removeDoc(pulse.class.DocumentPresence, existing.space, existing._id)
-    }
-  } catch (err) {
-    console.warn('failed to delete presence:', err)
-  }
+  await writePresence(info, 'delete')
 }

@@ -2,7 +2,7 @@
 
 import core, { ClientConnectEvent, generateId, type Client, type Version } from '@hcengineering/core'
 import { getResource, setMetadata } from '@hcengineering/platform'
-import presentation from '@hcengineering/presentation'
+import presentation, { notifyClientReconnected, refreshClient } from '@hcengineering/presentation'
 import { getCurrentLocation } from '@hcengineering/ui'
 import { connect } from '../connect'
 
@@ -54,6 +54,7 @@ jest.mock('@hcengineering/presentation', () => ({
     }
   },
   loadServerConfig: jest.fn(),
+  notifyClientReconnected: jest.fn(),
   refreshClient: jest.fn(),
   setClient: jest.fn(),
   setCommunicationClient: jest.fn(),
@@ -127,6 +128,13 @@ describe('guest connection session', () => {
       Analytics: { handleError: jest.Mock }
     }>('@hcengineering/analytics')
     expect(setMetadata).toHaveBeenCalledWith(presentation.metadata.SessionId, 'session-id')
+    expect(analytics.handleError).not.toHaveBeenCalled()
+
+    jest.clearAllMocks()
+    await options?.onConnect(ClientConnectEvent.Reconnected, 'last-transaction', 'session-id')
+
+    expect(notifyClientReconnected).toHaveBeenCalledTimes(1)
+    expect(refreshClient).not.toHaveBeenCalled()
     expect(analytics.handleError).not.toHaveBeenCalled()
   })
 })

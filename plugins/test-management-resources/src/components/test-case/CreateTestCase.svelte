@@ -25,7 +25,7 @@
     createMarkup,
     createMarkupPersistence,
     createTransactionState,
-    getClient,
+    getClientWithTxErrors,
     runCreateTransaction,
     updateMarkup
   } from '@hcengineering/presentation'
@@ -68,7 +68,7 @@
   let _space = space
 
   const dispatch = createEventDispatcher()
-  const client = getClient()
+  const client = getClientWithTxErrors()
   const hierarchy = client.getHierarchy()
 
   let description = EmptyMarkup

@@ -32,7 +32,8 @@ import platform, { PlatformError, setPlatformStatus, unknownError, type Resource
 export interface PresentationMiddleware {
   next?: PresentationMiddleware
 
-  tx: (tx: Tx) => Promise<TxResult>
+  /** Forward propagateTxErrors to the next middleware so the caller can handle write rejections. */
+  tx: (tx: Tx, propagateTxErrors?: boolean) => Promise<TxResult>
 
   notifyTx: (...tx: Tx[]) => Promise<void>
 
@@ -76,7 +77,7 @@ export type PresentationMiddlewareCreator = (client: Client, next?: Presentation
 /**
  * @public
  */
-export interface PresentationPipeline extends Client, Exclude<PresentationMiddleware, 'next'> {
+export interface PresentationPipeline extends Client, Omit<PresentationMiddleware, 'next' | 'tx'> {
   close: () => Promise<void>
 }
 
@@ -214,7 +215,7 @@ export class PresentationPipelineImpl implements PresentationPipeline {
 
   async tx (tx: Tx): Promise<TxResult> {
     try {
-      return await this.txOrThrow(tx)
+      return await (this.head ?? this.client).tx(tx)
     } catch (err) {
       if (err instanceof PlatformError) {
         if (err.status.code === platform.status.ConnectionClosed) {
@@ -228,7 +229,10 @@ export class PresentationPipelineImpl implements PresentationPipeline {
   }
 
   async txOrThrow (tx: Tx): Promise<TxResult> {
-    return await (this.head ?? this.client).tx(tx)
+    if (this.head !== undefined) {
+      return await this.head.tx(tx, true)
+    }
+    return await this.client.tx(tx)
   }
 
   async close (): Promise<void> {
@@ -290,9 +294,9 @@ export abstract class BasePresentationMiddleware {
     return await this.provideSubscribe(_class, query, options, refresh)
   }
 
-  protected async provideTx (tx: Tx): Promise<TxResult> {
+  protected async provideTx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
     if (this.next !== undefined) {
-      return await this.next.tx(tx)
+      return await this.next.tx(tx, propagateTxErrors)
     }
     return await this.client.tx(tx)
   }
@@ -382,8 +386,8 @@ export class OptimizeQueryMiddleware extends BasePresentationMiddleware implemen
     await this.provideClose()
   }
 
-  async tx (tx: Tx): Promise<TxResult> {
-    return await this.provideTx(tx)
+  async tx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
+    return await this.provideTx(tx, propagateTxErrors)
   }
 
   async domainRequest<T> (

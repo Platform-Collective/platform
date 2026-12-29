@@ -20,7 +20,7 @@ import core, {
   TxProcessor,
   type TxResult
 } from '@hcengineering/core'
-import platform, { getResource, PlatformError, translate } from '@hcengineering/platform'
+import platform, { getResource, PlatformError, Severity, Status, translate } from '@hcengineering/platform'
 import { BasePresentationMiddleware, type PresentationMiddleware } from '@hcengineering/presentation'
 import view, { type IAggregationManager } from '@hcengineering/view'
 import notification from '@hcengineering/notification'
@@ -74,8 +74,8 @@ export class AggregationMiddleware extends BasePresentationMiddleware implements
     await this.provideClose()
   }
 
-  async tx (tx: Tx): Promise<TxResult> {
-    return await this.provideTx(tx)
+  async tx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
+    return await this.provideTx(tx, propagateTxErrors)
   }
 
   private refreshSubscribers (): void {
@@ -301,9 +301,9 @@ export class AnalyticsMiddleware extends BasePresentationMiddleware implements P
     return new AnalyticsMiddleware(client, next)
   }
 
-  async tx (tx: Tx): Promise<TxResult> {
+  async tx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
     void this.handleTx(tx)
-    return await this.provideTx(tx)
+    return await this.provideTx(tx, propagateTxErrors)
   }
 
   private async handleTx (...txes: Tx[]): Promise<void> {
@@ -351,8 +351,11 @@ export class ReadOnlyAccessMiddleware extends BasePresentationMiddleware impleme
     return new ReadOnlyAccessMiddleware(client, next)
   }
 
-  async tx (tx: Tx): Promise<TxResult> {
+  async tx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
     if (getCurrentAccount()?.role === AccountRole.ReadOnlyGuest) {
+      if (propagateTxErrors === true) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
       addNotification(
         await translate(view.string.ReadOnlyWarningTitle, {}, getCurrentLanguage()),
         await translate(view.string.ReadOnlyWarningMessage, {}, getCurrentLanguage()),
@@ -364,9 +367,9 @@ export class ReadOnlyAccessMiddleware extends BasePresentationMiddleware impleme
       return {}
     }
     try {
-      return await this.provideTx(tx)
-    } catch (err: any) {
-      if (err instanceof PlatformError && err.status.code === platform.status.Forbidden) {
+      return await this.provideTx(tx, propagateTxErrors)
+    } catch (err) {
+      if (propagateTxErrors !== true && err instanceof PlatformError && err.status.code === platform.status.Forbidden) {
         addNotification(
           await translate(view.string.PermissionWarningTitle, {}, getCurrentLanguage()),
           await translate(view.string.PermissionWarningMessage, {}, getCurrentLanguage()),

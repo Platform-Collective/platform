@@ -56,7 +56,7 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
 
   private readonly txFactory = new TxOperations(this.client, getCurrentAccount().primarySocialId).txFactory
 
-  async tx (tx: Tx): Promise<TxResult> {
+  async tx (tx: Tx, propagateTxErrors?: boolean): Promise<TxResult> {
     const preTx: Array<TxCUD<Doc>> = []
     const postTx: Array<TxCUD<Doc>> = []
     await this.handleTx(preTx, postTx, tx)
@@ -72,11 +72,11 @@ export class ProcessMiddleware extends BasePresentationMiddleware implements Pre
           'process',
           true
         )
-        return await this.provideTx(applyIf)
+        return await this.provideTx(applyIf, propagateTxErrors)
       }
     }
 
-    return await this.provideTx(tx)
+    return await this.provideTx(tx, propagateTxErrors)
   }
 
   private async handleTx (preTx: Array<TxCUD<Doc>>, postTx: Array<TxCUD<Doc>>, ...txes: Tx[]): Promise<void> {

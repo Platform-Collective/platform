@@ -129,6 +129,7 @@
     "ApplicationExists": "A candidatura já existe",
     "TalentRequired": "Selecione um candidato",
     "TalentAlreadySaved": "Um candidato já foi salvo a partir deste rascunho. Abra o candidato e confira-o; depois, descarte o rascunho.",
+    "VacancySetupIncomplete": "A vaga foi criada, mas nem todas as funções ou tarefas do modelo puderam ser salvas.",
     "VacancyRequired": "Selecione uma vaga"
   }
 }

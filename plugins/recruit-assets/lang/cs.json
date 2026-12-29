@@ -132,6 +132,7 @@
     "ApplicationExists": "Přihláška již existuje",
     "TalentRequired": "Vyberte talent",
     "TalentAlreadySaved": "Z tohoto konceptu již byl uložen talent. Otevřete talent a zkontrolujte ho, poté koncept zahoďte.",
+    "VacancySetupIncomplete": "Volné místo bylo vytvořeno, ale nepodařilo se uložit všechny role nebo úkoly ze šablony.",
     "VacancyRequired": "Vyberte pozici"
   }
 }

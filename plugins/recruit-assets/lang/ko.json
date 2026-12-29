@@ -129,6 +129,7 @@
         "ApplicationExists": "이미 존재하는 지원입니다",
         "TalentRequired": "인재를 선택하세요",
         "TalentAlreadySaved": "이 초안으로 이미 인재가 저장되었습니다. 인재를 열어 확인한 다음 초안을 삭제하세요.",
+        "VacancySetupIncomplete": "채용 공고는 생성되었지만 역할 또는 템플릿 작업을 모두 저장하지 못했습니다.",
         "VacancyRequired": "채용 공고를 선택하세요"
     }
 }

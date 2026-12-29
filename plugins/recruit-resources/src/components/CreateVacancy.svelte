@@ -31,14 +31,16 @@
     makeCollabId,
     AccountUuid
   } from '@hcengineering/core'
-  import { getEmbeddedLabel } from '@hcengineering/platform'
+  import { getEmbeddedLabel, setPlatformStatus, Severity, Status } from '@hcengineering/platform'
   import {
     Card,
     InlineAttributeBar,
     MessageBox,
     createMarkup,
     createQuery,
-    getClient
+    createTransactionState,
+    getClientWithTxErrors,
+    runCreateTransaction
   } from '@hcengineering/presentation'
   import { RecruitEvents, Vacancy, Vacancy as VacancyClass } from '@hcengineering/recruit'
   import tags, { TagElement, TagReference } from '@hcengineering/tags'
@@ -104,11 +106,13 @@
     location: '',
     type: typeId as Ref<ProjectType>
   }
+  let creation = createTransactionState()
+
   export function canClose(): boolean {
-    return name.trim() === '' && typeId !== undefined
+    return !creation.creating && name.trim() === '' && typeId !== undefined
   }
 
-  const client = getClient()
+  const client = getClientWithTxErrors()
   const hierarchy = client.getHierarchy()
   const templateQ = createQuery()
   fillDefaults(hierarchy, vacancyData, recruit.class.Vacancy)
@@ -202,7 +206,7 @@
     if (taskType === undefined) {
       return
     }
-    const number = (incResult as any).object.sequence
+    const number = (incResult as { object: { sequence: number } }).object.sequence
 
     const resId: Ref<Issue> = generateId()
     const identifier = `${project?.identifier}-${number}`
@@ -250,81 +254,98 @@
   }
 
   async function createVacancy(): Promise<void> {
-    if (typeId === undefined || typeType === undefined) {
-      throw Error(`Failed to find target project type: ${typeId}`)
-    }
+    let created: { id: Ref<Vacancy>, data: Data<Vacancy>, targetClass: ProjectType['targetClass'] } | undefined
+    try {
+      await runCreateTransaction({
+        state: creation,
+        prepare: async () => {
+          const type = typeType
+          if (typeId === undefined || type === undefined) {
+            throw Error(`Failed to find target project type: ${typeId}`)
+          }
 
-    const sequence = await client.findOne(core.class.Sequence, { attachedTo: recruit.class.Vacancy })
-    if (sequence === undefined) {
-      throw new Error('sequence object not found')
-    }
+          const sequence = await client.findOne(core.class.Sequence, { attachedTo: recruit.class.Vacancy })
+          if (sequence === undefined) {
+            throw new Error('sequence object not found')
+          }
 
-    const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
-    const data: Data<Vacancy> = {
-      ...vacancyData,
-      name: name.trim(),
-      description: template?.shortDescription ?? '',
-      fullDescription: null,
-      private: false,
-      archived: false,
-      number: (incResult as any).object.sequence,
-      company,
-      members,
-      autoJoin: typeType.autoJoin ?? false,
-      owners: [getCurrentAccount().uuid],
-      type: typeId
-    }
+          const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
+          const data: Data<Vacancy> = {
+            ...vacancyData,
+            name: name.trim(),
+            description: template?.shortDescription ?? '',
+            fullDescription: null,
+            private: false,
+            archived: false,
+            number: (incResult as { object: { sequence: number } }).object.sequence,
+            company,
+            members,
+            autoJoin: type.autoJoin ?? false,
+            owners: [getCurrentAccount().uuid],
+            type: typeId
+          }
 
-    if (!isEmptyMarkup(fullDescription)) {
-      const collabId = makeCollabId(recruit.class.Vacancy, objectId, 'fullDescription')
-      data.fullDescription = await createMarkup(collabId, fullDescription)
-    }
+          if (!isEmptyMarkup(fullDescription)) {
+            const collabId = makeCollabId(recruit.class.Vacancy, objectId, 'fullDescription')
+            data.fullDescription = await createMarkup(collabId, fullDescription)
+          }
 
-    const ops = client.apply()
-    const id = await ops.createDoc(recruit.class.Vacancy, core.space.Space, data, objectId)
-    for (const label of labels) {
-      await ops.addCollection(tags.class.TagReference, core.space.Space, id, recruit.class.Vacancy, 'labels', {
-        title: label.title,
-        color: label.color,
-        tag: label.tag
+          const ops = client.apply()
+          const id = await ops.createDoc(recruit.class.Vacancy, core.space.Space, data, objectId)
+          for (const label of labels) {
+            await ops.addCollection(tags.class.TagReference, core.space.Space, id, recruit.class.Vacancy, 'labels', {
+              title: label.title,
+              color: label.color,
+              tag: label.tag
+            })
+          }
+          const finalize = await descriptionBox.prepareAttachments(ops, id)
+          created = { id, data, targetClass: type.targetClass }
+          return { context: ops, finalize, commit: async () => await ops.commit() }
+        },
+        extend: async () => {},
+        committed: () => {}
       })
-    }
-    await descriptionBox.createAttachments(undefined, ops)
-    await ops.commit()
-    Analytics.handleEvent(RecruitEvents.VacancyCreated, {
-      id: getSequenceId({
-        ...data,
-        _id: id,
-        _class: recruit.class.Vacancy,
-        space: core.space.Space,
-        modifiedOn: 0,
-        modifiedBy: getCurrentAccount().primarySocialId
+      if (created === undefined) return
+      const { id, data } = created
+      Analytics.handleEvent(RecruitEvents.VacancyCreated, {
+        id: getSequenceId({
+          ...data,
+          _id: id,
+          _class: recruit.class.Vacancy,
+          space: core.space.Space,
+          modifiedOn: 0,
+          modifiedBy: getCurrentAccount().primarySocialId
+        })
       })
-    })
 
-    if (issueTemplates.length > 0) {
-      for (const issueTemplate of issueTemplates) {
-        const issue = await saveIssue(id, issueTemplate.space, issueTemplate)
-        if (issue !== undefined) {
-          for (const sub of issueTemplate.children) {
-            await saveIssue(id, issueTemplate.space, sub, issue)
+      try {
+        for (const issueTemplate of issueTemplates) {
+          const issue = await saveIssue(id, issueTemplate.space, issueTemplate)
+          if (issue !== undefined) {
+            for (const sub of issueTemplate.children) {
+              await saveIssue(id, issueTemplate.space, sub, issue)
+            }
           }
         }
+        await client.createMixin(
+          id,
+          recruit.class.Vacancy,
+          core.space.Space,
+          created.targetClass,
+          rolesAssignment ?? {}
+        )
+      } catch (error) {
+        Analytics.handleError(error instanceof Error ? error : new Error(String(error)))
+        await setPlatformStatus(new Status(Severity.WARNING, recruit.status.VacancySetupIncomplete, {}))
       }
+
+      objectId = generateId()
+
+      dispatch('close', id)
+    } finally {
+      creation = creation
     }
-
-    // Add vacancy mixin with roles assignment
-    await client.createMixin(
-      objectId,
-      recruit.class.Vacancy,
-      core.space.Space,
-      typeType.targetClass,
-      rolesAssignment ?? {}
-    )
-
-    objectId = generateId()
-
-    dispatch('close', id)
   }
   const manager = createFocusManager()
 
@@ -365,7 +386,8 @@
 <Card
   label={recruit.string.CreateVacancy}
   okAction={createVacancy}
-  canSave={name.trim() !== ''}
+  preventCloseWhileProcessing
+  canSave={name.trim() !== '' && !creation.commitUncertain && !creation.creationCommitted}
   gap={'gapV-4'}
   on:close={() => {
     dispatch('close')
