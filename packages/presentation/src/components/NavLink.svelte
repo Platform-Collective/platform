@@ -33,8 +33,42 @@
   export let noSelect: boolean = true
   export let maxWidth: string | undefined = undefined
 
+  function hasSelectedText(link: Node): boolean {
+    const selection = window.getSelection()
+    if (selection === null || selection.isCollapsed) return false
+
+    const contents = document.createRange()
+    contents.selectNodeContents(link)
+    for (let i = 0; i < selection.rangeCount; i++) {
+      const range = selection.getRangeAt(i)
+      if (!range.intersectsNode(link)) continue
+
+      // Check the text within the link, including when a selection crosses its boundary.
+      const overlap = range.cloneRange()
+      if (range.compareBoundaryPoints(Range.START_TO_START, contents) < 0) overlap.setStart(link, 0)
+      if (range.compareBoundaryPoints(Range.END_TO_END, contents) > 0) overlap.setEnd(link, link.childNodes.length)
+      if (overlap.toString() !== '') return true
+    }
+    return false
+  }
+
   function clickHandler(e: MouseEvent): void {
     if (disabled) return
+
+    // Shift-click can extend the selection. Keyboard activation has no click count.
+    if (
+      !noSelect &&
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      e.detail > 0 &&
+      e.currentTarget instanceof Node &&
+      hasSelectedText(e.currentTarget)
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
 
     if (onClick !== undefined) {
       e.preventDefault()
@@ -93,6 +127,7 @@
 {:else}
   <a
     {href}
+    draggable={noSelect}
     class:noUnderline={noUnderline || disabled}
     class:noOverflow
     class:inline

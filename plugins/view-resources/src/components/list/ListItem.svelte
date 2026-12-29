@@ -68,6 +68,12 @@
     }
   }
 
+  // The grip starts the drag. Show the row it belongs to, held at the point where it was picked up.
+  function setRowDragImage(ev: DragEvent): void {
+    const rect = elem.getBoundingClientRect()
+    ev.dataTransfer?.setDragImage(elem, ev.clientX - rect.left, ev.clientY - rect.top)
+  }
+
   $: mobile = $deviceInfo.isMobile
   $: needCompact =
     model.filter((m) => m.displayProps?.optional || m.displayProps?.compression || m.displayProps?.suffix).length > 0
@@ -92,7 +98,6 @@
   class:last
   class:lastCat
   style:visibility={dragHidden ? 'hidden' : undefined}
-  draggable={true}
   on:contextmenu
   on:focus
   on:mouseenter
@@ -101,9 +106,8 @@
   on:dragenter
   on:dragleave
   on:drop
-  on:dragstart
 >
-  <div class="draggable-container">
+  <div class="draggable-container" draggable={true} on:dragstart={setRowDragImage} on:dragstart>
     <div class="draggable-mark">
       <IconCircles size={'small'} />
     </div>

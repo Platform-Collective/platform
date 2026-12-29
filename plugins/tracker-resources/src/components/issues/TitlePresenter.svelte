@@ -40,7 +40,15 @@
     class:flex-grow={grow}
     title={value.title}
   >
-    <DocNavLink object={value} {onClick} component={tracker.component.EditIssue} shrink={1} {disabled} colorInherit>
+    <DocNavLink
+      object={value}
+      {onClick}
+      component={tracker.component.EditIssue}
+      shrink={1}
+      {disabled}
+      colorInherit
+      noSelect={false}
+    >
       {value.title}
     </DocNavLink>
   </span>
