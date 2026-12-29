@@ -1,6 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Sohbet",
+    "Drafts": "Taslaklar",
+    "Draft": "Taslak",
+    "DraftsLocal": "Gönderilmemiş mesajlar yalnızca bu tarayıcıda saklanır. Kullanılamayan konuşmaların taslakları gösterilmez.",
+    "NoDrafts": "Gönderilmemiş taslak yok",
+    "RetryDrafts": "Taslaklar yüklenemedi. Yeniden dene",
     "LeftComment": "yorum bıraktı",
     "Channels": "Kanallar",
     "DirectMessages": "Direkt mesajlar",

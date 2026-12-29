@@ -1,6 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Conversas",
+    "Drafts": "Rascunhos",
+    "Draft": "Rascunho",
+    "DraftsLocal": "As mensagens não enviadas são salvas apenas neste navegador. Rascunhos de conversas indisponíveis não são exibidos.",
+    "NoDrafts": "Nenhum rascunho não enviado",
+    "RetryDrafts": "Não foi possível carregar os rascunhos. Tentar novamente",
     "LeftComment": "deixou um comentário",
     "Channels": "Canais",
     "DirectMessages": "Mensagens diretas",

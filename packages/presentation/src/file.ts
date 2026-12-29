@@ -171,14 +171,14 @@ export async function uploadFile (
   file: File,
   uuid?: Ref<PlatformBlob>
 ): Promise<{ uuid: Ref<PlatformBlob>, metadata: Record<string, any> }> {
+  // The upload guard may finish after the browser has switched sessions.
+  const token = getToken()
+  const workspace = getCurrentWorkspaceUuid()
   if (uploadGuard !== undefined) {
     await uploadGuard(file)
   }
 
   uuid ??= generateFileId() as Ref<PlatformBlob>
-
-  const token = getToken()
-  const workspace = getCurrentWorkspaceUuid()
 
   const contentType = getContentType(file.name, file.type)
   if (contentType !== file.type) {

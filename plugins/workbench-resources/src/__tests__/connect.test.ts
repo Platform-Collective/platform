@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { ClientFactoryOptions } from '@hcengineering/client'
-import { ClientConnectEvent } from '@hcengineering/core'
+import { ClientConnectEvent, type Client } from '@hcengineering/core'
 import login from '@hcengineering/login'
 import { getResource, setMetadata, type Resource } from '@hcengineering/platform'
 import presentation, { refreshClient, refreshCommunicationClient } from '@hcengineering/presentation'
@@ -13,6 +13,7 @@ const mockGetAccountClient = jest.fn((_url?: string, _token?: string, _retryTime
   getSocialIds: async () => [{ _id: 'social-id', type: 'email', key: 'user@example.com' }],
   selectWorkspace: async (workspaceUrl: string) => await mockAccountSelectWorkspace(workspaceUrl)
 }))
+const mockSetDraftScope = jest.fn()
 const mockLocation = { path: ['workbench', 'workspace'] }
 jest.mock(
   '@hcengineering/account-client',
@@ -41,7 +42,7 @@ jest.mock(
     AccountRole: { Admin: 'admin' },
     ClientConnectEvent: { Connected: 0, Reconnected: 1, Upgraded: 2, Refresh: 3, Maintenance: 4 },
     SocialIdType: { EMAIL: 'email' },
-    isWorkspaceCreating: () => false,
+    isWorkspaceCreating: (mode?: string) => mode === 'creating',
     pickPrimarySocialId: (ids: unknown[]) => ids[0],
     setCurrentAccount: jest.fn(),
     metricsToString: () => '',
@@ -98,10 +99,13 @@ jest.mock(
       })
     },
     decodeTokenPayload: jest.fn(() => ({})),
+    purgeClient: jest.fn(),
+    purgeCommunicationClient: jest.fn(),
     refreshClient: jest.fn(),
     refreshCommunicationClient: jest.fn(),
     setPresentationCookie: jest.fn(),
     setClient: jest.fn(),
+    setDraftScope: (...args: string[]) => mockSetDraftScope(...args),
     setCommunicationClient: jest.fn()
   }),
   { virtual: true }
@@ -142,8 +146,10 @@ describe('workspace endpoint revalidation', () => {
   const moved = { ...loginInfo, endpoint: 'wss://new-region' }
   const reconnectEvents = [ClientConnectEvent.Connected, ClientConnectEvent.Reconnected, ClientConnectEvent.Refresh]
   const selectWorkspace = jest.fn()
+  const fetchWorkspace = jest.fn()
   const reload = jest.fn()
   let options: ClientFactoryOptions
+  let connectedClient: Client | undefined
 
   beforeEach(async () => {
     jest.clearAllMocks()
@@ -156,6 +162,7 @@ describe('workspace endpoint revalidation', () => {
     // No random delay unless a test asks for one.
     jest.spyOn(Math, 'random').mockReturnValue(0)
     selectWorkspace.mockResolvedValue([{}, loginInfo, true])
+    fetchWorkspace.mockResolvedValue([{}, { url: 'workspace', uuid: 'workspace-id' }, true])
     mockAccountSelectWorkspace.mockResolvedValue(loginInfo)
     jest.mocked(getResource).mockImplementation(async <T> (resource: Resource<T>): Promise<T> => {
       let result: unknown
@@ -164,7 +171,7 @@ describe('workspace endpoint revalidation', () => {
           result = selectWorkspace
           break
         case 'fetch-workspace':
-          result = async () => [{}, { url: 'workspace', uuid: 'workspace-id' }, true]
+          result = fetchWorkspace
           break
         case 'get-client':
           result = async (_token: string, _endpoint: string, opt: ClientFactoryOptions) => {
@@ -179,13 +186,43 @@ describe('workspace endpoint revalidation', () => {
       }
       return result as T
     })
-    await connect('Platform')
+    connectedClient = await connect('Platform')
   })
 
   afterEach(async () => {
     jest.useRealTimers()
     await disconnect()
     jest.restoreAllMocks()
+  })
+
+  it('changes the draft owner on the same workspace connection without reloading', async () => {
+    expect(mockSetDraftScope).toHaveBeenLastCalledWith('account', 'workspace-id')
+    mockSetDraftScope.mockClear()
+    selectWorkspace.mockResolvedValue([{}, { ...loginInfo, account: 'other-account', token: 'other-token' }, true])
+    await connect('Platform')
+    expect(mockSetDraftScope.mock.calls).toEqual([[], ['other-account', 'workspace-id']])
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('restores the draft scope when returning from a workspace that is still being created', async () => {
+    expect(mockSetDraftScope).toHaveBeenLastCalledWith('account', 'workspace-id')
+    mockLocation.path[1] = 'creating-workspace'
+    selectWorkspace.mockResolvedValueOnce([
+      {},
+      { ...loginInfo, token: 'creating-token', workspace: 'creating-id', workspaceUrl: 'creating-workspace' },
+      true
+    ])
+    fetchWorkspace.mockImplementationOnce(async () => {
+      // Navigate back before the other workspace finishes loading.
+      mockLocation.path[1] = 'workspace'
+      return [{}, { url: 'creating-workspace', uuid: 'creating-id', mode: 'creating' }, true]
+    })
+
+    expect(await connect('Platform')).toBeUndefined()
+    expect(mockSetDraftScope).toHaveBeenLastCalledWith()
+
+    expect(await connect('Platform')).toBe(connectedClient)
+    expect(mockSetDraftScope).toHaveBeenLastCalledWith('account', 'workspace-id')
   })
 
   it('does not reselect the workspace during the initial handshake', async () => {

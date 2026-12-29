@@ -36,6 +36,9 @@
     createQuery,
     deleteFile,
     draftsStore,
+    isCurrentDraftScope,
+    ScopedDraftController,
+    type DraftScope,
     fetchLinkPreviewDetails,
     getClient,
     getFileUrl,
@@ -70,6 +73,7 @@
   export let showActions = true
   export let focusable = false
   export let shouldSaveDraft: boolean = false
+  export let draftScope: DraftScope | undefined = undefined
   export let attachments: IdMap<Attachment> = new Map()
   export let loading = false
   export let focusIndex: number = -1
@@ -97,9 +101,19 @@
   const query = createQuery()
 
   $: draftKey = `${objectId}_attachments`
-  $: draftController = new DraftController<Record<Ref<Attachment>, Attachment>>(draftKey)
+  type AttachmentDraft = Record<Ref<Attachment>, Attachment>
+  $: draftController =
+    draftScope === undefined
+      ? new DraftController<AttachmentDraft>(draftKey)
+      : new ScopedDraftController<AttachmentDraft>(draftScope, draftKey)
 
-  let draftAttachments: Record<Ref<Attachment>, Attachment> | undefined = undefined
+  let destroyed = false
+
+  function draftSessionActive(): boolean {
+    return draftScope === undefined || (!destroyed && isCurrentDraftScope(draftScope))
+  }
+
+  let draftAttachments: AttachmentDraft | undefined = undefined
   let originalAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const newAttachments: Set<Ref<Attachment>> = new Set<Ref<Attachment>>()
   const removedAttachments: Set<Attachment> = new Set<Attachment>()
@@ -179,6 +193,7 @@
       if (!response.ok) return
       const meta = await response.json()
       if (
+        !draftSessionActive() ||
         objectId !== sourceObjectId ||
         previewRestores.get(doc._id) !== request ||
         (attachments.get(doc._id) !== doc && !removedAttachments.has(doc))
@@ -207,16 +222,16 @@
     } catch (err: any) {
       console.error('Failed to restore legacy link preview', err)
     } finally {
-      if (objectId === sourceObjectId && previewRestores.get(doc._id) === request) {
+      if (draftSessionActive() && objectId === sourceObjectId && previewRestores.get(doc._id) === request) {
         previewRestores.delete(doc._id)
         if (previewTextKnown) updateLinkPreview()
       }
     }
   }
 
-  $: objectId && updateAttachments(objectId)
+  $: if (objectId) void updateAttachments(objectId, draftController)
 
-  async function updateAttachments(objectId: Ref<Doc>): Promise<void> {
+  async function updateAttachments(objectId: Ref<Doc>, controller = draftController): Promise<void> {
     if (previewObjectId !== objectId) {
       previewObjectId = objectId
       previewRestores.clear()
@@ -225,7 +240,8 @@
       previewRequests.clear()
       urlSet.clear()
     }
-    draftAttachments = $draftsStore[draftKey]
+    if (!draftSessionActive()) return
+    draftAttachments = draftScope === undefined ? $draftsStore[`${objectId}_attachments`] : controller.get()
     if (draftAttachments && shouldSaveDraft) {
       attachments = new Map()
       newAttachments.clear()
@@ -249,7 +265,7 @@
           attachedTo: objectId
         },
         (res) => {
-          if (previewObjectId !== objectId) return
+          if (!draftSessionActive() || previewObjectId !== objectId) return
           originalAttachments = new Set(res.map((p) => p._id))
           attachments = toIdMap(res)
           restoreLinkPreviewUrls(res)
@@ -276,6 +292,7 @@
   }
 
   async function createAttachment(file: File, meta?: AttachmentMetadata): Promise<Ref<Attachment> | undefined> {
+    if (!draftSessionActive()) return
     try {
       const { uuid, metadata } = await uploadFile(file)
       return await _createAttachment(uuid, file.name, file, meta ?? metadata)
@@ -290,6 +307,7 @@
     blob: File | Blob,
     metadata?: BlobMetadata
   ): Promise<Ref<Attachment> | undefined> {
+    if (!draftSessionActive()) return
     try {
       const _id: Ref<Attachment> = generateId()
 
@@ -340,7 +358,7 @@
     const limiter = new RateLimiter(10)
     const uploads = files.map(async (file) => {
       try {
-        return await limiter.exec(async () => await uploadFile(file))
+        return await limiter.exec(async () => (draftSessionActive() ? await uploadFile(file) : undefined))
       } catch (err: any) {
         void setPlatformStatus(unknownError(err))
         return undefined
@@ -408,7 +426,9 @@
   }
 
   onDestroy(() => {
-    if (!saved && !shouldSaveDraft) {
+    const active = draftSessionActive()
+    destroyed = true
+    if (active && !saved && !shouldSaveDraft) {
       newAttachments.forEach((p) => {
         const attachment = attachments.get(p)
         if (attachment !== undefined) {
@@ -435,13 +455,14 @@
   }
 
   export async function createAttachments(): Promise<void> {
-    if (saved) {
+    if (!draftSessionActive() || saved) {
       return
     }
     saved = true
     // Save new attachments one by one in input order: the server assigns createdOn on arrival,
     // and attachments are displayed sorted by createdOn.
     for (const [id, attachment] of attachments) {
+      if (!draftSessionActive()) return
       if (newAttachments.has(id)) {
         try {
           await saveAttachment(attachment)
@@ -452,7 +473,9 @@
     }
     const limiter = new RateLimiter(10)
     removedAttachments.forEach((p) => {
-      void limiter.add(() => deleteAttachment(p))
+      void limiter.add(async () => {
+        if (draftSessionActive()) await deleteAttachment(p)
+      })
     })
     await limiter.waitProcessing()
     newAttachments.clear()
@@ -467,7 +490,7 @@
     loading = true
     await createAttachments()
     loading = false
-    dispatch('message', { message: event.detail, attachments: attachments.size })
+    if (draftSessionActive()) dispatch('message', { message: event.detail, attachments: attachments.size })
   }
 
   function updateLinkPreview(): void {
@@ -506,6 +529,7 @@
   }
 
   function onUpdate(event: CustomEvent): void {
+    if (!draftSessionActive()) return
     if (isLinkPreviewEnabled() && !loading) {
       previewTextKnown = true
       updateLinkPreview()
@@ -516,9 +540,10 @@
   async function loadLinks(urls: Array<{ url: string, request: symbol }>): Promise<void> {
     loadingLinks = true
     for (const { url, request } of urls) {
+      if (!draftSessionActive()) break
       try {
         const meta = await fetchLinkPreviewDetails(url)
-        if (previewRequests.get(url) !== request) {
+        if (!draftSessionActive() || previewRequests.get(url) !== request) {
           continue
         }
         if (canDisplayLinkPreview(meta)) {
@@ -599,6 +624,7 @@
 
   async function uploadWith(uploader: UploadHandlerDefinition): Promise<void> {
     const upload = await getResource(uploader.handler)
+    if (!draftSessionActive()) return
     const target = { objectId: docId ?? objectId, objectClass: docClass ?? _class }
     await upload({ onFileUploaded, target })
   }

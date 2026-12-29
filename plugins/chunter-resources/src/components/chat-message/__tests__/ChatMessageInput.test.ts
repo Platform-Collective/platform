@@ -5,13 +5,21 @@ import activity from '@hcengineering/activity'
 import chunter from '@hcengineering/chunter'
 import type { Doc, Space } from '@hcengineering/core'
 import gifPlugin from '@hcengineering/gif'
+import { setDraftScope } from '@hcengineering/presentation'
 import { showPopup } from '@hcengineering/ui'
 import { tick } from 'svelte'
 import { gifEmojiAction } from '../../../gif-action'
 import ChatMessageInput from '../ChatMessageInput.svelte'
 import { inputSpy } from './mocks/inputSpy'
 
-jest.mock('@hcengineering/ui', () => ({ showPopup: jest.fn(), ThrottledCaller: jest.fn() }))
+jest.mock('@hcengineering/ui', () => ({
+  showPopup: jest.fn(),
+  ThrottledCaller: jest.fn(),
+  fetchMetadataLocalStorage: (key: string) => JSON.parse(localStorage.getItem(key) ?? '{}'),
+  setMetadataLocalStorage: (key: string, value: unknown) => {
+    localStorage.setItem(key, JSON.stringify(value))
+  }
+}))
 jest.mock('@hcengineering/analytics', () => ({ Analytics: { handleEvent: jest.fn(), handleError: jest.fn() } }))
 jest.mock('@hcengineering/text', () => ({ EmptyMarkup: '{}', isEmptyMarkup: () => true }))
 jest.mock('@hcengineering/presence-resources', () => ({ setTyping: jest.fn(), clearTyping: jest.fn() }))
@@ -32,16 +40,7 @@ jest.mock('@hcengineering/presentation', () => ({
     })
   }),
   createQuery: () => ({ query: jest.fn(), unsubscribe: jest.fn() }),
-  draftsStore: {
-    subscribe: (run: (v: unknown) => void) => {
-      run({})
-      return () => {}
-    }
-  },
-  DraftController: Object.assign(
-    jest.fn(() => ({ save: jest.fn(), remove: jest.fn() })),
-    { save: jest.fn(), remove: jest.fn() }
-  )
+  ...jest.requireActual('@hcengineering/presentation/src/drafts')
 }))
 jest.mock('../../../utils', () => ({ getChannelSpace: (_class: string, _id: string, space: string) => space }))
 jest.mock('../../../quote-action', () => ({ registerQuoteInput: jest.fn() }))
@@ -53,8 +52,7 @@ const gifOffClasses = new Set<string>()
 
 async function mount (object: Doc<Space>, props: Record<string, unknown> = {}): Promise<HTMLDivElement> {
   const target = document.createElement('div')
-  // eslint-disable-next-line no-new
-  new ChatMessageInput({ target, props: { object, ...props } })
+  components.push(new ChatMessageInput({ target, props: { object, ...props } }))
   await tick()
   return target
 }
@@ -68,11 +66,49 @@ const threadParent = {
   space: 'space-1'
 } as unknown as Doc<Space>
 
+const components: ChatMessageInput[] = []
+
 beforeEach(() => {
+  setDraftScope()
+  localStorage.clear()
+  setDraftScope('account-a', 'workspace-a')
   gifOffClasses.clear()
   showPopupMock.mockReset()
   inputSpy.mounted.length = 0
   Object.values(inputSpy.editorHandler).forEach((fn) => fn.mockReset())
+})
+
+afterEach(() => {
+  for (const component of components.splice(0)) component.$destroy()
+  setDraftScope()
+})
+
+it('restores text typed in the open composer only for its original account', async () => {
+  const target = await mount(channel)
+  const editor = (): HTMLInputElement | null => target.querySelector('[data-draft-editor]')
+  const firstEditor = editor()
+  if (firstEditor === null) throw new Error('Missing test composer')
+  const firstId = firstEditor.dataset.draftEditor
+  expect(firstId).toBeDefined()
+
+  firstEditor.value = 'first account'
+  firstEditor.dispatchEvent(new Event('input'))
+  await tick()
+  expect(editor()).toBe(firstEditor)
+
+  setDraftScope()
+  await tick()
+  expect(editor()).toBeNull()
+
+  setDraftScope('account-b', 'workspace-a')
+  await tick()
+  expect(editor()?.value).toBe('{}')
+  expect(editor()?.dataset.draftEditor).not.toBe(firstId)
+
+  setDraftScope('account-a', 'workspace-a')
+  await tick()
+  expect(editor()?.value).toBe('first account')
+  expect(editor()?.dataset.draftEditor).toBe(firstId)
 })
 
 describe.each([

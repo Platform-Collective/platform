@@ -1,6 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "聊天",
+    "Drafts": "草稿",
+    "Draft": "草稿",
+    "DraftsLocal": "未发送的消息仅保存在此浏览器中。无法访问的会话的草稿不会显示。",
+    "NoDrafts": "没有未发送的草稿",
+    "RetryDrafts": "无法加载草稿。重试",
     "LeftComment": "留下评论",
     "Channels": "频道",
     "DirectMessages": "直连消息",

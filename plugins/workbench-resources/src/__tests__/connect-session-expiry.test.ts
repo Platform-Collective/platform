@@ -150,6 +150,7 @@ jest.mock('@hcengineering/presentation', () => ({
   purgeCommunicationClient: jest.fn(async () => {}),
   refreshClient: jest.fn(async () => {}),
   refreshCommunicationClient: jest.fn(async () => {}),
+  setDraftScope: jest.fn(),
   setClient: jest.fn(async () => {}),
   setCommunicationClient: jest.fn(async () => {}),
   setPresentationCookie: jest.fn(),

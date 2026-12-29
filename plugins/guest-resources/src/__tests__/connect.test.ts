@@ -55,6 +55,7 @@ jest.mock('@hcengineering/presentation', () => ({
   },
   loadServerConfig: jest.fn(),
   refreshClient: jest.fn(),
+  setDraftScope: jest.fn(),
   setClient: jest.fn(),
   setCommunicationClient: jest.fn(),
   setPresentationCookie: jest.fn(),

@@ -1,6 +1,11 @@
 {
   "string": {
     "ApplicationLabelChunter": "Chat",
+    "Drafts": "Bozze",
+    "Draft": "Bozza",
+    "DraftsLocal": "Messaggi non inviati salvati solo in questo browser. Le bozze delle conversazioni non disponibili non vengono mostrate.",
+    "NoDrafts": "Nessuna bozza non inviata",
+    "RetryDrafts": "Impossibile caricare le bozze. Riprova",
     "LeftComment": "ha lasciato un commento",
     "Channels": "Canali",
     "DirectMessages": "Messaggi diretti",
