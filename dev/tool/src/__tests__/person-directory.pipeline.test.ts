@@ -116,14 +116,15 @@ describe('person directory through the production pipeline', () => {
             expect(result.map(({ _id }) => _id)).toEqual([visible.objectId])
             expect(result.total).toBe(1)
 
-            fetch.mockImplementation(async (input) =>
-              new Response(
-                JSON.stringify(
-                  String(input).endsWith('/api/v1/search')
-                    ? [{ id: unrelated.objectId, _class: contact.class.Person, _score: 2 }]
-                    : []
+            fetch.mockImplementation(
+              async (input) =>
+                new Response(
+                  JSON.stringify(
+                    String(input).endsWith('/api/v1/search')
+                      ? [{ id: unrelated.objectId, _class: contact.class.Person, _score: 2 }]
+                      : []
+                  )
                 )
-              )
             )
             const unfilteredQuery = { $search: 'Ada Examp', $personName: { terms: ['ada', 'examp'] } }
             const withoutId = await pipeline.findAll(member, contact.class.Person, unfilteredQuery, { total: true })
