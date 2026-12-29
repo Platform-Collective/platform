@@ -19,8 +19,10 @@ import sanitizeHtml from 'sanitize-html'
 import { MeasureContext } from '@hcengineering/core'
 import { type Attachment } from '@hcengineering/mail-common'
 
+import { encodeAttachments } from './attachmentData'
 import { MtaMessage } from './types'
 import { getDecodedContent } from './decode'
+import { parseMime } from './mimeParser'
 
 export async function parseContent (
   ctx: MeasureContext,
@@ -79,22 +81,25 @@ export async function parseContent (
 }
 
 export function convertMtaToEml (ctx: MeasureContext, mta: MtaMessage): string {
+  const contentType = getHeader(mta, 'Content-Type') ?? 'text/plain; charset=utf-8'
+  if (!/^(multipart\/|text\/(plain|html)\b)/i.test(contentType)) {
+    // The message is a file. Decoding it as a text would destroy it, so the parser gets it with its encoding.
+    const headers = ['Content-Type', 'Content-Transfer-Encoding', 'Content-Disposition', 'Content-ID'].flatMap(
+      (name) => {
+        const value = getHeader(mta, name)
+        return value !== undefined ? [`${name}: ${value}`] : []
+      }
+    )
+    return `${headers.join('\r\n')}\r\n\r\n${mta.message.contents}`
+  }
+
   return `MIME-Version: 1.0
 Date: ${new Date().toUTCString()}
 From: ${mta.envelope.from.address}
 To: ${mta.envelope.to.map((to) => to.address).join(', ')}
-Content-Type: ${getHeader(mta, 'Content-Type') ?? 'text/plain; charset=utf-8'}
+Content-Type: ${contentType}
 
-${unescapeString(getDecodedContent(ctx, mta))}`
-}
-
-function unescapeString (str: string): string {
-  return str
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, '\\')
+${getDecodedContent(ctx, mta)}`
 }
 
 export function getHeader (mta: MtaMessage, header: string): string | undefined {
@@ -103,9 +108,10 @@ export function getHeader (mta: MtaMessage, header: string): string | undefined 
 }
 
 async function getEmailContent (ctx: MeasureContext, mta: MtaMessage): Promise<ReadedEmlJson> {
-  const eml = convertMtaToEml(ctx, mta)
+  const message = parseMime(convertMtaToEml(ctx, mta))
+  encodeAttachments(message)
   const email = await new Promise<ReadedEmlJson>((resolve, reject) => {
-    readEml(eml, (err, json) => {
+    readEml(message, (err, json) => {
       if (err !== undefined && err !== null) {
         reject(new Error(`Email parsing error: ${err.message}`))
       } else if (json === undefined) {
@@ -115,7 +121,8 @@ async function getEmailContent (ctx: MeasureContext, mta: MtaMessage): Promise<R
       }
     })
   })
-  if (isEmptyString(email.text) && isEmptyString(email.html)) {
+  const hasFiles = email.attachments?.some(({ name }) => !isEmptyString(name)) ?? false
+  if (isEmptyString(email.text) && isEmptyString(email.html) && !hasFiles) {
     return {
       ...email,
       text: removeContentTypeHeader(getDecodedContent(ctx, mta))
