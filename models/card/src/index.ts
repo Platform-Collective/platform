@@ -89,6 +89,7 @@ import { type BuildModelKey, type ViewOptionModel } from '@hcengineering/view'
 import { createActions } from './actions'
 import { defineActionPermissions, definePermissions } from './permissions'
 import card from './plugin'
+import { systemTypeViewletId } from './viewlets'
 
 export { cardId } from '@hcengineering/card'
 
@@ -236,6 +237,7 @@ export class TDuplicateSetting extends TMasterTag implements DuplicateSetting {
 }
 
 export * from './migration'
+export * from './viewlets'
 
 const showAllVersionsOption: ViewOptionModel = {
   key: 'showAllVersions',
@@ -327,6 +329,25 @@ const favoritesViewletConfig: (BuildModelKey | string)[] = [
   }
 ]
 
+function withOwnAttributes (
+  config: (BuildModelKey | string)[],
+  ownAttributes: string[],
+  afterGrow: boolean
+): (BuildModelKey | string)[] {
+  const res = [...config]
+  const growIndex = afterGrow ? res.findIndex((p) => typeof p !== 'string' && p.displayProps?.grow === true) : -1
+  if (growIndex !== -1) {
+    res.splice(growIndex + 1, 0, ...ownAttributes)
+  } else {
+    res.push(...ownAttributes)
+  }
+  return res
+}
+
+/**
+ * @param ownAttributes names of the attributes the type declares itself, shown as columns of its
+ * table and list. The upgrade does not touch model defined viewlets, so they have to be complete here.
+ */
 export function createSystemType (
   builder: Builder,
   type: Ref<MasterTag>,
@@ -334,7 +355,8 @@ export function createSystemType (
   label: IntlString,
   pluralLabel?: IntlString,
   viewDefaults?: MixinData<MasterTag, CardViewDefaults>,
-  background?: number
+  background?: number,
+  ownAttributes: string[] = []
 ): void {
   builder.createDoc(
     card.class.MasterTag,
@@ -364,75 +386,103 @@ export function createSystemType (
     formatter: card.function.FormatCardMarkdownValue
   })
 
-  builder.createDoc(view.class.Viewlet, core.space.Model, {
-    attachTo: type,
-    descriptor: view.viewlet.Table,
-    configOptions: {
-      hiddenKeys: ['content', 'title'],
-      sortable: true
-    },
-    viewOptions: {
-      groupBy: [],
-      orderBy: [],
-      other: [showAllVersionsOption]
-    },
-    baseQuery: {
-      isLatest: true
-    },
-    config: [
-      { key: '', props: { shrink: true } },
-      '_class',
-      {
-        key: '',
-        presenter: card.component.CardTagsColored,
-        label: card.string.Tags,
-        props: {
-          showType: false
-        }
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: type,
+      descriptor: view.viewlet.Table,
+      configOptions: {
+        hiddenKeys: ['content', 'title'],
+        sortable: true
       },
-      {
-        key: '',
-        presenter: card.component.LabelsPresenter,
-        label: card.string.Labels,
-        props: { fullSize: true }
+      viewOptions: {
+        groupBy: [],
+        orderBy: [],
+        other: [showAllVersionsOption]
       },
-      'modifiedOn'
-    ]
-  })
+      baseQuery: {
+        isLatest: true
+      },
+      config: withOwnAttributes(
+        [
+          { key: '', props: { shrink: true } },
+          '_class',
+          {
+            key: '',
+            presenter: card.component.CardTagsColored,
+            label: card.string.Tags,
+            props: {
+              showType: false
+            }
+          },
+          {
+            key: '',
+            presenter: card.component.LabelsPresenter,
+            label: card.string.Labels,
+            props: { fullSize: true }
+          },
+          'modifiedOn'
+        ],
+        ownAttributes,
+        false
+      )
+    },
+    systemTypeViewletId(type, 'Table')
+  )
 
-  builder.createDoc(view.class.Viewlet, core.space.Model, {
-    attachTo: type,
-    descriptor: view.viewlet.List,
-    viewOptions: {
-      groupBy: ['_class', 'createdBy', 'modifiedBy', 'parent'],
-      orderBy: [
-        ['modifiedOn', SortingOrder.Descending],
-        ['rank', SortingOrder.Ascending]
-      ],
-      other: [showAllVersionsOption]
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: type,
+      descriptor: view.viewlet.List,
+      viewOptions: {
+        groupBy: ['_class', 'createdBy', 'modifiedBy', 'parent'],
+        orderBy: [
+          ['modifiedOn', SortingOrder.Descending],
+          ['rank', SortingOrder.Ascending]
+        ],
+        other: [showAllVersionsOption]
+      },
+      baseQuery: {
+        isLatest: true
+      },
+      configOptions: {
+        hiddenKeys: ['content', 'title'],
+        sortable: true
+      },
+      config: withOwnAttributes(listConfig, ownAttributes, true)
     },
-    baseQuery: {
-      isLatest: true
-    },
-    configOptions: {
-      hiddenKeys: ['content', 'title']
-    },
-    config: listConfig
-  })
+    systemTypeViewletId(type, 'List')
+  )
 
-  builder.createDoc(view.class.Viewlet, core.space.Model, {
-    attachTo: type,
-    descriptor: card.viewlet.CardGridDescriptor,
-    viewOptions: {
-      groupBy: [],
-      orderBy: [],
-      other: [showAllVersionsOption]
+  // Same as the grid of the base card and of the types created in a workspace.
+  builder.createDoc(
+    view.class.Viewlet,
+    core.space.Model,
+    {
+      attachTo: type,
+      descriptor: card.viewlet.CardGridDescriptor,
+      viewOptions: {
+        groupBy: [],
+        orderBy: [
+          ['modifiedOn', SortingOrder.Descending],
+          ['rank', SortingOrder.Ascending],
+          ['title', SortingOrder.Descending]
+        ],
+        other: [showAllVersionsOption]
+      },
+      baseQuery: {
+        isLatest: true
+      },
+      config: withOwnAttributes([''], ownAttributes, false),
+      configOptions: {
+        strict: true
+      }
     },
-    baseQuery: {
-      isLatest: true
-    },
-    config: []
-  })
+    systemTypeViewletId(type, 'Grid')
+  )
 
   if (viewDefaults !== undefined) {
     builder.mixin(type, card.class.MasterTag, card.mixin.CardViewDefaults, viewDefaults)

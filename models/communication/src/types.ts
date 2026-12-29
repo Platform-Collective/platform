@@ -101,7 +101,8 @@ function defineDirect (builder: Builder): void {
     {
       defaultSection: communication.ids.CardMessagesSection
     },
-    PaletteColorIndexes.Lavander
+    PaletteColorIndexes.Lavander,
+    ['members']
   )
 
   builder.createDoc(core.class.Attribute, core.space.Model, {
@@ -135,7 +136,8 @@ function definePoll (builder: Builder): void {
     communication.string.Poll,
     communication.string.Polls,
     undefined,
-    PaletteColorIndexes.Cerulean
+    PaletteColorIndexes.Cerulean,
+    ['totalVotes', 'userVotes']
   )
 
   builder.createDoc(core.class.Attribute, core.space.Model, {
