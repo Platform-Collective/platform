@@ -20,8 +20,8 @@ jest.mock('../activityMessagesUtils', () => ({
   getAttributeValues: async (_client: unknown, values: Array<string | number>) =>
     values[0] === 2
       ? await new Promise<number[]>((resolve) => {
-        mockResolveStatus = resolve
-      })
+          mockResolveStatus = resolve
+        })
       : values,
   isUnresolvedObjectRef: () => false
 }))
