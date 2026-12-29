@@ -203,6 +203,8 @@
     "AllFilters": "すべてのフィルター",
     "NoDescription": "説明なし",
     "SearchIssue": "タスクを検索...",
+    "ShowProjectOwners": "サイドバーにオーナーを表示",
+    "HideProjectOwners": "サイドバーのオーナーを非表示",
     "SearchMilestone": "マイルストーンを検索...",
     "StatusHistory": "状態履歴",
     "NewSubIssue": "子イシューを追加...",
@@ -358,7 +360,15 @@
     "SourceMessage": "元のメッセージ",
     "CopyingAttachments": "添付ファイルをコピーしています… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit} MB を超える添付ファイルは含まれませんでした。",
-    "MessageAttachmentsNotCopied": "一部の添付ファイルをコピーできなかったため、含まれませんでした: {names}。"
+    "MessageAttachmentsNotCopied": "一部の添付ファイルをコピーできなかったため、含まれませんでした: {names}。",
+    "CopyReleaseList": "リリースリストをコピー",
+    "ReleaseListLoading": "完了した課題を読み込み中…",
+    "ReleaseListCount": "完了した課題: {count}",
+    "ReleaseListEmpty": "このマイルストーンには完了した課題がありません。",
+    "ReleaseListMarkdown": "リリースリスト（Markdown / プレーンテキスト）",
+    "ReleaseListCopied": "リリースリストをコピーしました。",
+    "ReleaseListCopyFallback": "クリップボードにアクセスできませんでした。テキストが選択されているので、キーボードまたはコンテキストメニューでコピーしてください。",
+    "ReleaseListLoadFailed": "完了した課題を読み込めませんでした。このダイアログを閉じて、もう一度お試しください。"
   },
   "status": {}
 }

@@ -222,6 +222,8 @@
     "AllFilters": "tüm filtreler",
     "NoDescription": "Açıklama yok",
     "SearchIssue": "Görev ara...",
+    "ShowProjectOwners": "Kenar çubuğunda sahipleri göster",
+    "HideProjectOwners": "Kenar çubuğunda sahipleri gizle",
     "SearchMilestone": "Kilometre taşı ara...",
     "StatusHistory": "Durum Geçmişi",
     "NewSubIssue": "Alt sorun ekle...",
@@ -595,7 +597,15 @@
     "SourceMessage": "Kaynak mesaj",
     "CopyingAttachments": "Ekler kopyalanıyor… {current}/{total}",
     "MessageAttachmentsTooLarge": "{limit} MB’den büyük ekler dahil edilmedi.",
-    "MessageAttachmentsNotCopied": "Bazı ekler kopyalanamadı ve dahil edilmedi: {names}."
+    "MessageAttachmentsNotCopied": "Bazı ekler kopyalanamadı ve dahil edilmedi: {names}.",
+    "CopyReleaseList": "Sürüm listesini kopyala",
+    "ReleaseListLoading": "Tamamlanan işler yükleniyor…",
+    "ReleaseListCount": "Tamamlanan işler: {count}",
+    "ReleaseListEmpty": "Bu kilometre taşında tamamlanmış iş yok.",
+    "ReleaseListMarkdown": "Sürüm listesi (Markdown / düz metin)",
+    "ReleaseListCopied": "Sürüm listesi kopyalandı.",
+    "ReleaseListCopyFallback": "Panoya erişilemedi. Metin seçildi; klavyenizi veya bağlam menüsünü kullanarak kopyalayın.",
+    "ReleaseListLoadFailed": "Tamamlanan işler yüklenemedi. Bu iletişim kutusunu kapatıp yeniden deneyin."
   },
   "status": {}
 }
