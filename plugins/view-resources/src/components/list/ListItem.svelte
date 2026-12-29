@@ -16,15 +16,35 @@
   import { AnyAttribute, Doc, getObjectValue } from '@hcengineering/core'
   import notification from '@hcengineering/notification'
   import { getClient, updateAttribute } from '@hcengineering/presentation'
-  import { CheckBox, Component, IconCircles, tooltip, deviceOptionsStore as deviceInfo } from '@hcengineering/ui'
+  import ui, {
+    CheckBox,
+    Component,
+    IconCircles,
+    Label,
+    tooltip,
+    deviceOptionsStore as deviceInfo
+  } from '@hcengineering/ui'
   import { AttributeModel } from '@hcengineering/view'
-  import { createEventDispatcher, onMount } from 'svelte'
+  import { createEventDispatcher, getContext, onMount } from 'svelte'
+  import { readable } from 'svelte/store'
   import view from '../../plugin'
   import GrowPresenter from './GrowPresenter.svelte'
   import ListPresenter from './ListPresenter.svelte'
+  import {
+    columnFlex,
+    columnKey,
+    minimumColumnWidth,
+    listColumnLayoutKey,
+    listColumns,
+    minimumRowWidth,
+    splitColumns,
+    trackColumnContent,
+    type ListColumnLayoutStore
+  } from './list-columns'
 
   export let docObject: Doc
   export let model: AttributeModel[]
+  export let columnModel: AttributeModel[] | undefined = undefined
   export let groupByKey: string | undefined
   export let checked: boolean
   export let selected: boolean
@@ -68,6 +88,18 @@
     }
   }
 
+  const columnLayout = getContext<ListColumnLayoutStore | undefined>(listColumnLayoutKey) ?? readable(undefined)
+  $: columns = $columnLayout === undefined ? [] : listColumns(columnModel ?? model, groupByKey)
+  $: split = $columnLayout === undefined ? undefined : splitColumns(columns, $columnLayout)
+  $: shownColumns = new Set(split?.shown)
+  $: columnFields = columnModel === undefined ? undefined : new Map(model.map((field) => [columnKey(field), field]))
+  let showOverflow = false
+  $: hasOverflow = (split?.overflow ?? []).length > 0
+  // The columns of a list can belong to different classes. Offer only the ones this object has.
+  $: overflowFields = (split?.overflow ?? [])
+    .map((field) => (columnFields === undefined ? field : columnFields.get(columnKey(field))))
+    .filter((field): field is AttributeModel => field !== undefined)
+
   $: mobile = $deviceInfo.isMobile
   $: needCompact =
     model.filter((m) => m.displayProps?.optional || m.displayProps?.compression || m.displayProps?.suffix).length > 0
@@ -85,12 +117,19 @@
 <!-- svelte-ignore a11y-no-static-element-interactions -->
 <div
   bind:this={elem}
+  use:trackColumnContent={$columnLayout?.reportContent}
   class="listGrid antiList__row row flex-gap-2 flex-grow"
   class:compactMode
+  class:column-layout={$columnLayout !== undefined}
+  class:compact-columns={hasOverflow}
+  class:overflow-open={showOverflow && overflowFields.length > 0}
   class:checking={checked}
   class:mListGridSelected={selected}
   class:last
   class:lastCat
+  style:min-width={$columnLayout === undefined
+    ? undefined
+    : minimumRowWidth(split?.shown ?? [], $columnLayout, hasOverflow)}
   style:visibility={dragHidden ? 'hidden' : undefined}
   draggable={true}
   on:contextmenu
@@ -108,7 +147,10 @@
       <IconCircles size={'small'} />
     </div>
   </div>
-  <div class="flex-center relative mr-1" use:tooltip={{ label: view.string.Select, direction: 'bottom' }}>
+  <div
+    class="selection-cell flex-center relative mr-1"
+    use:tooltip={{ label: view.string.Select, direction: 'bottom' }}
+  >
     <div class="antiList-cells__notifyCell">
       <div class="antiList-cells__checkCell">
         <CheckBox
@@ -126,97 +168,175 @@
       />
     </div>
   </div>
-  {#each model.filter((p) => !(p.displayProps?.optional === true || p.displayProps?.compression === true || p.displayProps?.suffix === true)) as attributeModel, i}
-    {@const displayProps = attributeModel.displayProps}
-    {#if !groupByKey || displayProps?.excludeByKey !== groupByKey}
-      {#if displayProps?.grow}
-        {#if !(compactMode && mobile)}
-          {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {props}
-              {readonly}
-              {compactMode}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
+  {#if $columnLayout !== undefined}
+    {#each columns as column (column)}
+      {@const key = columnKey(column)}
+      {@const attributeModel = columnFields?.get(key)}
+      <div
+        class="column-cell"
+        class:flexible={columnFlex(key, $columnLayout)}
+        class:empty={!shownColumns.has(column)}
+        data-column-key={key}
+        style:min-width={minimumColumnWidth(key, $columnLayout) + 'px'}
+      >
+        {#if attributeModel !== undefined}
+          <ListPresenter
+            {docObject}
+            {attributeModel}
+            {props}
+            {readonly}
+            value={getObjectValue(attributeModel.key, docObject)}
+            onChange={getOnChange(docObject, attributeModel)}
+            hideDivider
+            useFixedColumn={false}
+            {compactMode}
+          />
         {/if}
-        <GrowPresenter />
-        {#if !compactMode}
-          <div class="compression-bar" style:min-width={`${minWidth}px`}>
-            {#each model.filter((p) => p.displayProps?.compression === true) as attrModel, index}
+      </div>
+    {/each}
+    {#if overflowFields.length > 0}
+      <button
+        class="panel-trigger compact-trigger"
+        type="button"
+        aria-expanded={showOverflow}
+        use:tooltip={{ label: ui.string.ShowMore }}
+        on:click={() => {
+          showOverflow = !showOverflow
+        }}
+      >
+        <IconCircles size="small" />
+        <span class="overflow-label"><Label label={ui.string.ShowMore} /></span>
+      </button>
+      <div class="hidden-panel compact-panel" class:shown={showOverflow} hidden={!showOverflow}>
+        <div class="overflow-fields flex-gap-2">
+          {#each showOverflow ? overflowFields : [] as attributeModel (attributeModel)}
+            <div class="overflow-field">
+              <ListPresenter
+                {docObject}
+                {attributeModel}
+                {props}
+                {readonly}
+                value={getObjectValue(attributeModel.key, docObject)}
+                onChange={getOnChange(docObject, attributeModel)}
+                hideDivider
+                useFixedColumn={false}
+              />
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  {:else}
+    {#each model.filter((p) => !(p.displayProps?.optional === true || p.displayProps?.compression === true || p.displayProps?.suffix === true)) as attributeModel, i}
+      {@const displayProps = attributeModel.displayProps}
+      {#if !groupByKey || displayProps?.excludeByKey !== groupByKey}
+        {#if displayProps?.grow}
+          {#if !(compactMode && mobile)}
+            {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
               <ListPresenter
                 {docObject}
                 attributeModel={attrModel}
                 {props}
+                {readonly}
+                {compactMode}
                 value={getObjectValue(attrModel.key, docObject)}
                 onChange={getOnChange(docObject, attrModel)}
-                {readonly}
-                on:resize={(e) => {
-                  if (e.detail == null) return
-                  sizes.set(index, e.detail)
-                  calcSizes()
-                }}
               />
             {/each}
-          </div>
-          {#each model.filter((p) => p.displayProps?.optional === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {readonly}
-              {props}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
+          {/if}
+          <GrowPresenter />
+          {#if !compactMode}
+            <div class="compression-bar" style:min-width={`${minWidth}px`}>
+              {#each model.filter((p) => p.displayProps?.compression === true) as attrModel, index}
+                <ListPresenter
+                  {docObject}
+                  attributeModel={attrModel}
+                  {props}
+                  value={getObjectValue(attrModel.key, docObject)}
+                  onChange={getOnChange(docObject, attrModel)}
+                  {readonly}
+                  on:resize={(e) => {
+                    if (e.detail == null) return
+                    sizes.set(index, e.detail)
+                    calcSizes()
+                  }}
+                />
+              {/each}
+            </div>
+            {#each model.filter((p) => p.displayProps?.optional === true) as attrModel}
+              <ListPresenter
+                {docObject}
+                attributeModel={attrModel}
+                {readonly}
+                {props}
+                value={getObjectValue(attrModel.key, docObject)}
+                onChange={getOnChange(docObject, attrModel)}
+              />
+            {/each}
+          {/if}
+        {:else}
+          <ListPresenter
+            {docObject}
+            {attributeModel}
+            {props}
+            {readonly}
+            value={getObjectValue(attributeModel.key, docObject)}
+            onChange={getOnChange(docObject, attributeModel)}
+            hideDivider={i === 0}
+            {compactMode}
+          />
         {/if}
-      {:else}
-        <ListPresenter
-          {docObject}
-          {attributeModel}
-          {props}
-          {readonly}
-          value={getObjectValue(attributeModel.key, docObject)}
-          onChange={getOnChange(docObject, attributeModel)}
-          hideDivider={i === 0}
-          {compactMode}
-        />
       {/if}
-    {/if}
-  {/each}
-  {#if compactMode && needCompact}
-    <div class="panel-trigger" tabindex="-1">
-      <IconCircles size={'small'} />
-    </div>
-    <div class="hidden-panel" tabindex="-1">
-      <!-- svelte-ignore a11y-click-events-have-key-events -->
-      <div
-        class="header"
-        on:click={(ev) => {
-          ev.currentTarget.blur()
-        }}
-      >
+    {/each}
+    {#if compactMode && needCompact}
+      <div class="panel-trigger" tabindex="-1">
         <IconCircles size={'small'} />
       </div>
-      <div class="scroll-box gap-2">
-        {#if mobile}
-          {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
-            <ListPresenter
-              {docObject}
-              attributeModel={attrModel}
-              {props}
-              {readonly}
-              {compactMode}
-              value={getObjectValue(attrModel.key, docObject)}
-              onChange={getOnChange(docObject, attrModel)}
-            />
-          {/each}
-        {/if}
-        <div class="compression-bar">
-          {#each model.filter((m) => m.displayProps?.compression) as attributeModel, j}
+      <div class="hidden-panel" tabindex="-1">
+        <!-- svelte-ignore a11y-click-events-have-key-events -->
+        <div
+          class="header"
+          on:click={(ev) => {
+            ev.currentTarget.blur()
+          }}
+        >
+          <IconCircles size={'small'} />
+        </div>
+        <div class="scroll-box gap-2">
+          {#if mobile}
+            {#each model.filter((p) => p.displayProps?.suffix === true) as attrModel}
+              <ListPresenter
+                {docObject}
+                attributeModel={attrModel}
+                {props}
+                {readonly}
+                {compactMode}
+                value={getObjectValue(attrModel.key, docObject)}
+                onChange={getOnChange(docObject, attrModel)}
+              />
+            {/each}
+          {/if}
+          <div class="compression-bar">
+            {#each model.filter((m) => m.displayProps?.compression) as attributeModel, j}
+              {@const displayProps = attributeModel.displayProps}
+              {@const value = getObjectValue(attributeModel.key, docObject)}
+              {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
+                <ListPresenter
+                  {docObject}
+                  {attributeModel}
+                  {props}
+                  {readonly}
+                  value={getObjectValue(attributeModel.key, docObject)}
+                  onChange={getOnChange(docObject, attributeModel)}
+                  hideDivider={j === 0}
+                />
+              {/if}
+            {/each}
+          </div>
+          {#each model.filter((m) => m.displayProps?.optional) as attributeModel, j}
+            {#if j === 0}
+              <GrowPresenter />
+            {/if}
             {@const displayProps = attributeModel.displayProps}
             {@const value = getObjectValue(attributeModel.key, docObject)}
             {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
@@ -227,35 +347,166 @@
                 {readonly}
                 value={getObjectValue(attributeModel.key, docObject)}
                 onChange={getOnChange(docObject, attributeModel)}
-                hideDivider={j === 0}
               />
             {/if}
           {/each}
         </div>
-        {#each model.filter((m) => m.displayProps?.optional) as attributeModel, j}
-          {#if j === 0}
-            <GrowPresenter />
-          {/if}
-          {@const displayProps = attributeModel.displayProps}
-          {@const value = getObjectValue(attributeModel.key, docObject)}
-          {#if displayProps?.excludeByKey !== groupByKey && value !== undefined}
-            <ListPresenter
-              {docObject}
-              {attributeModel}
-              {props}
-              {readonly}
-              value={getObjectValue(attributeModel.key, docObject)}
-              onChange={getOnChange(docObject, attributeModel)}
-            />
-          {/if}
-        {/each}
       </div>
-    </div>
+    {/if}
   {/if}
 </div>
 
-<!--
 <style lang="scss">
-  /* Global styles in components.scss */
+  .column-layout.listGrid {
+    padding: 0 0.75rem;
+
+    &.compact-columns {
+      padding-right: 2.5rem;
+    }
+
+    & > .selection-cell {
+      flex: 0 0 32px;
+      margin: 0;
+    }
+  }
+
+  .column-layout.listGrid.overflow-open {
+    height: auto;
+    padding: 0 2rem 0 0;
+
+    > .selection-cell,
+    > .column-cell {
+      display: none;
+    }
+
+    > .compact-trigger {
+      height: var(--theme-list-row-height, 2.75rem);
+    }
+  }
+
+  .column-layout .compact-trigger {
+    width: 1.75rem;
+    opacity: 1;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  .compact-panel[hidden] {
+    display: none;
+  }
+
+  .column-layout .compact-panel.shown {
+    position: static;
+    width: 100%;
+    height: auto;
+    min-height: calc(var(--theme-list-row-height, 2.75rem) - 1px);
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .overflow-fields {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    padding: 0.25rem 0.5rem;
+  }
+
+  .overflow-field {
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+
+    &:empty {
+      display: none;
+    }
+
+    > :global(*) {
+      min-width: 0 !important;
+      max-width: 100%;
+    }
+
+    :global(a),
+    :global(.datetime-button) {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    :global(.datetime-button > .btn-icon) {
+      display: inline-flex;
+      vertical-align: middle;
+    }
+
+    :global(a > *),
+    :global(.antiButton),
+    :global(.listitems-container),
+    :global(.label-box) {
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
+  .overflow-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .column-cell {
+    display: flex;
+    align-items: center;
+    flex: 0 0 0;
+    overflow: hidden;
+
+    & > :global(*) {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    & :global(.with-margin),
+    & :global(.fix-margin) {
+      margin-left: 0 !important;
+    }
+
+    & :global(.antiButton),
+    & :global(.datetime-button),
+    & :global(.listitems-container),
+    & :global(.label-box) {
+      min-width: 0;
+      max-width: 100%;
+      flex-shrink: 1 !important;
+    }
+
+    &.flexible {
+      flex-grow: 1;
+
+      & > :global(.presenter-label) {
+        width: 100%;
+        min-width: 0 !important;
+      }
+
+      & :global(a) {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+    // Still rendered, so that the column appears as soon as a cell gets content or there is room for it.
+    &.empty {
+      position: absolute;
+      width: 0;
+      min-width: 0 !important;
+      visibility: hidden;
+    }
+  }
 </style>
--->

@@ -93,6 +93,7 @@ async function mountList (update: (doc: Issue, changes: Partial<Issue>) => Promi
       }
     }
   })
+  modules.set(resolve(source, 'components/list/ListColumnHeader.svelte'), { default: empty })
   modules.set(resolve(source, 'components/list/ListHeader.svelte'), { default: empty })
   modules.set(resolve(source, 'components/list/ListItem.svelte'), {
     default: fixture(

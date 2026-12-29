@@ -13,15 +13,25 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Class, Doc, DocumentQuery, Ref } from '@hcengineering/core'
+  import { Class, Doc, DocumentQuery, Ref, getCurrentAccount } from '@hcengineering/core'
   import { IntlString } from '@hcengineering/platform'
-  import { ActionContext } from '@hcengineering/presentation'
+  import { ActionContext, getCurrentWorkspaceUrl } from '@hcengineering/presentation'
   import { Issue } from '@hcengineering/tracker'
   import { AnyComponent, AnySvelteComponent, registerFocus } from '@hcengineering/ui'
   import { ViewOptions, Viewlet, ViewletPreference } from '@hcengineering/view'
-  import { List, ListSelectionProvider, SelectDirection } from '@hcengineering/view-resources'
-  import { createEventDispatcher } from 'svelte'
+  import {
+    List,
+    listColumnLayoutKey,
+    ListSelectionProvider,
+    mergeColumnContent,
+    readListColumnWidths,
+    SelectDirection,
+    type ListColumnLayout
+  } from '@hcengineering/view-resources'
+  import { createEventDispatcher, onDestroy, setContext } from 'svelte'
+  import { writable } from 'svelte/store'
   import tracker from '../../../plugin'
+  import { subIssueColumns } from './sub-issue-columns'
 
   export let query: DocumentQuery<Issue> | undefined = undefined
   export let viewlet: Viewlet
@@ -33,6 +43,76 @@
   export let createItemDialog: AnySvelteComponent | AnyComponent | undefined = undefined
   export let createItemLabel: IntlString | undefined = undefined
   export let createItemDialogProps: Record<string, any> | undefined = undefined
+
+  export let adjustableColumns = false
+  export let listWidth: number | undefined = undefined
+
+  const columnLayout = writable<ListColumnLayout | undefined>(undefined)
+  setContext(listColumnLayoutKey, columnLayout)
+
+  const rowContent = new Map<HTMLElement, ReadonlySet<string>>()
+  let filled: ReadonlySet<string> = new Set()
+  let contentTimer: number | undefined
+
+  function reportContent(row: HTMLElement, keys: ReadonlySet<string> | undefined): void {
+    if (keys === undefined) {
+      rowContent.delete(row)
+    } else {
+      rowContent.set(row, keys)
+    }
+    // Rows report one after the other, so update the columns once for all of them.
+    contentTimer ??= requestAnimationFrame(() => {
+      contentTimer = undefined
+      const next = mergeColumnContent(rowContent.values())
+      if (next.size !== filled.size || Array.from(next).some((key) => !filled.has(key))) filled = next
+    })
+  }
+
+  onDestroy(() => {
+    if (contentTimer !== undefined) cancelAnimationFrame(contentTimer)
+  })
+  let savedWidths: Record<string, number> = {}
+  let previewWidth: Record<string, number> = {}
+  $: widthKey = adjustableColumns
+    ? 'listColumnWidths:' + getCurrentWorkspaceUrl() + ':' + getCurrentAccount().uuid + ':' + viewlet._id
+    : undefined
+  $: if (widthKey !== undefined) {
+    savedWidths = readListColumnWidths(widthKey)
+    previewWidth = {}
+  }
+  $: if (compactMode) previewWidth = {}
+  $: $columnLayout = adjustableColumns
+    ? {
+        compact: compactMode,
+        ...subIssueColumns,
+        available: listWidth,
+        widths: { ...savedWidths, ...previewWidth },
+        filled,
+        reportContent,
+        resize,
+        cancelResize: () => {
+          previewWidth = {}
+        }
+      }
+    : undefined
+
+  function resize(key: string, width: number, commit: boolean): void {
+    if (widthKey === undefined) return
+    if (!commit) {
+      previewWidth = { [key]: width }
+      return
+    }
+    savedWidths = { ...savedWidths, ...readListColumnWidths(widthKey), [key]: width }
+    previewWidth = {}
+    try {
+      localStorage.setItem(widthKey, JSON.stringify(savedWidths))
+    } catch {
+      // The in-memory layout is still usable if browser storage is unavailable.
+    }
+  }
+
+  $: config = preference.find((it) => it.attachedTo === viewlet._id)?.config ?? viewlet.config
+  $: listConfigurations = adjustableColumns ? { ...configurations, [tracker.class.Issue]: config } : configurations
 
   let list: List
 
@@ -80,8 +160,8 @@
     _class={tracker.class.Issue}
     {viewOptions}
     viewOptionsConfig={viewlet.viewOptions?.other}
-    config={preference.find((it) => it.attachedTo === viewlet._id)?.config ?? viewlet.config}
-    {configurations}
+    {config}
+    configurations={listConfigurations}
     {query}
     flatHeaders={true}
     {disableHeader}

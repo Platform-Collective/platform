@@ -89,6 +89,7 @@
 </script>
 
 <QueryIssuesList
+  adjustableColumns
   object={issue}
   query={{ attachedTo: issue._id }}
   createParams={{ space: issue.space, parentIssue: issue }}

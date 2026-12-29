@@ -32,6 +32,7 @@
   export let viewletId = tracker.viewlet.SubIssues
   export let createLabel = tracker.string.AddIssue
   export let hasSubIssues = false
+  export let adjustableColumns = false
   /**
    * When provided, the "+ Add" button calls this instead of opening
    * CreateIssue directly. SubIssues.svelte uses it to inject the
@@ -187,6 +188,8 @@
           {viewlet}
           {viewOptions}
           {query}
+          {adjustableColumns}
+          {listWidth}
           compactMode={listWidth <= 600}
           on:docs
         />
