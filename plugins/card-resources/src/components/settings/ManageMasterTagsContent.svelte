@@ -110,9 +110,10 @@
   $: items = getBreadcrumbs(masterTag?._id, subEditorParamas)
 
   onMount(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (masterTag === undefined) $deviceInfo.navigator.visible = true
     }, 500)
+    return (): void => clearTimeout(timer)
   })
 
   function handleSelect(e: CustomEvent<any>): void {

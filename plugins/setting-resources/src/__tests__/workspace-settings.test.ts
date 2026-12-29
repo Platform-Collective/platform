@@ -5,7 +5,9 @@
 
 import type { IntlString } from '@hcengineering/platform'
 import type { SettingsCategory } from '@hcengineering/setting'
+import { deviceOptionsStore } from '@hcengineering/ui'
 import { tick } from 'svelte'
+import { get } from 'svelte/store'
 import WorkspaceSettings from '../components/WorkspaceSettings.svelte'
 import { queryWorkspaceCategories } from '../workspace-categories'
 
@@ -71,5 +73,22 @@ it('loads categories when none are supplied', async () => {
     expect(document.querySelector('[data-label="setting:string:General"]')).not.toBeNull()
   } finally {
     settings.$destroy()
+  }
+})
+
+it('keeps the navigator closed when empty workspace settings are destroyed', () => {
+  jest.useFakeTimers()
+  deviceOptionsStore.update((options) => ({ ...options, navigator: { ...options.navigator, visible: false } }))
+  const settings = new WorkspaceSettings({
+    target: document.body,
+    props: { kind: 'content', categoryName: 'setting', categories: [] }
+  })
+  settings.$destroy()
+
+  try {
+    jest.advanceTimersByTime(500)
+    expect(get(deviceOptionsStore).navigator.visible).toBe(false)
+  } finally {
+    jest.useRealTimers()
   }
 })

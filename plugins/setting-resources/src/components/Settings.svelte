@@ -138,9 +138,10 @@
     })
   )
   onMount(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (categoryId === undefined) $deviceInfo.navigator.visible = true
     }, 500)
+    return (): void => clearTimeout(timer)
   })
 
   function findCategory(name: string): SettingsCategory | undefined {

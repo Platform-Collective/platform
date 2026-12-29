@@ -7,7 +7,9 @@ import type { IntlString } from '@hcengineering/platform'
 import { translate } from '@hcengineering/platform'
 import type { SettingsCategory } from '@hcengineering/setting'
 import { createQuery, getClient } from '@hcengineering/presentation'
+import { deviceOptionsStore } from '@hcengineering/ui'
 import { tick } from 'svelte'
+import { get } from 'svelte/store'
 import Settings from '../components/Settings.svelte'
 import { queryWorkspaceCategories } from '../workspace-categories'
 
@@ -222,4 +224,34 @@ it('keeps search results filtered while labels reload after a category update', 
   await setSearch('notifications')
   expect(document.querySelector('[data-label="setting:string:Profile"]')).toBeNull()
   expect(document.querySelector('[data-label="setting:string:Notifications"]')).not.toBeNull()
+})
+
+it('keeps the navigator closed when settings are destroyed before the delay', () => {
+  jest.useFakeTimers()
+  deviceOptionsStore.update((options) => ({ ...options, navigator: { ...options.navigator, visible: false } }))
+  settings = new Settings({ target: document.body })
+  settings.$destroy()
+  settings = undefined
+
+  try {
+    jest.advanceTimersByTime(500)
+    expect(get(deviceOptionsStore).navigator.visible).toBe(false)
+  } finally {
+    jest.useRealTimers()
+  }
+})
+
+it('opens the navigator after the delay when settings remain mounted', () => {
+  jest.useFakeTimers()
+  deviceOptionsStore.update((options) => ({ ...options, navigator: { ...options.navigator, visible: false } }))
+  settings = new Settings({ target: document.body })
+
+  try {
+    jest.advanceTimersByTime(500)
+    expect(get(deviceOptionsStore).navigator.visible).toBe(true)
+  } finally {
+    settings.$destroy()
+    settings = undefined
+    jest.useRealTimers()
+  }
 })

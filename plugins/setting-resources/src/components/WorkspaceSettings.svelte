@@ -57,9 +57,10 @@
     })
   )
   onMount(() => {
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (kind === 'content' && category === undefined) $deviceInfo.navigator.visible = true
     }, 500)
+    return (): void => clearTimeout(timer)
   })
 
   function selectCategory(id: string): void {
