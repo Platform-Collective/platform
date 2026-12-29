@@ -217,10 +217,20 @@
     }
 
     &__remove {
+      // Keep the touch target above the preview when it extends below the header.
+      position: relative;
       display: flex;
+      flex-shrink: 0;
       align-items: center;
       margin-left: auto;
       min-width: 1.5rem;
+
+      @media (pointer: coarse) {
+        :global(.checkbox-container) {
+          min-width: 44px;
+          min-height: 44px;
+        }
+      }
     }
 
     &__content {
