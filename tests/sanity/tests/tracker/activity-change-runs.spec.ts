@@ -27,7 +27,7 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   await newProject.inputDescription().fill('Activity change groups')
   await newProject.buttonMakePrivate().click()
   await newProject.buttonCreateProject().click()
-  await navigator.openProject(project)
+  await page.getByRole('link', { name: project, exact: true }).click()
   await issues.createNewIssue({ title, description: 'Issue activity', priority: 'High', estimation: '2' })
   await issues.openIssueByName(title)
   await details.editIssue({ priority: 'Urgent', estimation: '3' })
