@@ -17,7 +17,7 @@
 import { Employee, Person, PersonSpace } from '@hcengineering/contact'
 import { PersonId, Class, Doc, Mixin, Ref, Tx, TxCUD, AccountUuid } from '@hcengineering/core'
 import { NotificationContent, NotificationType } from '@hcengineering/notification'
-import { Metadata, Plugin, Resource, plugin } from '@hcengineering/platform'
+import { getMetadata, Metadata, Plugin, Resource, plugin } from '@hcengineering/platform'
 import type { TriggerControl, TriggerFunc } from '@hcengineering/server-core'
 
 /**
@@ -103,7 +103,7 @@ export const PUSH_NOTIFICATION_TITLE_SIZE = 80
 /**
  * @public
  */
-export default plugin(serverNotificationId, {
+const serverNotification = plugin(serverNotificationId, {
   metadata: {
     MailUrl: '' as Metadata<string>,
     MailAuthToken: '' as Metadata<string>,
@@ -130,3 +130,14 @@ export default plugin(serverNotificationId, {
     MentionTypeMatch: '' as TypeMatchFunc
   }
 })
+
+/**
+ * Whether this server can deliver notification emails.
+ * @public
+ */
+export function isMailServiceConfigured (): boolean {
+  const mailUrl = getMetadata(serverNotification.metadata.MailUrl)
+  return mailUrl !== undefined && mailUrl !== ''
+}
+
+export default serverNotification

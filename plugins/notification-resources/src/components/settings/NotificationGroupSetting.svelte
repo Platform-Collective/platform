@@ -31,6 +31,7 @@
   import { Grid, Label, ModernToggle } from '@hcengineering/ui'
 
   import notification from '../../plugin'
+  import { mailServiceConfigured } from '../../mail-service'
   import { providersSettings } from '../../utils'
 
   export let group: Ref<NotificationGroup>
@@ -58,7 +59,8 @@
     workspaceSettings: Map<Ref<NotificationType>, WorkspaceNotificationTypeSetting[]>,
     workspaceMode: boolean,
     type: Ref<NotificationType>,
-    provider: Ref<NotificationProvider>
+    provider: Ref<NotificationProvider>,
+    mailConfigured: boolean | undefined
   ): boolean {
     const prov = providersMap.get(provider)
     if (prov === undefined) return false
@@ -66,7 +68,14 @@
     if (typeValue === undefined) return false
     const userSetting = workspaceMode ? undefined : getTypeSetting(settings, type, provider)
     const workspaceSetting = getWorkspaceSetting(workspaceSettings, type, provider)
-    return resolveNotificationTypeEnabled(typeValue, provider, userSetting, workspaceSetting, providerDefaults)
+    return resolveNotificationTypeEnabled(
+      typeValue,
+      provider,
+      userSetting,
+      workspaceSetting,
+      providerDefaults,
+      mailConfigured
+    )
   }
 
   async function onToggle(
@@ -82,7 +91,14 @@
       await updateUserSetting(typeId, providerId, value)
     }
     if (value && provider?.depends !== undefined) {
-      const current = getStatus(settings, workspaceSettings, workspaceMode, typeId, provider.depends)
+      const current = getStatus(
+        settings,
+        workspaceSettings,
+        workspaceMode,
+        typeId,
+        provider.depends,
+        $mailServiceConfigured
+      )
       if (!current) {
         await onToggle(typeId, provider.depends, true)
       }
@@ -241,7 +257,14 @@
       </div>
       {#each filteredProviders as provider (provider._id)}
         {#if !isIgnored(type._id, provider)}
-          {@const status = getStatus(settings, workspaceSettings, workspaceMode, type._id, provider._id)}
+          {@const status = getStatus(
+            settings,
+            workspaceSettings,
+            workspaceMode,
+            type._id,
+            provider._id,
+            $mailServiceConfigured
+          )}
           <div class="toggle">
             <ModernToggle
               size="small"

@@ -42,7 +42,7 @@ import notification, {
   ActivityInboxNotification,
   MentionInboxNotification
 } from '@hcengineering/notification'
-import serverNotification from '@hcengineering/server-notification'
+import serverNotification, { isMailServiceConfigured } from '@hcengineering/server-notification'
 import {
   AvailableProvidersCache,
   AvailableProvidersCacheKey,
@@ -296,7 +296,18 @@ function hasEmailProvider (n: InboxNotification, availableProviders: AvailablePr
   return providers?.find((p) => p === gmail.providers.EmailNotificationProvider) !== undefined
 }
 
+let missingMailServiceReported = false
+
 async function NotificationsHandler (txes: TxCreateDoc<InboxNotification>[], control: TriggerControl): Promise<Tx[]> {
+  if (!isMailServiceConfigured()) {
+    // One note per process: preparing emails that cannot be sent would cost work and an error for each of them.
+    if (!missingMailServiceReported) {
+      missingMailServiceReported = true
+      control.ctx.warn('Email notifications are not sent because no mail service URL is configured')
+    }
+    return []
+  }
+
   control.ctx.info('NotificationsHandler: received InboxNotification txes', {
     count: txes.length,
     workspace: control.workspace?.url,
