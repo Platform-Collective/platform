@@ -2,6 +2,7 @@
   import type { IntlString } from '@hcengineering/platform'
   import { createEventDispatcher } from 'svelte'
   import ui from '../plugin'
+  import { onEditorSubmit } from '../multiline-input'
   import IconClose from './icons/Close.svelte'
   import ActionIcon from './ActionIcon.svelte'
   import Button from './Button.svelte'
@@ -33,14 +34,6 @@
   const cancel = () => {
     dispatch('cancel')
   }
-  const onKeydown = (e: any) => {
-    if (e.detail.key !== 'Enter') {
-      return
-    }
-
-    e.detail.preventDefault()
-    submit()
-  }
 
   $: if (inputRef && !value) {
     isEditing = true
@@ -49,22 +42,13 @@
 </script>
 
 <svelte:window on:click={onClickOutside} />
-<div bind:this={openedContainerRef}>
+<div bind:this={openedContainerRef} use:onEditorSubmit={disabled ? undefined : submit}>
   <div
     class="flex-col background-accent-bg-color border-divider-color border-radius-1 pt-1 pb-1 pr-2 pl-2"
     style:-webkit-user-select="none"
     style:user-select="none"
   >
-    <TextArea
-      {placeholder}
-      {height}
-      {width}
-      {disabled}
-      bind:this={inputRef}
-      bind:value
-      on:keydown={onKeydown}
-      noFocusBorder={true}
-    />
+    <TextArea {placeholder} {height} {width} {disabled} bind:this={inputRef} bind:value noFocusBorder={true} />
   </div>
   {#if !disabled}
     <div class="flex-row-center mt-3">

@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { multilineKeydown, multilineBeforeInput, onMultilineSubmit, trackMultilineChange } from '../multiline-input'
   import type { IntlString } from '@hcengineering/platform'
   import { translateCB } from '@hcengineering/platform'
   import { themeStore } from '@hcengineering/theme'
@@ -26,6 +27,9 @@
   export let placeholderParam: any | undefined = undefined
   export let disabled: boolean = false
 
+  export let onSubmit: ((input: HTMLTextAreaElement) => void | Promise<void>) | undefined = undefined
+
+  let composing = false
   let input: HTMLTextAreaElement
   let phTranslate: string = ''
 
@@ -62,12 +66,17 @@
 </script>
 
 <textarea
+  use:onMultilineSubmit={disabled || onSubmit === undefined ? undefined : () => onSubmit?.(input)}
   class="root"
   bind:value
   bind:this={input}
   {disabled}
   placeholder={phTranslate}
-  on:keydown
+  on:keydown={(event) => multilineKeydown(event, composing)}
+  on:compositionstart={() => (composing = true)}
+  on:compositionend={() => (composing = false)}
+  use:trackMultilineChange
+  on:beforeinput={(event) => multilineBeforeInput(event, composing)}
   on:change
   on:keydown
   on:keypress

@@ -29,6 +29,7 @@
   import { createEventDispatcher } from 'svelte'
   import time from '../plugin'
   import { calculateEventsDuration } from '../utils'
+  import { shouldCreateWorkslot } from './workslots'
 
   export let slots: WorkSlot[] = []
   export let shortcuts: boolean = true
@@ -42,10 +43,7 @@
   })
 
   function handleKeyDown(event: KeyboardEvent): void {
-    if (!shortcuts) return
-    if (event.shiftKey && event.key === 'Enter') {
-      dispatch('create')
-    }
+    if (shouldCreateWorkslot(event, shortcuts)) dispatch('create')
   }
 
   async function change(e: CustomEvent<{ startDate: number, dueDate: number }>, slot: WorkSlot): Promise<void> {

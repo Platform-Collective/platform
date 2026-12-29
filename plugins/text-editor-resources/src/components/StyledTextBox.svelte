@@ -18,7 +18,7 @@
     registerFocus,
     resizeObserver
   } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, tick } from 'svelte'
 
   import StyledTextEditor from './StyledTextEditor.svelte'
 
@@ -67,6 +67,21 @@
     needFocus = true
     mode = Mode.Edit
   }
+  let keyboardSavedValue: Markup | undefined
+
+  async function saveFromKeyboard(): Promise<void> {
+    // Match clicking Save: publish the field before the form reads its state.
+    const element = editor?.getEditor()?.view.dom
+    keyboardSavedValue = rawValue
+    saveEdit()
+    if (alwaysEdit) {
+      await tick()
+      if (element?.isConnected) {
+        element.dispatchEvent(new Event('editor-submit', { bubbles: true, cancelable: true }))
+      }
+    }
+  }
+
   export function saveEdit(): void {
     dispatch('value', rawValue)
     content = rawValue
@@ -159,7 +174,8 @@
     } else {
       dispatch('blur', rawValue)
       if (alwaysEdit) {
-        dispatch('value', rawValue)
+        if (keyboardSavedValue !== rawValue) dispatch('value', rawValue)
+        keyboardSavedValue = undefined
         content = rawValue
       }
     }
@@ -291,6 +307,8 @@
       kitOptions={{
         emoji: true,
         textColorStyling: true,
+        // Drafts can explicitly delegate to their form with kitOptions.submit=false.
+        submit: { submit: saveFromKeyboard, breakLinkOnSpace: false },
         ...(enableTodoList ? { lists: { todoItem: true, todoList: true } } : {}),
         hooks: {
           focus: {

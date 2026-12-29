@@ -5,6 +5,7 @@ import { resolve } from 'node:path'
 import { componentRuntime, type ComponentConstructor } from './svelte-component'
 
 const presentation = resolve(__dirname, '..')
+const ui = resolve(presentation, '../node_modules/@hcengineering/ui/src')
 
 function mountCard (okAction: () => Promise<void> | void): {
   close: jest.Mock
@@ -21,6 +22,9 @@ function mountCard (okAction: () => Promise<void> | void): {
     Label: stub.default,
     Scroller: stub.default,
     Status: stub.default,
+    get onEditorSubmit () {
+      return runtime.load(resolve(ui, 'multiline-input.ts')).onEditorSubmit
+    },
     deviceOptionsStore: {
       subscribe: (run: (value: unknown) => void) => {
         run({ isMobile: false })

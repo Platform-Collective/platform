@@ -25,7 +25,16 @@
   import { DocumentUpdate } from '@hcengineering/core'
   import presentation, { createQuery, getClient } from '@hcengineering/presentation'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
-  import { Button, EditBox, Icon, IconClose, createFocusManager, FocusHandler } from '@hcengineering/ui'
+  import {
+    onEditorSubmit,
+    guardSubmit,
+    Button,
+    EditBox,
+    Icon,
+    IconClose,
+    createFocusManager,
+    FocusHandler
+  } from '@hcengineering/ui'
   import { ToDo, WorkSlot } from '@hcengineering/time'
   import { deepEqual } from 'fast-equals'
   import { createEventDispatcher } from 'svelte'
@@ -66,6 +75,8 @@
     return true
   }
 
+  const saveOnce = guardSubmit(saveEvent)
+
   async function saveEvent() {
     if (readOnly) {
       return
@@ -101,7 +112,7 @@
 
 <FocusHandler {manager} />
 
-<div class="eventPopup-container">
+<div class="eventPopup-container" use:onEditorSubmit={saveOnce}>
   <div class="header flex-between">
     <EditBox bind:value={title} disabled kind={'ghost-large'} fullSize focusable focusIndex={10001} />
     <div class="flex-row-center gap-1 flex-no-shrink ml-3">
@@ -151,7 +162,7 @@
       kind="primary"
       label={presentation.string.Save}
       disabled={readOnly}
-      on:click={saveEvent}
+      on:click={saveOnce}
       focusIndex={10010}
     />
   </div>
