@@ -208,6 +208,7 @@
     "NewSubIssue": "子イシューを追加...",
     "AddLabel": "ラベルを追加",
     "DeleteIssue": "{issueCount, plural, =1 {イシュー} other {イシュー}} を削除",
+    "FilterIssueCount": "見つかったイシュー: {count}",
     "DeleteIssueConfirm": "{issueCount, plural, =1 {イシュー} other {イシュー}}{subIssueCount, plural, =0 {?} =1 { と子イシュー?} other { と子イシュー?}} を削除しますか？",
     "Milestone": "マイルストーン",
     "NoMilestone": "マイルストーンなし",

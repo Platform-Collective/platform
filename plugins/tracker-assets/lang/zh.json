@@ -217,6 +217,7 @@
     "AddLabel": "添加标签",
 
     "DeleteIssue": "删除 {issueCount, plural, =1 {问题} other {# 个问题}}",
+    "FilterIssueCount": "找到的问题：{count}",
     "DeleteIssueConfirm": "您想要删除 {issueCount, plural, =1 {问题} other {问题}}{subIssueCount, plural, =0 {?} =1 { 和子问题？} other { 和子问题？}}",
 
     "Milestone": "里程碑",

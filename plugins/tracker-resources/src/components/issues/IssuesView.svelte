@@ -7,6 +7,7 @@
     Button,
     IconAdd,
     IModeSelector,
+    Label,
     ModeSelector,
     SearchInputAdvanced,
     showPopup,
@@ -74,6 +75,9 @@
   let search = ''
   let searchRaw = ''
   let searchEncoded = ''
+
+  $: showBoardCount =
+    viewlet?.descriptor === tracker.viewlet.Kanban && (searchRaw.trim() !== '' || $filterStore.length > 0)
 
   function onSearchChange(e: CustomEvent<{ raw: string, encoded: string }>): void {
     searchRaw = e.detail.raw
@@ -269,10 +273,20 @@
   <!-- List / Kanban modes: render the chip strip below the SpaceHeader.
        Gantt has its own inline placement inside the search slot above.
        Mounted unconditionally so it stays available the instant the
-       user adds a filter; the visual row hides when $filterStore is
-       empty (via [data-empty='true']). -->
-  <div class="below-header-filters" data-empty={$filterStore.length === 0}>
+       user adds a filter. The strip stays visible while showing a board count. -->
+  <div
+    class="below-header-filters"
+    class:with-board-count={showBoardCount}
+    data-empty={$filterStore.length === 0 && !showBoardCount}
+  >
     <InlineFilterChips _class={tracker.class.Issue} {space} />
+    {#if showBoardCount}
+      <span class="board-match-count content-dark-color font-regular-12" role="status" aria-live="polite">
+        {#if $resultIssueCountStore >= 0}
+          <Label label={tracker.string.FilterIssueCount} params={{ count: $resultIssueCountStore }} />
+        {/if}
+      </span>
+    {/if}
   </div>
 {/if}
 <!-- Viewlet stays mounted AND laid out regardless of the empty-state card.
@@ -336,6 +350,14 @@
     padding: 0.25rem 0.75rem;
     min-height: 1.75rem;
     border-bottom: 1px solid var(--theme-divider-color);
+  }
+  .below-header-filters.with-board-count {
+    flex-wrap: wrap;
+    column-gap: var(--spacing-1);
+  }
+  .board-match-count {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .below-header-filters[data-empty='true'] {
     display: none;

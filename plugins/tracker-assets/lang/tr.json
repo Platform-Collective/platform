@@ -227,6 +227,7 @@
     "NewSubIssue": "Alt sorun ekle...",
     "AddLabel": "Etiket ekle",
     "DeleteIssue": "{issueCount, plural, =1 {sorunu} other {# sorunu}} sil",
+    "FilterIssueCount": "Bulunan sorun: {count}",
     "DeleteIssueConfirm": "{issueCount, plural, =1 {sorunu} other {sorunları}}{subIssueCount, plural, =0 {?} =1 { ve alt sorunu?} other { ve alt sorunları?}} silmek istiyor musunuz",
     "Milestone": "Kilometre Taşı",
     "NoMilestone": "Kilometre Taşı Yok",

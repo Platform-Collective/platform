@@ -208,6 +208,7 @@
     "NewSubIssue": "Adicionar sub-tarefa...",
     "AddLabel": "Adicionar etiqueta",
     "DeleteIssue": "Apagar {issueCount, plural, =1 {tarefa} other {# tarefas}}",
+    "FilterIssueCount": "Problemas encontrados: {count}",
     "DeleteIssueConfirm": "Deseja apagar {issueCount, plural, =1 {tarefa} other {tarefas}}{subIssueCount, plural, =0 {?} =1 { e sub-tarefa?} other { e sub-tarefas?}}",
     "Milestone": "Objetivo",
     "NoMilestone": "Sem objetivo",

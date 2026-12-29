@@ -236,6 +236,7 @@
     "AddLabel": "Добавить метку",
 
     "DeleteIssue": "Удалить {issueCount, plural, =1 {задачу} one {# задачу} few {# задачи} other {задач}}",
+    "FilterIssueCount": "Найдено задач: {count}",
     "DeleteIssueConfirm": "Вы действительно хотите удалить {issueCount, plural, =1 {задачу} one {# задачу} few {# задачи} other {задач}}{subIssueCount, plural, =0 {?} =1 { и подзадачу?} one { и # подзадачу?} other { и # подзадач?}}",
 
     "Milestone": "Этап",

@@ -207,6 +207,7 @@
     "NewSubIssue": "하위 이슈 추가...",
     "AddLabel": "라벨 추가",
     "DeleteIssue": "{issueCount, plural, =1 {이슈} other {이슈 #개}} 삭제",
+    "FilterIssueCount": "검색된 이슈: {count}",
     "DeleteIssueConfirm": "{issueCount, plural, =1 {이슈} other {이슈}}{subIssueCount, plural, =0 {} =1 {와 하위 이슈} other {와 하위 이슈}}를 삭제하시겠습니까?",
     "Milestone": "마일스톤",
     "NoMilestone": "마일스톤 없음",

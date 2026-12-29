@@ -183,9 +183,10 @@
     (res) => {
       fastDocs = res
       fastQueryIds = new Set(res.map((it) => it._id))
-      setResultCount(resultCountOwner, res.length)
+      // The rows stop at the limit, the total does not. Without a total from the server it is -1.
+      setResultCount(resultCountOwner, res.total >= 0 ? res.total : res.length)
     },
-    { ...categoryQueryOptions, limit: 1000 }
+    { ...categoryQueryOptions, limit: 1000, total: true }
   )
   $: docsQuerySlow.query(
     _class,
