@@ -3,8 +3,6 @@
 import { devices, expect, test } from '@playwright/test'
 import { IssuesDetailsPage } from '../model/tracker/issues-details-page'
 import { IssuesPage } from '../model/tracker/issues-page'
-import { NewProjectPage } from '../model/tracker/new-project-page'
-import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
 import { PlatformSetting, PlatformURI } from '../utils'
 import { generateProjectId } from './tracker.utils'
 
@@ -12,26 +10,14 @@ test.use({ storageState: PlatformSetting, locale: 'en-US', viewport: { width: 14
 
 test('collapse, expand and expose change groups on desktop and a mobile browser', async ({ browser, page }) => {
   const identifier = generateProjectId()
-  const project = `Activity groups ${identifier}`
   const title = `Track revisions ${identifier}`
   const comment = `Comment ${identifier}`
-  const navigator = new TrackerNavigationMenuPage(page)
   const issues = new IssuesPage(page)
   const details = new IssuesDetailsPage(page)
   const projectLinks = page.locator('a[href$="/components"]')
   await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/issues`)
   await expect(projectLinks.first()).toBeVisible()
   const originalProjects = await projectLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
-  await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/all-projects`)
-  await navigator.pressCreateProjectButton()
-  const newProject = new NewProjectPage(page)
-  await expect(newProject.popupHeader()).toBeVisible()
-  await newProject.inputTitle().fill(project)
-  await newProject.inputIdentifier().fill(identifier)
-  await newProject.inputDescription().fill('Activity change groups')
-  await newProject.buttonMakePrivate().click()
-  await newProject.buttonCreateProject().click()
-  await page.getByRole('link', { name: project, exact: true }).click()
   await issues.createNewIssue({ title, description: 'Issue activity', priority: 'High', estimation: '2' })
   await issues.openIssueByName(title)
   await details.editIssue({ priority: 'Urgent', estimation: '3' })
