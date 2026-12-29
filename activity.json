@@ -1,23 +1,17 @@
 {
   "repository": "Platform-Collective/platform",
   "branch": "develop",
-  "since": "2026-11-29T00:00:00.000Z",
-  "until": "2026-12-28T11:42:56.752Z",
-  "generatedAt": "2026-12-28T11:42:56.752Z",
+  "since": "2026-11-30T00:00:00.000Z",
+  "until": "2026-12-29T11:13:09.797Z",
+  "generatedAt": "2026-12-29T11:13:09.797Z",
   "totals": {
-    "commits": 215,
-    "pullRequestsOpened": 285,
-    "pullRequestsClosed": 218,
+    "commits": 220,
+    "pullRequestsOpened": 276,
+    "pullRequestsClosed": 223,
     "issuesOpened": 8,
     "issuesClosed": 3
   },
   "daily": [
-    {
-      "date": "2026-11-29",
-      "commits": 0,
-      "pullRequests": 13,
-      "issues": 0
-    },
     {
       "date": "2026-11-30",
       "commits": 17,
@@ -191,13 +185,19 @@
       "commits": 0,
       "pullRequests": 5,
       "issues": 0
+    },
+    {
+      "date": "2026-12-29",
+      "commits": 5,
+      "pullRequests": 4,
+      "issues": 0
     }
   ],
   "contributors": [
     {
       "name": "MichaelUray",
-      "commits": 176,
-      "pullRequests": 237,
+      "commits": 181,
+      "pullRequests": 228,
       "issues": 3
     },
     {
