@@ -80,4 +80,15 @@
     color: var(--global-secondary-TextColor);
     margin-left: -0.5rem;
   }
+
+  @media (max-width: 480px) {
+    // The narrow preview wraps this list, which can name any number of files.
+    .secondaryColor {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      overflow: hidden;
+    }
+  }
 </style>
