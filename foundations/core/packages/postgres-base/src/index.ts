@@ -409,7 +409,7 @@ export class ConnectionMgr {
 
   async write (id: string | undefined, mgrId: string, fn: (client: DBClient) => Promise<any>): Promise<void> {
     const backoffInterval = 25 // millis
-    const maxTries = 5
+    const maxTries = 10
     let tries = 0
 
     const realId = id ?? `${++clId}`

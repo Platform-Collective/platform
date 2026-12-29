@@ -31,6 +31,7 @@ import core, {
   SortingOrder,
   type Space,
   TxFactory,
+  type TxUpdateDoc,
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
@@ -2034,22 +2035,42 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
       }
     })
 
-    // Two writers lock the same rows in opposite order. A third session holds one gate row per writer until both
-    // wait, so each of them already owns the row the other one needs next.
+    it('applies repeated IDs in a bulk request in order', async () => {
+      const ctx = new MeasureMetricsContext('duplicate-bulk-test', {})
+      const first = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: 'first',
+        description: 'initial'
+      })
+      const other = await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, {
+        name: 'other',
+        description: 'initial'
+      })
+      const factory = new TxFactory(core.account.System)
+      const update = (id: Ref<Task>, description: string): TxUpdateDoc<Task> =>
+        factory.createTxUpdateDoc(taskPlugin.class.Task, '' as Ref<Space>, id, { description })
+
+      await serverStorage.tx(ctx, update(first, 'first'), update(other, 'other'), update(first, 'second'))
+      const stored = await client.findAll<Task>(taskPlugin.class.Task, { _id: { $in: [first, other] } })
+      expect(stored.find((task) => task._id === first)?.description).toBe('second')
+      expect(stored.find((task) => task._id === other)?.description).toBe('other')
+    })
+
+    // A third session holds one gate row per writer until both writes are waiting. Upload can deadlock
+    // on the shared rows; bulk updates can wait behind each other when they lock rows in the same order.
     it.each(['bulk update', 'upload'])(
-      'completes both writers after a deadlock: %s',
+      'commits every row for both writers under lock contention: %s',
       async (kind) => {
         const sql = postgres(dbUri, { max: 2 })
         try {
           const [{ version }] = await sql`SELECT version()`
-          if (!String(version).startsWith('PostgreSQL')) return // CockroachDB reports a deadlock as 40001.
+          if (!String(version).startsWith('PostgreSQL')) return // The gate uses PostgreSQL's lock activity view.
 
           const ctx = new MeasureMetricsContext('deadlock-test', {})
           const domain = hierarchy.getDomain(taskPlugin.class.Task)
           const create = async (name: string): Promise<Ref<Task>> =>
             await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: 'initial' })
           const [a, b, gate1, gate2] = [await create('a'), await create('b'), await create('g1'), await create('g2')]
-          // With enough rows the planner looks the updated rows up one by one, in the order of the request.
+          // Make indexed lookups attractive so that writes contend on individual rows.
           const [template] = await serverStorage.load(ctx, domain, [a])
           const others = Array.from({ length: 2000 }, (_, i) => ({ ...template, _id: `other-${i}` as Ref<Doc> }))
           await serverStorage.upload(ctx, domain, others)
@@ -2077,12 +2098,24 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
             }
           }
 
+          await sql`CREATE TABLE retry_audit (id text, description text)`
+          await sql.unsafe(`CREATE FUNCTION audit_retry_write() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN
+              INSERT INTO retry_audit VALUES (NEW._id, NEW.data->>'description');
+              RETURN NEW;
+            END $$`)
+          await sql.unsafe(`CREATE TRIGGER audit_retry_write AFTER UPDATE ON "${translateDomain(domain)}"
+            FOR EACH ROW EXECUTE FUNCTION audit_retry_write()`)
+
           let writers: Promise<PromiseSettledResult<void>[]> | undefined
           await sql.begin(async (blocker) => {
             await blocker.unsafe(`SELECT 1 FROM "${translateDomain(domain)}" WHERE _id = ANY($1::text[]) FOR UPDATE`, [
               [gate1, gate2]
             ])
-            writers = Promise.allSettled([write('first', [a, gate1, b]), write('second', [b, gate2, a])])
+            writers = Promise.allSettled([
+              write('first', [a, gate1, b]),
+              write('second', kind === 'bulk update' ? [a, gate2, b] : [b, gate2, a])
+            ])
             for (let i = 0; ; i++) {
               const [{ waiting }] = await sql`
               SELECT count(*)::int AS waiting FROM pg_stat_activity
@@ -2100,6 +2133,22 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
           const stored = await client.findAll<Task>(taskPlugin.class.Task, { _id: { $in: [a, b, gate1, gate2] } })
           const description = (id: Ref<Task>): string | undefined => stored.find((task) => task._id === id)?.description
           expect({ gate1: description(gate1), gate2: description(gate2) }).toEqual({ gate1: 'first', gate2: 'second' })
+          // Committed row events expose missing or duplicate writes even when final values are overwritten.
+          const commits = await sql`SELECT id, description FROM retry_audit`
+          expect(
+            commits
+              .map(({ id, description }) => [id, description])
+              .sort((a, b) => a.join(':').localeCompare(b.join(':')))
+          ).toEqual(
+            [
+              [a, 'first'],
+              [b, 'first'],
+              [gate1, 'first'],
+              [a, 'second'],
+              [b, 'second'],
+              [gate2, 'second']
+            ].sort((a, b) => a.join(':').localeCompare(b.join(':')))
+          )
           // Each write is atomic: the last one determines both shared rows.
           expect(description(a)).toBe(description(b))
           expect(['first', 'second']).toContain(description(a))

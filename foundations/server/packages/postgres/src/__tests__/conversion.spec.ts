@@ -112,6 +112,37 @@ describe('query to sql conversion tests', () => {
       'UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", data = COALESCE(data || update_data._data)\n            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")\n            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id'
     )
   })
+  it.each([
+    ['PostgreSQL 18.0', true],
+    ['PostgreSQL 18.1', true],
+    ['PostgreSQL 18.1 (Debian 18.1-1.pgdg13+2)', true],
+    ['PostgreSQL 18.2 (Debian 18.2-1.pgdg13+1)', false],
+    ['PostgreSQL 18.10', false],
+    ['PostgreSQL 17.12', false],
+    ['CockroachDB CCL v24.3.5', false],
+    ['PostgreSQL 18.1beta1', false],
+    ['unknown', false],
+    [null, false]
+  ])('selects the bulk update SQL for %s', async (version, useSubquery) => {
+    const { adapter, ctx, queries } = createTestContext(version)
+    await adapter.init(ctx, {}, [], ['kanban'])
+    await adapter.tx(ctx, upd('obj1', { stringField: 'test' }))
+
+    expect(queries.map(({ query }) => query)).toEqual([
+      'SELECT version() AS version',
+      useSubquery
+        ? `UPDATE pg_testing AS target
+            SET ("modifiedBy", "modifiedOn", "%hash%", "data") = (
+              SELECT update_data."_modifiedBy", update_data."_modifiedOn", update_data."_%hash%", COALESCE(target.data || update_data._data)
+              FROM (VALUES ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")
+              WHERE update_data.__id = target._id
+            )
+            WHERE target."workspaceId" = $1::uuid AND target._id IN ($2::text)`
+        : `UPDATE pg_testing SET "modifiedBy" = update_data."_modifiedBy", "modifiedOn" = update_data."_modifiedOn", "%hash%" = update_data."_%hash%", data = COALESCE(data || update_data._data)
+            FROM (values ($2::text, $3::text,$4::bigint,$5::text,$6::jsonb)) AS update_data(__id, "_modifiedBy","_modifiedOn","_%hash%","_data")
+            WHERE "workspaceId" = $1::uuid AND "_id" = update_data.__id`
+    ])
+  })
   it('check space update', async () => {
     const { adapter, ctx, queries } = createTestContext()
 
@@ -181,10 +212,20 @@ describe('query to sql conversion tests', () => {
     expect(queries[0].params).toEqual(['workspace'])
   })
 })
-function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureContext<SessionData>, queries: TypedQuery[] } {
+function createTestContext (version?: string | null): {
+  adapter: PostgresAdapter
+  ctx: MeasureContext<SessionData>
+  queries: TypedQuery[]
+} {
   const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
   const queries: TypedQuery[] = []
   const c = createDummyClient(queries)
+  const execute = c.execute
+  c.execute = async (query, params) => {
+    const result = await execute(query, params)
+    if (query === 'SELECT version() AS version') result.push({ version })
+    return result
+  }
 
   const minModel = genMinModel()
   minModel.push(
