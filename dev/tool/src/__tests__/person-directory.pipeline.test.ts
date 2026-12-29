@@ -115,6 +115,34 @@ describe('person directory through the production pipeline', () => {
             const result = await pipeline.findAll(member, contact.class.Person, query, { limit: 1, total: true })
             expect(result.map(({ _id }) => _id)).toEqual([visible.objectId])
             expect(result.total).toBe(1)
+
+            fetch.mockImplementation(async (input) =>
+              new Response(
+                JSON.stringify(
+                  String(input).endsWith('/api/v1/search')
+                    ? [{ id: unrelated.objectId, _class: contact.class.Person, _score: 2 }]
+                    : []
+                )
+              )
+            )
+            const unfilteredQuery = { $search: 'Ada Examp', $personName: { terms: ['ada', 'examp'] } }
+            const withoutId = await pipeline.findAll(member, contact.class.Person, unfilteredQuery, { total: true })
+            const byScore = await pipeline.findAll(member, contact.class.Person, unfilteredQuery, {
+              sort: { '#score': -1 },
+              limit: 1,
+              total: true
+            })
+            expect({
+              matches: withoutId.map(({ _id }) => _id).sort(),
+              total: withoutId.total,
+              ranked: byScore.map(({ _id }) => _id),
+              rankedTotal: byScore.total
+            }).toEqual({
+              matches: [visible.objectId, unrelated.objectId].sort(),
+              total: 2,
+              ranked: [unrelated.objectId],
+              rankedTotal: 2
+            })
           } finally {
             await pipeline.close()
           }
