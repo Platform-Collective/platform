@@ -20,7 +20,7 @@
   import { AnyComponent, Component } from '@hcengineering/ui'
   import { Action, ViewContextType } from '@hcengineering/view'
   import { fly } from 'svelte/transition'
-  import { getContextActionsSync, getSelection } from '../actions'
+  import { getContextActionsSync, getSelection, normalizeActionContext } from '../actions'
   import { withCurrentSpace } from '../actionSpace'
   import { isButtonActivationKey, isInputTag } from '../keyboard'
   import { ListSelectionProvider, SelectionStore, focusStore, previewDocument, selectionStore } from '../selection'
@@ -134,7 +134,11 @@
 
   $: disableActions = $restrictionStore.disableActions
 
+  let keyPress = 0
+
   function handleKeys(evt: KeyboardEvent): void {
+    // A new key press cancels a shortcut that still waits for its check.
+    if (!evt.repeat) keyPress++
     // For none we ignore all actions.
     if (disableActions || ctx?.mode === 'none') return
     const targetTagName = (evt.target as HTMLElement | null)?.tagName
@@ -178,7 +182,45 @@
 
     clearTimeout(timer)
 
+    /** Returns the checked objects, or undefined if the action is not allowed or the user has moved on. */
+    async function getCheckedTargets(a: Action): Promise<Doc[] | undefined> {
+      if (a.visibilityTester == null || evt.repeat) return
+      // The selection can be changed in place, so keep a copy.
+      const targets = [...getSelection($focusStore, $selectionStore)]
+      if (targets.length === 0) return
+      const press = keyPress
+      const context = $contextStore.getLastContext()
+      const activeElement = document.activeElement
+      try {
+        // The focused object can differ from the selection the action receives.
+        const available = getContextActionsSync(client, targets, {
+          mode: isInputTag(targetTagName) ? 'input' : (mode as ViewContextType),
+          application
+        })
+        if (!available.some((it) => it._id === a._id)) return
+
+        const [isAllowed] = await Promise.all([getResource(a.visibilityTester), getResource(a.action)])
+        if (!(await isAllowed(normalizeActionContext(targets)))) return
+      } catch (err) {
+        Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+        return
+      }
+      const current = getSelection($focusStore, $selectionStore)
+      const isCurrent =
+        press === keyPress &&
+        $restrictionStore.disableActions !== true &&
+        $contextStore.getLastContext() === context &&
+        document.activeElement === activeElement &&
+        current.length === targets.length &&
+        current.every((doc, i) => doc === targets[i])
+      return isCurrent ? targets : undefined
+    }
+
     async function activateAction(a: Action): Promise<void> {
+      const needsCheck = a.visibilityTester != null
+      const targets = needsCheck ? await getCheckedTargets(a) : undefined
+      if (needsCheck && targets === undefined) return
+
       const action = await getResource(a.action)
       if (action === undefined) return
 
@@ -192,7 +234,7 @@
         },
         currentSpace
       )
-      await action(selectionDocs, evt, actionProps)
+      await action(targets ?? selectionDocs, evt, actionProps)
     }
 
     // 3 cases for keyBinding

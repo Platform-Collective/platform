@@ -29,6 +29,7 @@
   export let skipCheck: boolean = false
   export let canDeleteExtra: boolean = true
   export let confirmation: IntlString | undefined = undefined
+  export let confirmationParams: Record<string, string | number> = {}
 
   const me = getCurrentEmployee()
   const objectArray = Array.isArray(object) ? object : [object]
@@ -62,7 +63,10 @@
   <div class="flex-grow flex-col">
     {#if canDelete}
       <div class="mb-2">
-        <Label label={confirmation ?? view.string.DeleteObjectConfirm} params={{ count: objectArray.length }} />
+        <Label
+          label={confirmation ?? view.string.DeleteObjectConfirm}
+          params={{ ...confirmationParams, count: objectArray.length }}
+        />
         <div class="mt-2">
           {#if objectArray.length === 1}
             <ObjectPresenter _class={objectArray[0]._class} objectId={objectArray[0]._id} value={objectArray[0]} />

@@ -602,6 +602,9 @@ export interface Action<T extends Doc = Doc, P = Record<string, any>> extends Do
 
   // Kayboard bindings
   keyBinding?: KeyBinding[]
+  // Enables the shortcut of an action with a visibility tester. The tester has to allow the selection first.
+  // Without this flag such an action is available from menus only.
+  checkedShortcut?: boolean
 
   // short description for action.
   description?: IntlString

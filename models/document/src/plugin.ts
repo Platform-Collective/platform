@@ -41,12 +41,14 @@ export default mergeIds(documentId, document, {
   actionImpl: {
     CreateChildDocument: '' as ViewAction,
     CreateDocument: '' as ViewAction,
+    DeleteDocument: '' as ViewAction,
     EditTeamspace: '' as ViewAction,
     LockContent: '' as ViewAction,
     UnlockContent: '' as ViewAction
   },
   action: {
     PublicLink: '' as Ref<Action<Doc, any>>,
+    DeleteDocument: '' as Ref<Action<Doc, any>>,
     LockContent: '' as Ref<Action<Doc, any>>,
     UnlockContent: '' as Ref<Action<Doc, any>>
   },

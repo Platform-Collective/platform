@@ -45,6 +45,7 @@ import NotificationDocumentPresenter from './components/NotificationDocumentPres
 import TeamspaceSpacePresenter from './components/navigator/TeamspaceSpacePresenter.svelte'
 import CreateTeamspace from './components/teamspace/CreateTeamspace.svelte'
 
+import { deleteDocument } from './delete'
 import document from './plugin'
 import {
   createEmptyDocument,
@@ -169,6 +170,7 @@ export default async (): Promise<Resources> => ({
   actionImpl: {
     CreateChildDocument: createChildDocument,
     CreateDocument: createDocument,
+    DeleteDocument: deleteDocument,
     EditTeamspace: editTeamspace,
     LockContent: lockContent,
     UnlockContent: unlockContent
