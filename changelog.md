@@ -4,6 +4,12 @@ Changelog.
 
 ## Unreleased
 
+- REST client writes other than `ensurePerson` no longer retry automatically after network failures, HTTP 5xx responses,
+  or malformed successful replies. Idempotent `ensurePerson` requests retry network failures and HTTP 5xx up to five
+  total attempts. Callers must handle `RestHttpError.outcomeUnknown` and verify the affected state before retrying.
+  HTTP 429 retries are limited to five attempts and a 120-second deadline with sanitized delays. Domain requests retry
+  HTTP 429 automatically within their configured deadline; only non-429 retries require opt-in. HTTP error messages now
+  use `HTTP error <status>` instead of `statusText`; consumers should inspect `httpStatus` instead of matching messages.
 - `OPENID_SESSION_LIFETIME` bounds new OIDC logins to a fixed lifetime (60 to 31536000 seconds); unset
   keeps unbounded sessions. Upgrade all account-service replicas, transactors and the frontend together
   before setting it: older account services drop the session expiry and older transactors do not end

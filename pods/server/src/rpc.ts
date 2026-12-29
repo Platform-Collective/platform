@@ -26,6 +26,7 @@ import core, {
   type MixinUpdate,
   type OperationDomain,
   type PersonId,
+  type PersonUuid,
   type Ref,
   type SearchOptions,
   type SearchQuery,
@@ -64,6 +65,17 @@ import { retrieveJson } from './utils'
 import platform, { PlatformError, unknownError } from '@hcengineering/platform'
 
 export const COMMUNICATION_DOMAIN = 'communication' as OperationDomain
+
+export async function findEnsuredPerson (
+  ctx: ClientSessionCtx,
+  session: Session,
+  personUuid: PersonUuid
+): Promise<Person> {
+  const [person] = await session.findAllRaw(ctx, contact.class.Person, { personUuid }, { limit: 1 })
+  if (person === undefined) throw new Error('Ensured person not found after creation')
+  return person
+}
+
 interface RPCClientInfo {
   client: ConnectionSocket
   session: Session
@@ -809,10 +821,8 @@ export function registerRPC (
         )
 
         await session.txRaw(ctx, createUniquePersonTx)
-        personRef = createPersonTx.objectId
-        if (options?.addGuestEmployee === true) {
-          ;[person] = await session.findAllRaw(ctx, contact.class.Person, { personUuid: uuid }, { limit: 1 })
-        }
+        person = await findEnsuredPerson(ctx, session, uuid)
+        personRef = person._id
       }
 
       if (person !== undefined && options?.addGuestEmployee === true) {

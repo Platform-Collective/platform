@@ -3,6 +3,7 @@
 import core, { type OperationDomain } from '@hcengineering/core'
 
 import { createRestClient } from '../rest/rest'
+import { RestHttpError } from '../rest/utils'
 
 const domain = 'test' as OperationDomain
 
@@ -26,7 +27,7 @@ describe('REST throttling', () => {
     await jest.advanceTimersByTimeAsync(3200)
 
     expect(fetch).toHaveBeenCalledTimes(3)
-    expect(settled).toHaveBeenCalledWith(new Error('rate-limit'))
+    expect(settled).toHaveBeenCalledWith(expect.objectContaining({ httpStatus: 429, message: 'HTTP error 429' }))
     expect(jest.getTimerCount()).toBe(0)
     await result
   })
@@ -55,7 +56,7 @@ describe('REST throttling', () => {
     const client = createRestClient('https://example.com', 'workspace', 'token')
 
     const result = client.domainRequest(domain, {})
-    const rejection = expect(result).rejects.toThrow('rate-limit')
+    const rejection = expect(result).rejects.toThrow('HTTP error 429')
     await jest.advanceTimersByTimeAsync(120000)
 
     await rejection
@@ -69,7 +70,7 @@ describe('REST throttling', () => {
     const client = createRestClient('https://example.com', 'workspace', 'token')
 
     const result = client.domainRequest(domain, {}, { retryTimeout: 2500 })
-    const rejection = expect(result).rejects.toThrow('rate-limit')
+    const rejection = expect(result).rejects.toThrow('HTTP error 429')
     await jest.advanceTimersByTimeAsync(3000)
 
     await rejection
@@ -83,7 +84,7 @@ describe('REST throttling', () => {
     const client = createRestClient('https://example.com', 'workspace', 'token')
 
     const result = client.domainRequest(domain, {}, { retryTimeout: 2500 })
-    const rejection = expect(result).rejects.toThrow('rate-limit')
+    const rejection = expect(result).rejects.toThrow('HTTP error 429')
     await jest.advanceTimersByTimeAsync(3000)
 
     await rejection
@@ -116,7 +117,13 @@ describe('REST throttling', () => {
 
     const result = client.domainRequest(domain, {}, { retryTimeout: 1000 })
 
-    await expect(result).rejects.toThrow('rate-limit')
+    await expect(result).rejects.toBeInstanceOf(RestHttpError)
+    await expect(result).rejects.toMatchObject({
+      httpStatus: 429,
+      message: 'HTTP error 429',
+      retryAfterMs: 300000,
+      rejectedBeforeWrite: true
+    })
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(jest.getTimerCount()).toBe(0)
   })
@@ -146,11 +153,11 @@ describe('REST throttling', () => {
     const client = createRestClient('https://example.com', 'workspace', 'token')
 
     const withoutRetry = client.domainRequest(domain, {}, { retry: false })
-    await expect(withoutRetry).rejects.toThrow('failure')
+    await expect(withoutRetry).rejects.toThrow('HTTP error 500')
     expect(fetch).toHaveBeenCalledTimes(1)
 
     const withRetry = client.domainRequest(domain, {}, { retry: true })
-    const rejection = expect(withRetry).rejects.toThrow('failure')
+    const rejection = expect(withRetry).rejects.toThrow('HTTP error 500')
     await jest.advanceTimersByTimeAsync(300)
 
     await rejection
