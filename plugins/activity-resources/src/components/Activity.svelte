@@ -29,7 +29,7 @@
   import activity from '../plugin'
   import { combineActivityMessages, sortActivityMessages } from '../activityMessagesUtils'
   import { canGroupMessages, getActivityNewestFirst, getMessageFromLoc, getSpace } from '../utils'
-  import { activityMessageIncludesId, buildActivityRows } from '../activity-run-utils'
+  import { activityMessageIncludesId, buildActivityRows, type ActivityRow } from '../activity-run-utils'
   import ActivityChangeRun from './ActivityChangeRun.svelte'
   import ActivityFeedMessage from './ActivityFeedMessage.svelte'
   import ActivityExtensionComponent from './ActivityExtension.svelte'
@@ -50,6 +50,7 @@
   let extensions: ActivityExtension[] = []
 
   let filteredMessages: DisplayActivityMessage[] = []
+  let activityRows: ActivityRow[] = []
   let runOwner = object._id
   const expandedPreferenceKey = `activity-change-runs-expanded:${getCurrentAccount().uuid}`
   let expandedByDefault = readExpandedPreference()
@@ -193,11 +194,16 @@
   }
 
   let isNewestFirst = getActivityNewestFirst()
-  $: if (runOwner !== object._id) {
-    runOwner = object._id
-    runOverrides = new Map()
+  $: activityRows = reconcileRows(filteredMessages, isNewestFirst, object._id)
+
+  function reconcileRows(messages: DisplayActivityMessage[], newestFirst: boolean, owner: Ref<Doc>): ActivityRow[] {
+    if (runOwner !== owner) {
+      runOwner = owner
+      runOverrides = new Map()
+      return buildActivityRows(messages, newestFirst)
+    }
+    return buildActivityRows(messages, newestFirst, activityRows)
   }
-  $: activityRows = buildActivityRows(filteredMessages, isNewestFirst)
   $: previousMessages = new Map(filteredMessages.map((message, index) => [message._id, filteredMessages[index - 1]]))
   $: runs = activityRows.filter((row) => row.kind === 'run')
   $: allExpanded = runs.length > 0 && runs.every((row) => runExpanded(row.key, runOverrides, expandedByDefault))

@@ -11,6 +11,7 @@ interface ActivityChangeRun {
   kind: 'run'
   key: string
   messages: DisplayDocUpdateMessage[]
+  messageIds: Set<Ref<ActivityMessage>>
   latest: DisplayDocUpdateMessage
   count: number
 }
@@ -50,7 +51,11 @@ function canCollapse (message: DisplayActivityMessage): message is DisplayDocUpd
   )
 }
 
-export function buildActivityRows (messages: DisplayActivityMessage[], newestFirst: boolean): ActivityRow[] {
+export function buildActivityRows (
+  messages: DisplayActivityMessage[],
+  newestFirst: boolean,
+  previousRows: ActivityRow[] = []
+): ActivityRow[] {
   const rows: ActivityRow[] = []
   let run: DisplayDocUpdateMessage[] = []
 
@@ -75,6 +80,7 @@ export function buildActivityRows (messages: DisplayActivityMessage[], newestFir
         kind: 'run',
         key: `run:${first.combinedMessagesIds?.[0] ?? first._id}`,
         messages,
+        messageIds: ids,
         latest: messages[messages.length - 1],
         count: ids.size
       })
@@ -91,5 +97,33 @@ export function buildActivityRows (messages: DisplayActivityMessage[], newestFir
     }
   }
   flush()
+  retainRunKeys(rows, previousRows)
   return rows
+}
+
+function retainRunKeys (rows: ActivityRow[], previousRows: ActivityRow[]): void {
+  const keysInUse = new Set(rows.filter((row) => row.kind === 'run').map((row) => row.key))
+  const previousKeys = new Map<Ref<ActivityMessage>, string>()
+  const exactMatches = new Set<string>()
+  for (const row of previousRows) {
+    if (row.kind !== 'run') continue
+    if (keysInUse.has(row.key)) {
+      exactMatches.add(row.key)
+      continue
+    }
+    for (const id of row.messageIds) previousKeys.set(id, row.key)
+  }
+
+  // Recombining updates can change which message is first. Keep the existing button and its
+  // expansion state when an otherwise rekeyed run still contains the original changes.
+  for (const row of rows) {
+    if (row.kind !== 'run' || exactMatches.has(row.key)) continue
+    for (const id of row.messageIds) {
+      const previousKey = previousKeys.get(id)
+      if (previousKey === undefined || keysInUse.has(previousKey)) continue
+      row.key = previousKey
+      keysInUse.add(previousKey)
+      break
+    }
+  }
 }
