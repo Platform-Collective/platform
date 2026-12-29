@@ -14,7 +14,7 @@
 <script lang="ts">
   import { Person, formatName } from '@hcengineering/contact'
   import { IntlString } from '@hcengineering/platform'
-  import { resizeObserver, TimeSince, tooltip } from '@hcengineering/ui'
+  import { Label, resizeObserver, TimeSince, tooltip } from '@hcengineering/ui'
   import {
     Avatar,
     PersonPreviewProvider,
@@ -25,6 +25,7 @@
   import { SocialID } from '@hcengineering/communication-types'
 
   export let tooltipLabel: IntlString | undefined = undefined
+  export let senderFallback: IntlString | undefined = undefined
   export let person: Person | undefined = undefined
   export let socialId: SocialID
   export let date: Date
@@ -38,10 +39,19 @@
 
   let clientWidth: number
 
+  let lookupVersion = 0
+
   $: showPersonName = clientWidth > 300 && !hidePersonName
-  $: updatePerson(socialId)
+  $: void updatePerson(socialId)
+
   async function updatePerson(socialId: SocialID): Promise<void> {
-    person = $employeeByPersonIdStore.get(socialId) ?? (await getPersonByPersonId(socialId)) ?? undefined
+    const version = ++lookupVersion
+    const cached = $employeeByPersonIdStore.get(socialId)
+    person = cached
+    if (cached !== undefined) return
+
+    const result = await getPersonByPersonId(socialId).catch(() => undefined)
+    if (version === lookupVersion) person = result ?? undefined
   }
 </script>
 
@@ -94,8 +104,12 @@
               <SystemAvatar size="card" />
             {/if}
           </span>
-          {#if showPersonName && person}
-            <span class="message-preview-template__name overflow-label {color}">{formatName(person?.name ?? '')}</span>
+          {#if showPersonName && person && (senderFallback === undefined || person.name.trim() !== '')}
+            <span class="message-preview-template__name overflow-label {color}">{formatName(person.name)}</span>
+          {:else if showPersonName && senderFallback !== undefined}
+            <span class="message-preview-template__name overflow-label {color}">
+              <Label label={senderFallback} />
+            </span>
           {/if}
           {#if showSeparator}
             {#if showPersonName}

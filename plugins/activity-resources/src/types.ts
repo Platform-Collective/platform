@@ -12,9 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import type { ActivityMessage } from '@hcengineering/activity'
+import type { Ref } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 
 export interface MessageInlineAction {
   label: IntlString
   onClick?: () => Promise<void>
 }
+
+export interface ActivityPreviewSenderFallback {
+  messageId: Ref<ActivityMessage>
+  label: IntlString
+}
+
+export const activityPreviewSenderFallback = Symbol('activityPreviewSenderFallback')

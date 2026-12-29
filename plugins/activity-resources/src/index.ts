@@ -43,6 +43,7 @@ import {
 } from './utils'
 
 export type * from './types'
+export { activityPreviewSenderFallback } from './types'
 export * from './activity'
 export * from './utils'
 export * from './activityMessagesUtils'

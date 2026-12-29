@@ -14,15 +14,18 @@
 -->
 
 <script lang="ts">
+  import { getContext } from 'svelte'
+  import type { Readable } from 'svelte/store'
   import { ComponentExtensions, getClient, LiteMessageViewer } from '@hcengineering/presentation'
   import { Person } from '@hcengineering/contact'
-  import { Avatar, getPersonByPersonIdCb, SystemAvatar } from '@hcengineering/contact-resources'
+  import { Avatar, getPersonByPersonId, getPersonByPersonIdCb, SystemAvatar } from '@hcengineering/contact-resources'
   import core, { PersonId, Doc, Timestamp } from '@hcengineering/core'
   import { Icon, Label, resizeObserver, TimeSince, tooltip } from '@hcengineering/ui'
   import { Asset, getEmbeddedLabel, IntlString } from '@hcengineering/platform'
   import activity, { ActivityMessage, ActivityMessagePreviewType } from '@hcengineering/activity'
   import { classIcon, DocNavLink } from '@hcengineering/view-resources'
   import { markupToText } from '@hcengineering/text'
+  import { activityPreviewSenderFallback, type ActivityPreviewSenderFallback } from '../types'
 
   export let message: ActivityMessage | undefined = undefined
   export let text: string | undefined = undefined
@@ -47,14 +50,33 @@
   let person: Person | undefined = undefined
 
   let width: number
+  let lookupVersion = 0
+
+  const previewSender = getContext<Readable<ActivityPreviewSenderFallback | undefined> | undefined>(
+    activityPreviewSenderFallback
+  )
+
+  $: senderFallback =
+    headerObject === undefined && $previewSender?.messageId === message?._id ? $previewSender?.label : undefined
+  $: hasSenderFallback = senderFallback !== undefined
 
   $: isCompact = width < limit
-  $: if (account !== undefined) {
-    getPersonByPersonIdCb(account, (p) => {
-      person = p ?? undefined
-    })
-  } else {
+  $: updatePerson(type === 'full' ? account : undefined, hasSenderFallback)
+
+  function updatePerson(account: PersonId | undefined, hasSenderFallback: boolean): void {
+    const version = ++lookupVersion
     person = undefined
+    if (account === undefined) return
+
+    const report = (result: Readonly<Person> | null): void => {
+      if (version !== lookupVersion) return
+      person = result != null && (!hasSenderFallback || result.name.trim() !== '') ? result : undefined
+    }
+    if (hasSenderFallback) {
+      void getPersonByPersonId(account).then(report, () => report(null))
+    } else {
+      getPersonByPersonIdCb(account, report)
+    }
   }
 
   export function onActionsOpened(): void {
@@ -70,6 +92,8 @@
     tooltipLabel = header ?? client.getHierarchy().getClass(headerObject._class).label
   } else if (person !== undefined) {
     tooltipLabel = getEmbeddedLabel(person.name)
+  } else if (senderFallback !== undefined) {
+    tooltipLabel = senderFallback
   } else {
     tooltipLabel = core.string.System
   }
@@ -126,7 +150,7 @@
           {:else if person}
             <ComponentExtensions extension={activity.extension.ActivityEmployeePresenter} props={{ person }} />
           {:else}
-            <Label label={core.string.System} />
+            <Label label={senderFallback ?? core.string.System} />
           {/if}
         {/if}
       </div>

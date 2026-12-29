@@ -53,6 +53,7 @@ import {
 import { InboxNotificationsClientImpl } from './inboxNotificationsClient'
 
 export * from './utils'
+export { inboxSenderFallback } from './inbox-sender'
 export * from './inboxNotificationsClient'
 
 export { default as BrowserNotificatator } from './components/BrowserNotificatator.svelte'
