@@ -22,8 +22,11 @@ import {
   type PlatformQueue,
   type PlatformQueueProducer
 } from '@hcengineering/server-core'
-import { Kafka, Partitioners, type Consumer, type Producer, CompressionTypes } from 'kafkajs'
+import { Kafka, type Consumer, CompressionTypes } from 'kafkajs'
+import { QUEUE_REQUEST_TIMEOUT, RecoveringProducer } from './producer'
 import type * as tls from 'tls'
+
+export { QueueSendNotSentError, QueueSendUnconfirmedError } from './producer'
 
 export interface QueueConfig {
   postfix: string // a topic prefix to be used do distinguish between staging and production topics in same broker
@@ -99,7 +102,7 @@ class PlatformQueueImpl implements PlatformQueue {
     const producer = this.producers.get(topic)
     if (producer !== undefined && !producer.isClosed()) return producer
 
-    const created = new PlatformQueueProducerImpl(ctx, this.kafka, getKafkaTopicId(topic, this.config), this)
+    const created = new PlatformQueueProducerImpl(ctx, this.config, getKafkaTopicId(topic, this.config), this)
     this.producers.set(topic, created)
 
     return created
@@ -202,83 +205,26 @@ class PlatformQueueImpl implements PlatformQueue {
   }
 }
 
-const producerRetryDelay = 1000 // Initial reconnect delay in milliseconds
-const producerMaxRetryDelay = 10000 // Maximum reconnect delay in milliseconds
-
-class PlatformQueueProducerImpl implements PlatformQueueProducer<any> {
-  txProducer: Producer
-  private connected = false
-  private connecting: Promise<void> | undefined
-  private lastConnectError: unknown
-  private nextConnectAt = 0
-  private retryDelay = producerRetryDelay
-  private closed = false
+class PlatformQueueProducerImpl implements PlatformQueueProducer<unknown> {
+  private readonly producer: RecoveringProducer
 
   constructor (
     readonly ctx: MeasureContext,
-    kafka: Kafka,
+    config: QueueConfig,
     private readonly topic: string,
     private readonly queue: PlatformQueue
   ) {
-    this.txProducer = kafka.producer({
-      allowAutoTopicCreation: true,
-      createPartitioner: Partitioners.DefaultPartitioner
-    })
-    // Connect eagerly; a failure here is reported by the next send, which reconnects after a backoff.
-    this.connect().catch(() => {})
+    this.producer = new RecoveringProducer(ctx, topic, config)
+    this.producer.connect().catch(() => {})
   }
 
   getQueue (): PlatformQueue {
     return this.queue
   }
 
-  private connect (): Promise<void> {
-    const connecting = this.ctx
-      .with('connect-broker', {}, () => this.txProducer.connect())
-      .then(
-        () => {
-          this.connected = true
-          this.lastConnectError = undefined
-          this.retryDelay = producerRetryDelay
-        },
-        (err: any) => {
-          // Drop the rejected attempt, so a later send can connect again once the broker is back.
-          this.lastConnectError = err
-          this.nextConnectAt = Date.now() + this.retryDelay
-          this.ctx.error('failed to connect producer', { err, topic: this.topic, retryDelay: this.retryDelay })
-          this.retryDelay = Math.min(this.retryDelay * 2, producerMaxRetryDelay)
-          throw err
-        }
-      )
-      .finally(() => {
-        if (this.connecting === connecting) {
-          this.connecting = undefined
-        }
-      })
-    this.connecting = connecting
-    return connecting
-  }
-
-  private async ensureConnected (): Promise<void> {
-    if (this.connected) return
-    if (this.connecting !== undefined) {
-      await this.connecting
-      return
-    }
-    if (this.closed) {
-      throw new Error(`Producer for ${this.topic} is closed`)
-    }
-    if (this.lastConnectError !== undefined && Date.now() < this.nextConnectAt) {
-      // Fail fast while backing off instead of letting every caller wait for a new connection attempt.
-      throw this.lastConnectError
-    }
-    await this.connect()
-  }
-
-  async send (ctx: MeasureContext, workspace: WorkspaceUuid, msgs: any[], partitionKey?: string): Promise<void> {
-    await this.ensureConnected()
+  async send (ctx: MeasureContext, workspace: WorkspaceUuid, msgs: unknown[], partitionKey?: string): Promise<void> {
     await this.ctx.with('send', { topic: this.topic }, () =>
-      this.txProducer.send({
+      this.producer.send({
         topic: this.topic,
         messages: msgs.map((m) => ({
           key: Buffer.from(`${partitionKey ?? workspace}`),
@@ -294,13 +240,11 @@ class PlatformQueueProducerImpl implements PlatformQueueProducer<any> {
   }
 
   isClosed (): boolean {
-    return this.closed
+    return this.producer.isClosed()
   }
 
   async close (): Promise<void> {
-    this.closed = true
-    this.connected = false
-    await this.ctx.with('disconnect', {}, () => this.txProducer.disconnect())
+    await this.producer.close()
   }
 }
 
@@ -353,14 +297,18 @@ class PlatformQueueConsumerImpl implements ConsumerHandle {
 
   async start (): Promise<void> {
     let retryDelay = 1000
+    let failed = false
     while (!this.closed) {
       try {
+        if (failed) await this.cc.disconnect()
+        if (this.closed) return
         await this.cc.connect()
         if (this.closed) return
         await this.doSubscribe()
         break
       } catch (err) {
         if (this.closed) return
+        failed = true
         this.ctx.error('failed to start consumer, retrying', { err, topic: this.topic, retryDelay })
         await new Promise<void>((resolve) => {
           const timeout = setTimeout(resolve, retryDelay)
@@ -459,7 +407,8 @@ export function createPlatformQueue (config: QueueConfig): PlatformQueue {
     new Kafka({
       clientId: config.clientId,
       brokers: config.brokers,
-      ssl: config.ssl
+      ssl: config.ssl,
+      requestTimeout: QUEUE_REQUEST_TIMEOUT
     }),
     config
   )

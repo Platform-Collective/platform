@@ -93,6 +93,8 @@ describe('consumer startup', () => {
     expect(consumer.run).not.toHaveBeenCalled()
 
     await jest.advanceTimersByTimeAsync(1000)
+    expect(consumer.disconnect).toHaveBeenCalledTimes(1)
+    expect(consumer.disconnect.mock.invocationCallOrder[0]).toBeLessThan(consumer.connect.mock.invocationCallOrder[1])
     expect(consumer.subscribe).toHaveBeenCalledTimes(2)
     expect(consumer.run).toHaveBeenCalledTimes(1)
     expect(consumer.on).toHaveBeenCalledTimes(2)

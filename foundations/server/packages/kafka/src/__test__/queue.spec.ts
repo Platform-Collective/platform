@@ -24,7 +24,9 @@ describe('queue', () => {
   const producer = {
     connect: jest.fn<ReturnType<Producer['connect']>, Parameters<Producer['connect']>>(),
     send: jest.fn<ReturnType<Producer['send']>, Parameters<Producer['send']>>(),
-    disconnect: jest.fn<ReturnType<Producer['disconnect']>, Parameters<Producer['disconnect']>>()
+    disconnect: jest.fn<ReturnType<Producer['disconnect']>, Parameters<Producer['disconnect']>>(),
+    events: {},
+    on: () => () => {}
   }
   const ctx = { error: jest.fn(), info: jest.fn(), warn: jest.fn(), with: jest.fn(), extractMeta: jest.fn() }
   const testCtx = ctx as unknown as MeasureContext
