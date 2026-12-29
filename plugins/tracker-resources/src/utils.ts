@@ -62,6 +62,7 @@ import { type KeyFilter, type ViewletDescriptor } from '@hcengineering/view'
 import { CategoryQuery, ListSelectionProvider, statusStore, type SelectDirection } from '@hcengineering/view-resources'
 import { derived, get, writable } from 'svelte/store'
 import { hasIssueAssignee, isIssueFieldRequired } from './issue-field-requirements'
+import { isCreateIssueAttributeCleared } from './create-issue-attributes'
 import tracker from './plugin'
 import { defaultMilestoneStatuses, defaultPriorities } from './types'
 
@@ -749,28 +750,31 @@ onClient(() => {
 
 /**
  * Create the task type mixin of a new issue with the default values of its attributes.
- * `overrides` (e.g. values copied from another issue) take precedence over the defaults.
+ * `overrides` take precedence over the defaults. Fields cleared in the draft have no default.
  */
 export async function createIssueTypeMixinDefaults (
   client: TxOperations,
   issue: Ref<Issue>,
   space: Ref<Project>,
   kind: Ref<TaskType>,
-  overrides?: Record<string, any>
+  overrides?: Record<string, unknown>,
+  draft?: Record<string, unknown>
 ): Promise<void> {
   const hierarchy = client.getHierarchy()
   const targetClass = client.getModel().findObject(kind)?.targetClass
   if (targetClass === undefined || !hierarchy.isMixin(targetClass)) {
     return
   }
-  const defaults: Record<string, any> = {}
+  const data: Record<string, unknown> = {}
   const parent = hierarchy.getClass(targetClass).extends
   for (const [key, attr] of hierarchy.getAllAttributes(targetClass, parent)) {
-    if (attr.defaultValue != null) {
-      defaults[key] = attr.defaultValue
+    const cleared =
+      draft !== undefined && isCreateIssueAttributeCleared(draft, { _class: targetClass, key, mixin: true })
+    if (attr.defaultValue != null && !cleared) {
+      data[key] = attr.defaultValue
     }
   }
-  const data = { ...defaults, ...overrides }
+  Object.assign(data, overrides)
   if (Object.keys(data).length > 0) {
     await client.createMixin(issue, tracker.class.Issue, space, targetClass, data)
   }
