@@ -292,6 +292,7 @@ export default mergeIds(trackerId, tracker, {
     TimeReports: '' as IntlString,
     TimeSpendReportDate: '' as IntlString,
     TimeSpendReportValue: '' as IntlString,
+    TimeSpendReportValuePlaceholder: '' as IntlString,
     TimeSpendReportDescription: '' as IntlString,
     StartTimer: '' as IntlString,
     StopTimer: '' as IntlString,
