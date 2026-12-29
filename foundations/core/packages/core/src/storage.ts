@@ -59,6 +59,13 @@ export type QuerySelector<T> = {
  */
 export type ObjQueryType<T> = (T extends Array<infer U> ? U | U[] | QuerySelector<U> : T) | QuerySelector<T>
 
+/** Literal terms of a stored person name, optionally combined with results from the full-text index. */
+export interface PersonNameFilter {
+  terms: string[]
+  includeIds?: Ref<Doc>[]
+  excludeIds?: Ref<Doc>[]
+}
+
 /**
  * @public
  */
@@ -66,6 +73,7 @@ export type DocumentQuery<T extends Doc> = {
   [P in keyof T]?: ObjQueryType<T[P]>
 } & {
   $search?: string
+  $personName?: PersonNameFilter
   // support nested queries e.g. 'user.friends.name'
   // this will mark all unrecognized properties as any (including nested queries)
   [key: string]: any

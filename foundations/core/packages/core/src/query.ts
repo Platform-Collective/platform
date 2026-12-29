@@ -4,12 +4,40 @@ import core from './component'
 import type { Hierarchy } from './hierarchy'
 import { getObjectValue } from './objvalue'
 import { createPredicates, isPredicate } from './predicate'
-import type { SortQuerySelector, SortingOrder, SortingQuery, SortingRules } from './storage'
+import type { PersonNameFilter, SortQuerySelector, SortingOrder, SortingQuery, SortingRules } from './storage'
+
+/** Checks the stored-name filter received from a query. */
+export function isPersonNameFilter (value: unknown): value is PersonNameFilter {
+  if (value === null || typeof value !== 'object') return false
+  const filter = value as Partial<PersonNameFilter>
+  return (
+    Array.isArray(filter.terms) &&
+    filter.terms.length > 0 &&
+    filter.terms.every((term) => typeof term === 'string' && term.length > 0 && !term.includes('\0')) &&
+    [filter.includeIds, filter.excludeIds].every(
+      (ids) => ids === undefined || (Array.isArray(ids) && ids.every((id) => typeof id === 'string'))
+    )
+  )
+}
 
 /**
  * @public
  */
 export function findProperty (objects: Doc[], propertyKey: string, value: any): Doc[] {
+  if (propertyKey === '$personName') {
+    if (value === undefined) return objects
+    if (!isPersonNameFilter(value)) return []
+    const included = new Set(value.includeIds)
+    const excluded = new Set(value.excludeIds)
+    const terms = value.terms.map((term) => term.toLowerCase())
+    return objects.filter((doc) => {
+      if (excluded.has(doc._id)) return false
+      if (included.has(doc._id)) return true
+      const name = getObjectValue('name', doc)
+      return typeof name === 'string' && terms.every((term) => name.toLowerCase().includes(term))
+    })
+  }
+
   if (isPredicate(value)) {
     const preds = createPredicates(value, propertyKey)
     for (const pred of preds) {

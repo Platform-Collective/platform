@@ -38,6 +38,7 @@ import core, {
   groupByArray,
   type Hierarchy,
   isOperator,
+  isPersonNameFilter,
   type Iterator,
   type Lookup,
   type MeasureContext,
@@ -1258,6 +1259,21 @@ abstract class PostgresAdapterBase implements DbAdapter {
       }
       const value = query[_key]
       if (value === undefined) continue
+      if (_key === '$personName') {
+        if (!isPersonNameFilter(value)) {
+          res.push('FALSE')
+          continue
+        }
+        const { tlkey } = prepareJsonValue(this.getKey(_class, baseDomain, 'name', joins, false), '::text')
+        const id = this.getKey(_class, baseDomain, '_id', joins, false)
+        const patterns = value.terms.map((term) => `%${term.replace(/[\\%_]/g, '\\$&')}%`)
+        const name = `${tlkey} ILIKE ALL(${vars.add(patterns, '::text[]')})`
+        const include = value.includeIds ?? []
+        const exclude = value.excludeIds ?? []
+        res.push(include.length > 0 ? `(${name} OR ${id} = ANY(${vars.add(include, '::text[]')}))` : name)
+        if (exclude.length > 0) res.push(`${id} <> ALL(${vars.add(exclude, '::text[]')})`)
+        continue
+      }
       const key = escape(_key)
       const valueType = this.getValueType(_class, key)
       const tkey = this.getKey(_class, baseDomain, key, joins, valueType === 'dataArray')
