@@ -21,6 +21,7 @@ export interface SuccessUploadResult {
 
 export interface FailureUploadResult {
   success: false
+  /** A fixed description that may be logged, without server text */
   error: string
 }
 

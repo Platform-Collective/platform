@@ -25,6 +25,8 @@ import {
   type ImportProject,
   type ImportProjectType
 } from '../importer/importer'
+import { assertNoAttachmentFailures, ImportError, type ImportOptions } from '../importer/errors'
+import { summarizeImport } from '../importer/summary'
 import { type Logger } from '../importer/logger'
 import { BaseMarkdownPreprocessor } from '../importer/preprocessor'
 import { type FileUploader } from '../importer/uploader'
@@ -87,7 +89,8 @@ class ClickupImporter {
   constructor (
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly options: ImportOptions = {}
   ) {}
 
   async importClickUpTasks (file: string): Promise<void> {
@@ -104,10 +107,17 @@ class ClickupImporter {
     }
 
     this.logger.log('========================================')
-    this.logger.log('IMPORT DATA STRUCTURE: ', JSON.stringify(importData, null, 4))
+    this.logger.log('IMPORT DATA: ' + summarizeImport(importData))
     this.logger.log('========================================')
     const postprocessor = new ClickupMarkdownPreprocessor(this.personsByName)
-    await new WorkspaceImporter(this.client, this.logger, this.fileUploader, importData, postprocessor).performImport()
+    const failures = await new WorkspaceImporter(
+      this.client,
+      this.logger,
+      this.fileUploader,
+      importData,
+      postprocessor
+    ).performImport()
+    assertNoAttachmentFailures(failures, this.options)
     this.logger.log('========================================')
     this.logger.log('IMPORT SUCCESS ')
   }
@@ -137,8 +147,8 @@ class ClickupImporter {
       statuses.add(clickupTask.Status)
     })
 
-    this.logger.log('Projects: ' + JSON.stringify(projects))
-    this.logger.log('Statuses: ' + JSON.stringify(statuses))
+    this.logger.log(`Projects: ${projects.size}`)
+    this.logger.log(`Statuses: ${statuses.size}`)
 
     const importProjectType = this.createClickupProjectType(Array.from(statuses))
 
@@ -160,17 +170,17 @@ class ClickupImporter {
       if (!this.clickupBlankString(issue.clickupParentId)) {
         const parent = importIssuesByClickupId.get(issue.clickupParentId as string)
         if (parent === undefined) {
-          throw new Error(`Parent not found: ${issue.clickupParentId} (for task: ${clickupId})`)
+          throw new ImportError(`Parent not found: ${issue.clickupParentId} (for task: ${clickupId})`)
         }
         parent.subdocs.push(issue)
       } else if (!this.clickupBlankString(issue.clickupProjectName)) {
         const project = importProjectsByName.get(issue.clickupProjectName as string)
         if (project === undefined) {
-          throw new Error(`Project not found: ${issue.clickupProjectName} (for task: ${clickupId})`)
+          throw new ImportError(`Project not found: ${issue.clickupProjectName} (for task: ${clickupId})`)
         }
         project.docs.push(issue)
       } else {
-        throw new Error(`Task cannot be imported: ${clickupId} (No parent)`)
+        throw new ImportError(`Task cannot be imported: ${clickupId} (No parent)`)
       }
     }
 

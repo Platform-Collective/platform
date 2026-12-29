@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { ImportError } from '@hcengineering/importer'
+
 /**
  * Environment variable the import tool reads an API token from when no credentials are given on the command line.
  * Preferred over --token, because command line arguments are visible to other processes.
@@ -46,14 +48,14 @@ export function resolveCredentials (
 
   if (isSet(token)) {
     if (hasPassword) {
-      throw new Error('Please provide either --token or --user and --password, not both')
+      throw new ImportError('Please provide either --token or --user and --password, not both')
     }
     return { kind: 'token', token }
   }
 
   if (hasPassword) {
     if (!isSet(user) || !isSet(password)) {
-      throw new Error('Please provide both --user and --password')
+      throw new ImportError('Please provide both --user and --password')
     }
     return { kind: 'password', user, password }
   }
@@ -63,5 +65,5 @@ export function resolveCredentials (
     return { kind: 'token', token: envToken }
   }
 
-  throw new Error(`Please provide an API token (--token or ${API_TOKEN_ENV}) or --user and --password`)
+  throw new ImportError(`Please provide an API token (--token or ${API_TOKEN_ENV}) or --user and --password`)
 }

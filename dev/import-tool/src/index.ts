@@ -16,12 +16,14 @@ import { concatLink, type PersonId, pickPrimarySocialId, TxOperations } from '@h
 import {
   ClickupImporter,
   defaultDocumentPreprocessors,
+  describeImportError,
   DocumentConverter,
   type DocumentConverterOptions,
   type FileUploader,
   FrontFileUploader,
   HulyFormatImporter,
   importNotion,
+  ImportError,
   type Logger
 } from '@hcengineering/importer'
 import { setMetadata } from '@hcengineering/platform'
@@ -31,31 +33,30 @@ import { readFileSync } from 'fs'
 import * as yaml from 'js-yaml'
 import mammoth from 'mammoth'
 import { join } from 'path'
-import { API_TOKEN_ENV, type CredentialOptions, type ImportCredentials, resolveCredentials } from './credentials'
+import { API_TOKEN_ENV, type CredentialOptions, resolveCredentials } from './credentials'
 
 class ConsoleLogger implements Logger {
   log (msg: string, data?: any): void {
-    console.log(msg, data)
+    console.log(...(data === undefined ? [msg] : [msg, data]))
   }
 
   warn (msg: string, data?: any): void {
-    console.warn(msg, data)
+    console.warn(...(data === undefined ? [msg] : [msg, data]))
   }
 
   error (msg: string, data?: any): void {
-    console.error(msg, data)
+    console.error(...(data === undefined ? [msg] : [msg, data]))
   }
 }
 
 /**
  * @public
  */
-export function importTool (): void {
+export async function importTool (): Promise<void> {
   function getFrontUrl (): string {
     const frontUrl = process.env.FRONT_URL
     if (frontUrl === undefined) {
-      console.error('please provide front url')
-      process.exit(1)
+      throw new ImportError('Please provide the front URL through FRONT_URL')
     }
     return frontUrl
   }
@@ -67,18 +68,12 @@ export function importTool (): void {
     workspaceUrl: string,
     f: (client: TxOperations, uploader: FileUploader) => Promise<void>
   ): Promise<void> {
-    let auth: ImportCredentials
-    try {
-      auth = resolveCredentials(credentials)
-    } catch (err: any) {
-      console.error(err.message)
-      process.exit(1)
-    }
-    if (workspaceUrl === '') {
-      return
+    const auth = resolveCredentials(credentials)
+    if (workspaceUrl.trim() === '') {
+      throw new ImportError('Please provide a workspace URL')
     }
     const config = await (await fetch(concatLink(getFrontUrl(), '/config.json'))).json()
-    console.log('Setting up Accounts URL: ', config.ACCOUNTS_URL)
+    console.log('Setting up Accounts URL')
     setMetadata(serverClientPlugin.metadata.Endpoint, config.ACCOUNTS_URL)
 
     let token: string
@@ -88,8 +83,7 @@ export function importTool (): void {
       const unauthAccountClient = getAccountClient()
       const loginInfo = await unauthAccountClient.login(auth.user, auth.password)
       if (loginInfo.token === undefined || loginInfo.account === undefined || loginInfo.socialId === undefined) {
-        console.log('Login failed for user: ', auth.user)
-        return
+        throw new ImportError(`Login failed for user: ${auth.user}`)
       }
       token = loginInfo.token
       socialId = loginInfo.socialId
@@ -106,14 +100,12 @@ export function importTool (): void {
     const allWorkspaces = await accountClient.getUserWorkspaces()
     const workspaces = allWorkspaces.filter((ws) => ws.url === workspaceUrl)
     if (workspaces.length < 1) {
-      console.log('Workspace not found: ', workspaceUrl)
-      return
+      throw new ImportError(`Workspace not found: ${workspaceUrl}`)
     }
     console.log('Workspace found')
     const selectedWs = await accountClient.selectWorkspace(workspaces[0].url)
-    console.log({ ...selectedWs, token: '***' })
 
-    console.log('Connecting to Transactor URL: ', selectedWs.endpoint)
+    console.log('Connecting to Transactor')
     const connection = await createClient(selectedWs.endpoint, selectedWs.token)
     const client = new TxOperations(connection, socialId)
     const fileUploader = new FrontFileUploader(
@@ -124,10 +116,9 @@ export function importTool (): void {
     )
     try {
       await f(client, fileUploader)
-    } catch (err: any) {
-      console.error(err)
+    } finally {
+      await connection.close()
     }
-    await connection.close()
   }
 
   // import-notion-with-teamspaces /home/anna/work/notion/pages/exported --workspace ws1 --user user1 --password 1234
@@ -172,7 +163,7 @@ export function importTool (): void {
     .action(async (file: string, cmd) => {
       const { workspace, user, password, token } = cmd
       await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new ClickupImporter(client, uploader, new ConsoleLogger())
+        const importer = new ClickupImporter(client, uploader, new ConsoleLogger(), { failOnAttachmentErrors: true })
         await importer.importClickUpTasks(file)
       })
     })
@@ -188,7 +179,9 @@ export function importTool (): void {
     .action(async (dir: string, cmd) => {
       const { workspace, user, password, token } = cmd
       await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger())
+        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger(), undefined, {
+          failOnAttachmentErrors: true
+        })
         await importer.importFolder(dir)
       })
     })
@@ -208,7 +201,7 @@ export function importTool (): void {
         const configFromFile = yaml.load(configYaml) as DocumentConverterOptions
         config = { ...configFromFile, outputPath: out }
       } catch (e: any) {
-        console.error(`Unable to load config file from ${configSearchPath}: ${e}`)
+        console.error(`Unable to load config file: ${describeImportError(e)}`)
         return
       }
 
@@ -226,5 +219,5 @@ export function importTool (): void {
       await converter.flush()
     })
 
-  program.parse(process.argv)
+  await program.parseAsync(process.argv)
 }

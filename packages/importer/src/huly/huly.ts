@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import { type Attachment } from '@hcengineering/attachment'
 import card from '@hcengineering/card'
 import contact, { type Employee, type Person } from '@hcengineering/contact'
@@ -36,7 +35,6 @@ import tracker, { type Issue, type Project } from '@hcengineering/tracker'
 import * as fs from 'fs'
 import { readFile } from 'fs/promises'
 import { imageSize } from 'image-size'
-import * as yaml from 'js-yaml'
 import { contentType } from 'mime-types'
 import * as path from 'path'
 import { ImportWorkspaceBuilder } from '../importer/builder'
@@ -55,10 +53,12 @@ import {
   type ImportWorkspace,
   WorkspaceImporter
 } from '../importer/importer'
+import { assertNoAttachmentFailures, describeImportError, ImportError, type ImportOptions } from '../importer/errors'
+import { summarizeImport } from '../importer/summary'
 import { type Logger } from '../importer/logger'
 import { type FileUploader } from '../importer/uploader'
 import { CardsProcessor } from './cards'
-import { UnifiedFormatParser } from './parser'
+import { loadYaml, UnifiedFormatParser } from './parser'
 import { HulyMarkdownPreprocessor, type AttachmentMetadata } from './preprocessor'
 import { MetadataRegistry } from './registry'
 export interface HulyComment {
@@ -205,6 +205,9 @@ export class HulyFormatImporter {
   private readonly personsByName = new Map<string, Ref<Person>>()
   private employeesByName = new Map<string, Ref<Employee>>()
   private readonly accountsByName = new Map<string, AccountUuid>()
+  private readonly accountsByEmail = new Map<string, AccountUuid>()
+  private readonly ambiguousNames = new Set<string>()
+  private readonly ambiguousEmails = new Set<string>()
   private readonly personIdByEmail = new Map<string, PersonId>()
   private controlledDocumentCategories = new Map<string, Ref<DocumentCategory>>()
 
@@ -218,7 +221,8 @@ export class HulyFormatImporter {
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
     private readonly logger: Logger,
-    variables?: Record<string, any>
+    variables?: Record<string, any>,
+    private readonly options: ImportOptions = {}
   ) {
     this.parser = new UnifiedFormatParser(variables ?? {})
     this.cardsProcessor = new CardsProcessor(this.metadataRegistry, this.parser, this.logger)
@@ -237,7 +241,7 @@ export class HulyFormatImporter {
     await this.collectFileMetadata(folderPath)
 
     this.logger.log('========================================')
-    this.logger.log('IMPORT DATA STRUCTURE: ' + JSON.stringify(workspaceData))
+    this.logger.log('IMPORT DATA: ' + summarizeImport(workspaceData))
     this.logger.log('========================================')
 
     this.logger.log('Importing documents...')
@@ -248,7 +252,7 @@ export class HulyFormatImporter {
       this.fileMetaByPath,
       this.personsByName
     )
-    await new WorkspaceImporter(
+    const failures = await new WorkspaceImporter(
       this.client,
       this.logger,
       this.fileUploader,
@@ -263,7 +267,10 @@ export class HulyFormatImporter {
         .filter((attachMeta) => attachMeta.parentId !== undefined)
         .map(async (attachMeta: AttachmentMetadata) => await this.processAttachment(attachMeta))
     )
-    await new WorkspaceImporter(this.client, this.logger, this.fileUploader, { attachments }).performImport()
+    failures.push(
+      ...(await new WorkspaceImporter(this.client, this.logger, this.fileUploader, { attachments }).performImport())
+    )
+    assertNoAttachmentFailures(failures, this.options)
 
     this.logger.log('========================================')
     this.logger.log('IMPORT SUCCESS')
@@ -294,7 +301,7 @@ export class HulyFormatImporter {
           originalHeight: imageDimensions.height ?? 0
         }
       } catch (error) {
-        this.logger.error(`Failed to get image dimensions: ${attachMeta.path}`, error)
+        this.logger.error(`Failed to get image dimensions: ${attachMeta.name}`, describeImportError(error))
       }
 
       const pathDetails = path.parse(attachMeta.path)
@@ -308,7 +315,7 @@ export class HulyFormatImporter {
   }
 
   private async processDrawings (folderPath: string): Promise<ImportDrawing[]> {
-    this.logger.log(`Processing drawings in ${folderPath}...`)
+    this.logger.log('Processing drawings...')
     const entries = fs.readdirSync(folderPath, { withFileTypes: true })
     const drawings: ImportDrawing[] = []
     for (const entry of entries) {
@@ -317,7 +324,7 @@ export class HulyFormatImporter {
         const content = fs.readFileSync(fullPath, 'utf8')
         const json = JSON.parse(content)
         if (json.class !== 'drawing:class:Drawing') {
-          this.logger.log(`Skipping ${fullPath}: not a drawing`)
+          this.logger.log(`Skipping ${entry.name}: not a drawing`)
           continue
         }
 
@@ -338,8 +345,7 @@ export class HulyFormatImporter {
     // Load workspace settings if exists
     const wsSettingsPath = path.join(folderPath, 'settings.yaml')
     if (fs.existsSync(wsSettingsPath)) {
-      const wsSettingsFile = fs.readFileSync(wsSettingsPath, 'utf8')
-      const wsSettings = yaml.load(wsSettingsFile) as HulyWorkspaceSettings
+      const wsSettings = loadYaml(wsSettingsPath) as HulyWorkspaceSettings
 
       // Add project types
       for (const pt of this.processProjectTypes(wsSettings)) {
@@ -400,12 +406,11 @@ export class HulyFormatImporter {
           }
 
           default: {
-            throw new Error(`Unknown space class ${spaceConfig.class} in ${spaceName}`)
+            throw new ImportError('Unknown space class')
           }
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        throw new Error(`Invalid space configuration in ${spaceName}: ${message}`)
+        throw new ImportError(`Invalid space configuration in ${spaceName}: ${describeImportError(error)}`)
       }
     }
 
@@ -510,7 +515,7 @@ export class HulyFormatImporter {
           await this.processIssuesRecursively(builder, projectIdentifier, projectPath, subDir, issuePath)
         }
       } else {
-        throw new Error(`Unknown issue class ${issueHeader.class} in ${issueFile}`)
+        throw new ImportError(`Unknown issue class in ${issueFile}`)
       }
     }
   }
@@ -522,7 +527,7 @@ export class HulyFormatImporter {
 
     const person = this.personsByName.get(name)
     if (person === undefined) {
-      throw new Error(`Person not found: ${name}`)
+      throw new ImportError(`Person not found: ${name}`)
     }
     return person
   }
@@ -539,7 +544,7 @@ export class HulyFormatImporter {
     })
 
     if (socialId === undefined) {
-      throw new Error(`Social ID not found for email: ${email}`)
+      throw new ImportError(`Social ID not found for email: ${email}`)
     }
 
     this.personIdByEmail.set(email, socialId._id)
@@ -547,10 +552,47 @@ export class HulyFormatImporter {
     return socialId._id
   }
 
-  private findAccountByName (name: string): AccountUuid {
-    const account = this.accountsByName.get(name)
+  private findAccount (identity: string): AccountUuid {
+    const mode = identity.startsWith('name:') ? 'name' : identity.startsWith('email:') ? 'email' : undefined
+    const value = mode === undefined ? identity : identity.slice(mode.length + 1)
+    const email = value.trim().toLowerCase()
+
+    if (mode === undefined) {
+      if (this.ambiguousNames.has(value)) {
+        throw new ImportError(`Ambiguous account for name: ${value}`)
+      }
+      if (this.ambiguousEmails.has(email)) {
+        throw new ImportError(`Ambiguous account for email: ${value}`)
+      }
+      const byName = this.accountsByName.get(value)
+      const byEmail = this.accountsByEmail.get(email)
+      if (byName !== undefined && byEmail !== undefined && byName !== byEmail) {
+        throw new ImportError(`Ambiguous account for: ${value}; use name: or email: to select an identity`)
+      }
+      const account = byName ?? byEmail
+      if (account === undefined) {
+        throw new ImportError(`Account not found: ${identity}`)
+      }
+      return account
+    }
+
+    if (this.ambiguousNames.has(identity)) {
+      throw new ImportError(`Ambiguous account for name: ${identity}`)
+    }
+    const byLiteralName = this.accountsByName.get(identity)
+    const selectorIsAmbiguous = mode === 'name' ? this.ambiguousNames.has(value) : this.ambiguousEmails.has(email)
+    if (selectorIsAmbiguous) {
+      throw new ImportError(`Ambiguous account for ${mode}: ${value}`)
+    }
+    const bySelector = mode === 'name' ? this.accountsByName.get(value) : this.accountsByEmail.get(email)
+    if (byLiteralName !== undefined && bySelector !== undefined && byLiteralName !== bySelector) {
+      throw new ImportError(
+        `Ambiguous account for identity: ${identity}; literal name and ${mode} selector resolve to different accounts`
+      )
+    }
+    const account = byLiteralName ?? bySelector
     if (account === undefined) {
-      throw new Error(`Account not found: ${name}`)
+      throw new ImportError(`Account not found: ${identity}`)
     }
     return account
   }
@@ -558,7 +600,7 @@ export class HulyFormatImporter {
   private findEmployeeByName (name: string): Ref<Employee> {
     const employee = this.employeesByName.get(name)
     if (employee === undefined) {
-      throw new Error(`Employee not found: ${name}`)
+      throw new ImportError(`Employee not found: ${name}`)
     }
     return employee
   }
@@ -599,7 +641,7 @@ export class HulyFormatImporter {
           await this.processDocumentsRecursively(builder, teamspacePath, subDir, docPath)
         }
       } else {
-        throw new Error(`Unknown document class ${docHeader.class} in ${docFile}`)
+        throw new ImportError(`Unknown document class in ${docFile}`)
       }
     }
   }
@@ -625,7 +667,7 @@ export class HulyFormatImporter {
         docHeader.class !== documents.class.ControlledDocument &&
         docHeader.class !== documents.mixin.DocumentTemplate
       ) {
-        throw new Error(`Unknown document class ${docHeader.class} in ${docFile}`)
+        throw new ImportError(`Unknown document class in ${docFile}`)
       }
 
       const documentMetaId = generateId<DocumentMeta>()
@@ -730,8 +772,9 @@ export class HulyFormatImporter {
       description: data.description,
       emoji: data.emoji,
       defaultIssueStatus: data.defaultIssueStatus !== undefined ? { name: data.defaultIssueStatus } : undefined,
-      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccountByName(name)) : [],
-      members: data.members !== undefined ? data.members.map((name) => this.findAccountByName(name)) : [],
+      projectType: data.projectType !== undefined ? { name: data.projectType } : undefined,
+      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccount(name)) : [],
+      members: data.members !== undefined ? data.members.map((name) => this.findAccount(name)) : [],
       docs: [],
       // Declarative components + milestones
       components: data.components,
@@ -753,8 +796,8 @@ export class HulyFormatImporter {
       archived: data.archived ?? false,
       description: data.description,
       emoji: data.emoji,
-      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccountByName(name)) : [],
-      members: data.members !== undefined ? data.members.map((name) => this.findAccountByName(name)) : [],
+      owners: data.owners !== undefined ? data.owners.map((name) => this.findAccount(name)) : [],
+      members: data.members !== undefined ? data.members.map((name) => this.findAccount(name)) : [],
       docs: []
     }
   }
@@ -767,11 +810,11 @@ export class HulyFormatImporter {
       autoJoin: data.autoJoin ?? false,
       archived: data.archived ?? false,
       description: data.description,
-      owners: data.owners?.map((name) => this.findAccountByName(name)) ?? [],
-      members: data.members?.map((name) => this.findAccountByName(name)) ?? [],
-      qualified: data.qualified !== undefined ? this.findAccountByName(data.qualified) : undefined,
-      manager: data.manager !== undefined ? this.findAccountByName(data.manager) : undefined,
-      qara: data.qara !== undefined ? this.findAccountByName(data.qara) : undefined,
+      owners: data.owners?.map((name) => this.findAccount(name)) ?? [],
+      members: data.members?.map((name) => this.findAccount(name)) ?? [],
+      qualified: data.qualified !== undefined ? this.findAccount(data.qualified) : undefined,
+      manager: data.manager !== undefined ? this.findAccount(data.manager) : undefined,
+      qara: data.qara !== undefined ? this.findAccount(data.qara) : undefined,
       docs: []
     }
   }
@@ -787,12 +830,12 @@ export class HulyFormatImporter {
     const author = this.findEmployeeByName(header.author)
     const owner = this.findEmployeeByName(header.owner)
     if (author === undefined || owner === undefined) {
-      throw new Error(`Author or owner not found: ${header.author} or ${header.owner}`)
+      throw new ImportError(`Author or owner not found: ${header.author} or ${header.owner}`)
     }
 
     const templatePath = path.resolve(path.dirname(docPath), header.template)
     if (!fs.existsSync(templatePath)) {
-      throw new Error(`Template file not found: ${templatePath}`)
+      throw new ImportError(`Template file not found for ${path.basename(docPath)}`)
     }
 
     const templateId = this.metadataRegistry.getRef(templatePath) as Ref<ControlledDocument>
@@ -831,12 +874,12 @@ export class HulyFormatImporter {
     const author = this.findEmployeeByName(header.author)
     const owner = this.findEmployeeByName(header.owner)
     if (author === undefined || owner === undefined) {
-      throw new Error(`Author or owner not found: ${header.author} or ${header.owner}`)
+      throw new ImportError(`Author or owner not found: ${header.author} or ${header.owner}`)
     }
 
     const category = this.controlledDocumentCategories.get(header.category)
     if (category === undefined) {
-      throw new Error(`Category not found: ${header.category}`)
+      throw new ImportError(`Category not found: ${header.category}`)
     }
 
     const codeMatch = path.basename(docPath).match(/^\[([^\]]+)\]/)
@@ -866,13 +909,36 @@ export class HulyFormatImporter {
   }
 
   private async cachePersonsByNames (): Promise<void> {
-    ;(await this.client.findAll(contact.class.Person, {})).forEach((person) => {
+    this.personsByName.clear()
+    this.accountsByName.clear()
+    this.accountsByEmail.clear()
+    this.ambiguousNames.clear()
+    this.ambiguousEmails.clear()
+    const accountsByPerson = new Map<Ref<Person>, AccountUuid>()
+    for (const person of await this.client.findAll(contact.class.Person, {})) {
       const name = person.name.split(',').reverse().join(' ')
       this.personsByName.set(name, person._id)
       if (person.personUuid !== undefined) {
-        this.accountsByName.set(name, person.personUuid as AccountUuid)
+        const account = person.personUuid as AccountUuid
+        const existing = this.accountsByName.get(name)
+        if (existing !== undefined && existing !== account) this.ambiguousNames.add(name)
+        this.accountsByName.set(name, account)
+        accountsByPerson.set(person._id, account)
       }
-    })
+    }
+    for (const name of this.ambiguousNames) this.accountsByName.delete(name)
+
+    for (const identity of await this.client.findAll(contact.class.SocialIdentity, { type: SocialIdType.EMAIL })) {
+      // Only verified, non-deleted identities identify an account.
+      if (identity.isDeleted === true || typeof identity.verifiedOn !== 'number' || identity.verifiedOn <= 0) continue
+      const account = accountsByPerson.get(identity.attachedTo)
+      if (account === undefined) continue
+      const email = identity.value.trim().toLowerCase()
+      const existing = this.accountsByEmail.get(email)
+      if (existing !== undefined && existing !== account) this.ambiguousEmails.add(email)
+      this.accountsByEmail.set(email, account)
+    }
+    for (const email of this.ambiguousEmails) this.accountsByEmail.delete(email)
   }
 
   private async cacheEmployeesByName (): Promise<void> {

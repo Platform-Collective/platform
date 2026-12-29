@@ -12,6 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { describeImportError } from '@hcengineering/importer'
 import { importTool } from '.'
 
-importTool()
+void importTool().catch((error: unknown) => {
+  console.error(describeImportError(error))
+  process.exitCode = 1
+})

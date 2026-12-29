@@ -20,7 +20,13 @@ import core, {
 } from '@hcengineering/core'
 import { type ModelLogger } from '@hcengineering/model'
 import { makeRank } from '@hcengineering/rank'
-import { HulyFormatImporter, StorageFileUploader } from '@hcengineering/importer'
+import {
+  describeImportError,
+  HulyFormatImporter,
+  ImportError,
+  StorageFileUploader,
+  toImportError
+} from '@hcengineering/importer'
 import type { StorageAdapter } from '@hcengineering/server-core'
 import { jsonToMarkup } from '@hcengineering/text'
 import { markdownToMarkup } from '@hcengineering/text-markdown'
@@ -170,8 +176,9 @@ export class WorkspaceInitializer {
 
         await progress(Math.round(((index + 1) * 100) / script.steps.length))
       } catch (error) {
-        logger.error(`Error in script on step ${index}`, error)
-        throw error
+        const failure = toImportError(error)
+        logger.error(`Error in script on step ${index}`, failure.message)
+        throw failure
       }
     }
   }
@@ -196,7 +203,7 @@ export class WorkspaceInitializer {
         vars[`\${${step.resultVariable}_size}`] = buffer.length
       }
     } catch (error) {
-      logger.error('Upload failed', error)
+      logger.error('Upload failed', describeImportError(error))
       throw error
     }
   }
@@ -208,7 +215,7 @@ export class WorkspaceInitializer {
       const importer = new HulyFormatImporter(this.client, uploader, logger, vars)
       await importer.importFolder(initPath)
     } catch (error) {
-      logger.error('Import failed', error)
+      logger.error('Import failed', describeImportError(error))
       throw error
     }
   }
@@ -217,7 +224,7 @@ export class WorkspaceInitializer {
     const query = this.fillProps(step.query, vars)
     const res = await this.client.findOne(step._class, { ...(query as any) })
     if (res === undefined) {
-      throw new Error(`Document not found: ${JSON.stringify(query)}`)
+      throw new ImportError('Document not found')
     }
     if (step.resultVariable !== undefined) {
       vars[`\${${step.resultVariable}}`] = res
@@ -228,7 +235,7 @@ export class WorkspaceInitializer {
     const data = await this.fillPropsWithMarkdown(step.data, vars, step.markdownFields)
     const { _id, space, ...props } = data
     if (_id === undefined || space === undefined) {
-      throw new Error('Mixin step must have _id and space')
+      throw new ImportError('Mixin step must have _id and space')
     }
     await this.client.createMixin(_id, step._class, space, step.mixin, props)
   }
@@ -237,7 +244,7 @@ export class WorkspaceInitializer {
     const data = await this.fillPropsWithMarkdown(step.data, vars, step.markdownFields)
     const { _id, space, ...props } = data
     if (_id === undefined || space === undefined) {
-      throw new Error('Update step must have _id and space')
+      throw new ImportError('Update step must have _id and space')
     }
     await this.client.updateDoc(step._class, space, _id, props)
   }
@@ -297,7 +304,7 @@ export class WorkspaceInitializer {
         attachedToClass === undefined ||
         collection === undefined
       ) {
-        throw new Error('Add collection step must have attachedTo, attachedToClass, collection and space')
+        throw new ImportError('Add collection step must have attachedTo, attachedToClass, collection and space')
       }
       return (await this.client.addCollection(
         _class,
@@ -311,7 +318,7 @@ export class WorkspaceInitializer {
     } else {
       const { space, ...props } = data
       if (space === undefined) {
-        throw new Error('Create step must have space')
+        throw new ImportError('Create step must have space')
       }
       return await this.client.createDoc<T>(_class, space, props as Data<T>, _id)
     }
@@ -330,7 +337,7 @@ export class WorkspaceInitializer {
             const res = this.parseMarkdown((data as any)[field])
             ;(data as any)[field] = res
           } catch (error) {
-            console.log(error)
+            console.error('Failed to parse markdown', describeImportError(error))
           }
         }
       }
@@ -383,7 +390,7 @@ export class WorkspaceInitializer {
           if (matched === null) break
           const result = vars[matched[0]]
           if (result === undefined) {
-            throw new Error(`Variable ${matched[0]} not found`)
+            throw new ImportError('Unknown variable')
           } else {
             value = value.replaceAll(matched[0], result)
             fieldRegexp.lastIndex = 0
