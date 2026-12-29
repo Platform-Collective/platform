@@ -210,6 +210,8 @@
     "SearchMilestone": "Wyszukaj cel\u2026",
 
     "StatusHistory": "Historia statusów",
+    "IssueFieldHistory": "Historia pól",
+    "IssueFieldHistoryUnavailable": "Historia pól jest niedostępna.",
     "NewSubIssue": "Dodaj podzagadnienie",
     "AddLabel": "Dodaj etykietę",
 

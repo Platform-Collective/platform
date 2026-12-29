@@ -205,6 +205,8 @@
     "SearchIssue": "Procurar tarefa...",
     "SearchMilestone": "Procurar objetivo...",
     "StatusHistory": "Histórico de estado",
+    "IssueFieldHistory": "Histórico de campos",
+    "IssueFieldHistoryUnavailable": "O histórico de campos não está disponível.",
     "NewSubIssue": "Adicionar sub-tarefa...",
     "AddLabel": "Adicionar etiqueta",
     "DeleteIssue": "Apagar {issueCount, plural, =1 {tarefa} other {# tarefas}}",

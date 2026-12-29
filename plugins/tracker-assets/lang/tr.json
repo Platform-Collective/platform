@@ -224,6 +224,8 @@
     "SearchIssue": "Görev ara...",
     "SearchMilestone": "Kilometre taşı ara...",
     "StatusHistory": "Durum Geçmişi",
+    "IssueFieldHistory": "Alan geçmişi",
+    "IssueFieldHistoryUnavailable": "Alan geçmişi kullanılamıyor.",
     "NewSubIssue": "Alt sorun ekle...",
     "AddLabel": "Etiket ekle",
     "DeleteIssue": "{issueCount, plural, =1 {sorunu} other {# sorunu}} sil",

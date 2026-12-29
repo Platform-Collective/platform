@@ -205,6 +205,8 @@
     "SearchIssue": "Rechercher une tâche...",
     "SearchMilestone": "Rechercher un jalon...",
     "StatusHistory": "Historique des statuts",
+    "IssueFieldHistory": "Historique des champs",
+    "IssueFieldHistoryUnavailable": "L’historique des champs est indisponible.",
     "NewSubIssue": "Ajouter un sub-ssue...",
     "AddLabel": "Ajouter une étiquette",
     "DeleteIssue": "Supprimer {issueCount, plural, =1 {problème} other {# problèmes}}",

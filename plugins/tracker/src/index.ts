@@ -24,13 +24,16 @@ import {
   Doc,
   Markup,
   Mixin,
+  type OperationDomain,
   Ref,
   RelatedDocument,
   Space,
   Status,
   Timestamp,
+  type Tx,
   Type,
   type Permission,
+  type PersonId,
   type SortingRules,
   type AccountUuid
 } from '@hcengineering/core'
@@ -340,6 +343,48 @@ export interface Issue extends Task {
    * cleanly defaults to auto.
    */
   schedulingMode?: 'auto' | 'manual'
+}
+
+/** @public */
+export const issueFieldHistoryFields = ['priority', 'startDate', 'dueDate', 'estimation'] as const
+
+/** @public */
+export type IssueFieldHistoryField = (typeof issueFieldHistoryFields)[number]
+
+/** @public */
+export const issueFieldHistoryDomain = 'tracker-issue-field-history' as OperationDomain
+
+/** @public */
+export interface IssueFieldHistoryRequest {
+  issueId: Ref<Issue>
+  limit?: number
+  cursor?: string
+}
+
+/** @public */
+export interface IssueFieldHistoryEvent {
+  tx: Ref<Tx>
+  modifiedOn: Timestamp
+  modifiedBy: PersonId
+  field: IssueFieldHistoryField
+  current?: Issue[IssueFieldHistoryField]
+  delta?: number
+  unknown?: true
+}
+
+/** @public */
+export type IssueFieldHistoryUnsupported = 'unavailable' | 'changed'
+
+/**
+ * Events are restricted to the issue's project at read time. History is unavailable when this project's
+ * transactions contain a removal, a move out of the project, or multiple creates for the issue.
+ * An empty page can still have a next cursor.
+ * @public
+ */
+export interface IssueFieldHistoryResult {
+  events: IssueFieldHistoryEvent[]
+  nextCursor?: string
+  unsupported?: IssueFieldHistoryUnsupported
 }
 
 /**

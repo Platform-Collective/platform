@@ -264,6 +264,8 @@ export default mergeIds(trackerId, tracker, {
     Related: '' as IntlString,
 
     StatusHistory: '' as IntlString,
+    IssueFieldHistory: '' as IntlString,
+    IssueFieldHistoryUnavailable: '' as IntlString,
     AddLabel: '' as IntlString,
 
     Milestone: '' as IntlString,

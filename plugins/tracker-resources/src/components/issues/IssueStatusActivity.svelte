@@ -6,9 +6,10 @@
   import { statusStore } from '@hcengineering/view-resources'
   import tracker from '../../plugin'
   import Duration from './Duration.svelte'
+  import IssueFieldHistory from './IssueFieldHistory.svelte'
   import StatusPresenter from './StatusPresenter.svelte'
 
-  export let issue: Issue
+  export let issue: Pick<Issue, '_id' | 'kind' | 'space'>
   export let accentHeader: boolean = false
 
   const query = createQuery()
@@ -89,3 +90,7 @@
   <StatusPresenter value={st.status} taskType={issue.kind} space={issue.space} />
   <Duration value={st.duration} />
 {/each}
+
+{#key JSON.stringify([issue._id, issue.space])}
+  <IssueFieldHistory issueId={issue._id} />
+{/key}

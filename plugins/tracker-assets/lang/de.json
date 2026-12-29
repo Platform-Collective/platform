@@ -246,6 +246,8 @@
     "SearchMilestone": "Nach Meilenstein suchen...",
 
     "StatusHistory": "Statusverlauf",
+    "IssueFieldHistory": "Feldhistorie",
+    "IssueFieldHistoryUnavailable": "Der Feldverlauf ist nicht verfügbar.",
     "NewSubIssue": "Unteraufgabe hinzufügen...",
     "AddLabel": "Label hinzufügen",
 

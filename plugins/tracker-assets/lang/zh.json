@@ -213,6 +213,8 @@
     "SearchMilestone": "搜索里程碑…",
 
     "StatusHistory": "状态历史",
+    "IssueFieldHistory": "字段变更历史",
+    "IssueFieldHistoryUnavailable": "字段变更历史不可用。",
     "NewSubIssue": "添加子问题…",
     "AddLabel": "添加标签",
 
