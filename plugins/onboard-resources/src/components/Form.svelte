@@ -102,6 +102,8 @@
   let inAction = false
 
   function performAction(action: Action): void {
+    if (inAction) return
+
     for (const field of fields) {
       trim(field.name)
     }
@@ -127,8 +129,9 @@
       evt.preventDefault()
       evt.stopPropagation()
       if (!inAction) {
-        void validate($themeStore.language).then((res) => {
-          if (res) {
+        // The reduced validation call does not return a result, the form is checked directly.
+        void validateAsync($themeStore.language).then((isValid) => {
+          if (isValid) {
             performAction(action)
           }
         })

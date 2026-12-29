@@ -1,6 +1,6 @@
 <script lang="ts">
   import { LoginInfo, WorkspaceLoginInfo } from '@hcengineering/login'
-  import { getLoginInfoFromQuery, navigateToWorkspace } from '@hcengineering/login-resources'
+  import { getLoginInfoFromQuery, isLoginInfoRequest, navigateToWorkspace } from '@hcengineering/login-resources'
   import { Loading } from '@hcengineering/ui'
   import { logIn } from '@hcengineering/workbench'
   import { onMount } from 'svelte'
@@ -8,6 +8,11 @@
 
   onMount(async () => {
     const result = await getLoginInfoFromQuery()
+    if (isLoginInfoRequest(result)) {
+      // The login app collects the missing name before opening workspace creation or selection.
+      goToLogin('auth')
+      return
+    }
     if (result != null) {
       await logIn(result)
 
