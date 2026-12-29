@@ -23,6 +23,7 @@ export default mergeIds(hrId, hr, {
     Departments: '' as IntlString,
     ParentDepartmentLabel: '' as IntlString,
     Structure: '' as IntlString,
+    Organization: '' as IntlString,
     CreateDepartment: '' as IntlString,
     CreateDepartmentLabel: '' as IntlString,
     DepartmentPlaceholder: '' as IntlString,

@@ -3,6 +3,7 @@
     "Department": "部门",
     "ParentDepartmentLabel": "上级部门",
     "Structure":"结构",
+    "Organization": "组织",
     "CreateDepartment": "创建部门",
     "CreateDepartmentLabel": "部门",
     "DepartmentPlaceholder": "部门",

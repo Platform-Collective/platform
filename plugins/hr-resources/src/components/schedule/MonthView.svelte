@@ -33,6 +33,7 @@
     tooltip
   } from '@hcengineering/ui'
   import hr from '../../plugin'
+  import { getRootDepartmentLabel } from '../../department-name'
   import { getHolidayDatesForEmployee, getRequests, isHoliday } from '../../utils'
   import CreateRequest from '../CreateRequest.svelte'
   import RequestsPopup from '../RequestsPopup.svelte'
@@ -259,6 +260,7 @@
 
 {#if rows.length}
   {@const dep = departmentById.get(department)}
+  {@const rootLabel = dep !== undefined ? getRootDepartmentLabel(dep) : undefined}
 
   <Scroller horizontal fade={{ multipler: { top: headerHeightRem, left: headerWidthRem } }} shrink showOverflowArrows>
     <div
@@ -278,7 +280,11 @@
           <div class="timeline-row">
             <div class="timeline-resource-cell">
               <div class="timeline-resource-header__title">
-                {dep?.name}
+                {#if rootLabel !== undefined}
+                  <Label label={rootLabel} />
+                {:else}
+                  {dep?.name}
+                {/if}
               </div>
               <div class="timeline-resource-header__subtitle">
                 <Label label={contact.string.NumberMembers} params={{ count: rows.length }} />

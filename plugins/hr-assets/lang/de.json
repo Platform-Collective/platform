@@ -3,6 +3,7 @@
     "Department": "Abteilung",
     "ParentDepartmentLabel": "Übergeordnete Abteilung",
     "Structure": "Struktur",
+    "Organization": "Organisation",
     "CreateDepartment": "Abteilung erstellen",
     "CreateDepartmentLabel": "Abteilung",
     "DepartmentPlaceholder": "Abteilung",

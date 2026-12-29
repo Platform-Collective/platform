@@ -2,11 +2,19 @@ import { type Employee, getName } from '@hcengineering/contact'
 import { type Ref, type TxOperations } from '@hcengineering/core'
 import { type Department, type Request, type RequestType, type Staff, fromTzDate } from '@hcengineering/hr'
 import { MessageBox } from '@hcengineering/presentation'
+import { translate } from '@hcengineering/platform'
 import { type Issue, type TimeSpendReport } from '@hcengineering/tracker'
 import { MILLISECONDS_IN_DAY, areDatesEqual, isWeekend, showPopup } from '@hcengineering/ui'
 import hr from './plugin'
+import { getRootDepartmentLabel } from './department-name'
 
 const todayDate = new Date()
+
+/** The department as a message names it: the translated label of an unchanged root, else the stored name. */
+async function getDepartmentName (department: Department): Promise<string> {
+  const label = getRootDepartmentLabel(department)
+  return label === undefined ? department.name : await translate(label, {})
+}
 
 export async function addMember (client: TxOperations, employee?: Employee, value?: Department): Promise<void> {
   if (employee === null || employee === undefined || value === undefined) {
@@ -25,6 +33,8 @@ export async function addMember (client: TxOperations, employee?: Employee, valu
       _id: staff.department
     })
     if (current !== undefined) {
+      // A message formats its parameters as given, so the labels are translated here.
+      const [currentName, departmentName] = await Promise.all([getDepartmentName(current), getDepartmentName(value)])
       await new Promise((resolve) => {
         showPopup(
           MessageBox,
@@ -33,8 +43,8 @@ export async function addMember (client: TxOperations, employee?: Employee, valu
             labelProps: { name: getName(client.getHierarchy(), employee) },
             message: hr.string.MoveStaffDescr,
             params: {
-              current: current.name,
-              department: value.name
+              current: currentName,
+              department: departmentName
             },
             action: async () => {
               await client.updateMixin(employee._id, employee._class, employee.space, hr.mixin.Staff, {

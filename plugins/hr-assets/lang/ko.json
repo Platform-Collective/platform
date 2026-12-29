@@ -3,6 +3,7 @@
         "Department": "부서",
         "ParentDepartmentLabel": "상위 부서",
         "Structure": "조직도",
+        "Organization": "조직",
         "CreateDepartment": "부서 만들기",
         "CreateDepartmentLabel": "부서",
         "DepartmentPlaceholder": "부서",

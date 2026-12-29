@@ -3,6 +3,7 @@
     "Department": "Département",
     "ParentDepartmentLabel": "Département parent",
     "Structure": "Structure",
+    "Organization": "Organisation",
     "CreateDepartment": "Créer un département",
     "CreateDepartmentLabel": "Département",
     "DepartmentPlaceholder": "Département",

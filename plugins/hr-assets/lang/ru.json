@@ -3,6 +3,7 @@
     "Department": "Департамент",
     "ParentDepartmentLabel": "Родительский департамент",
     "Structure":"Структура",
+    "Organization": "Организация",
     "CreateDepartment": "Создать департамент",
     "CreateDepartmentLabel": "Департамент",
     "DepartmentPlaceholder": "Департамент",
