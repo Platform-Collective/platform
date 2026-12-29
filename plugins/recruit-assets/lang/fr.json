@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "La candidature existe déjà",
     "TalentRequired": "Veuillez sélectionner un talent",
+    "TalentAlreadySaved": "Un talent a déjà été enregistré à partir de ce brouillon. Ouvrez le talent et vérifiez-le, puis supprimez le brouillon.",
     "VacancyRequired": "Veuillez sélectionner un poste vacant"
   }
 }

@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Titel für diese Karte eingeben...",
     "MoveCard": "Karte verschieben",
     "SelectDestination": "Ziel auswählen",
+    "NoDestinationCardType": "Auf dem Zielboard gibt es keine Liste mit einem verfügbaren Kartentyp.",
     "Create": "Erstellen",
     "CreateDescription": "Wenn Sie möchten, können wir für jede neue Zeile eine Karte erstellen ({number}). Sie können auch eine Karte mit einem langen Titel erstellen.",
     "CreateSingle": "Nur eine Karte",

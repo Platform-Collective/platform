@@ -15,7 +15,7 @@
 
 <script lang="ts">
   import { getCurrentEmployee } from '@hcengineering/contact'
-  import type { DocumentQuery, IdMap, Ref, Space, WithLookup } from '@hcengineering/core'
+  import type { Class, Doc, DocumentQuery, IdMap, Ref, Space, WithLookup } from '@hcengineering/core'
   import core, { SortingOrder, toIdMap } from '@hcengineering/core'
   import type { IntlString } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
@@ -37,7 +37,13 @@
     ticker,
     todosSP
   } from '@hcengineering/ui'
-  import { statusStore } from '@hcengineering/view-resources'
+  import {
+    ViewletSettingButton,
+    getDefaultViewOptions,
+    getViewOptions,
+    statusStore,
+    viewOptionStore
+  } from '@hcengineering/view-resources'
   import view from '@hcengineering/view-resources/src/plugin'
   import type { ToDosMode } from '..'
   import time from '../plugin'
@@ -50,6 +56,18 @@
     type IssuePlanningConstraints
   } from '../issue-planning'
   import { queryPlanningIssues } from '../planning-query'
+  import {
+    TODO_LIMIT,
+    arrangeToDos,
+    canReorderToDos,
+    getLinkedIssueIds,
+    getToDoPlanningValues,
+    getToDoViewSettings,
+    toDoViewlet,
+    usesPlanningValues,
+    type ToDoPlanningValues,
+    type ToDoViewSettings
+  } from '../todo-view'
   import CreateToDo from './CreateToDo.svelte'
   import { isPlannedTodoVisible } from './planned-todos'
   import ToDoGroup from './ToDoGroup.svelte'
@@ -84,6 +102,10 @@
 
   let ids: Ref<ToDo>[] = []
 
+  const defaultViewOptions = getDefaultViewOptions(toDoViewlet.viewOptions)
+  $: settings = getToDoViewSettings(getViewOptions(toDoViewlet, $viewOptionStore, defaultViewOptions))
+  $: withPlanningValues = usesPlanningValues(settings)
+
   $: updateTags(mode, tag)
 
   function togglePlannerNav(): void {
@@ -107,7 +129,7 @@
     )
   }
 
-  function update(mode: ToDosMode, currentDate: Date, ids: Ref<ToDo>[]): void {
+  function update(mode: ToDosMode, currentDate: Date, ids: Ref<ToDo>[], loadAllOpen: boolean): void {
     let activeQ: DocumentQuery<ToDo> | undefined = undefined
     let doneQ: DocumentQuery<ToDo> | undefined = undefined
     let inboxQ: DocumentQuery<ToDo> | undefined = undefined
@@ -165,7 +187,9 @@
       }
     }
     // Known limit: archived todos are hidden after the 200-row query cap, so later visible rows can be missed.
-    // Postgres does not support a top-level $or here, and its $nin excludes missing attachedSpace values.
+    // The first rows by rank do not have to include the most important ones, and the values of the linked issues
+    // are not known to the ToDo query. So the other arrangements load all open todos; the groups limit the rows.
+    const openLimit = loadAllOpen ? {} : { limit: TODO_LIMIT }
     if (activeQ !== undefined) {
       activeQuery.query(
         time.class.ToDo,
@@ -174,7 +198,7 @@
           rawActive = res
         },
         {
-          limit: 200,
+          ...openLimit,
           sort: { rank: SortingOrder.Ascending },
           lookup: { _id: { workslots: time.class.WorkSlot } }
         }
@@ -192,7 +216,7 @@
           inbox = res
         },
         {
-          limit: 200,
+          ...openLimit,
           sort: { rank: SortingOrder.Ascending },
           lookup: { _id: { workslots: time.class.WorkSlot } }
         }
@@ -217,7 +241,7 @@
     }
   }
 
-  $: update(mode, currentDate, ids)
+  $: update(mode, currentDate, ids, withPlanningValues)
 
   let inbox: WithLookup<ToDo>[] = []
   let done: WithLookup<ToDo>[] = []
@@ -226,8 +250,8 @@
 
   $: active = filterActive(mode, filterVisibleToDos(rawActive, archivedSpaces), currentDate)
 
-  // Planning hints for unplanned ToDos: one query for all attached issues and one for all their
-  // blockers, shared by every row instead of a query pair per row.
+  // Planning hints for unplanned ToDos and values of the attached issues for sorting and grouping: one query
+  // for all attached issues and one for all blockers, shared by every row instead of a query pair per row.
   const hierarchy = getClient().getHierarchy()
   const planningIssuesQuery = createQuery()
   const planningBlockersQuery = createQuery()
@@ -235,16 +259,19 @@
   let planningBlockers: IdMap<Issue> = new Map()
   let planningConstraints = new Map<Ref<ToDo>, IssuePlanningConstraints>()
 
+  const isIssue = (clazz: Ref<Class<Doc>>): boolean => hierarchy.isDerived(clazz, tracker.class.Issue)
+
+  $: planningIssueIds = getPlanningIssueIds(inbox, isIssue)
   $: queryPlanningIssues(
     planningIssuesQuery,
     tracker.class.Issue,
-    getPlanningIssueIds(inbox, (clazz) => hierarchy.isDerived(clazz, tracker.class.Issue)),
+    withPlanningValues ? getLinkedIssueIds([...inbox, ...rawActive, ...done], isIssue) : planningIssueIds,
     (value) => (planningIssues = value)
   )
   $: queryPlanningIssues(
     planningBlockersQuery,
     tracker.class.Issue,
-    getBlockerIds(Array.from(planningIssues.values())).sort(),
+    getBlockerIds(planningIssueIds.flatMap((id) => planningIssues.get(id) ?? [])).sort(),
     (value) => (planningBlockers = value)
   )
   $: resolvedStatuses = new Set(
@@ -265,11 +292,17 @@
     if (next !== planningConstraints) planningConstraints = next
   }
 
+  $: planningValues = withPlanningValues
+    ? getToDoPlanningValues([...inbox, ...rawActive, ...done], planningIssues)
+    : new Map<Ref<ToDo>, ToDoPlanningValues>()
+
   $: groups = group(
     filterVisibleToDos(inbox, archivedSpaces),
     filterVisibleToDos(done, archivedSpaces),
     active,
-    todoValue
+    todoValue,
+    settings,
+    planningValues
   )
 
   function filterActive(mode: ToDosMode, raw: WithLookup<ToDo>[], currentDate: Date): WithLookup<ToDo>[] {
@@ -288,7 +321,9 @@
     unplanned: WithLookup<ToDo>[],
     done: WithLookup<ToDo>[],
     active: WithLookup<ToDo>[],
-    filterValue: string
+    filterValue: string,
+    settings: ToDoViewSettings,
+    values: Map<Ref<ToDo>, ToDoPlanningValues>
   ): [IntlString, WithLookup<ToDo>[]][] {
     const trimFilter = filterValue.trim().toLowerCase()
 
@@ -296,7 +331,7 @@
 
     const groups = new Map<IntlString, WithLookup<ToDo>[]>([
       [time.string.Scheduled, []],
-      [time.string.Unplanned, unplanned.filter(filterOp)],
+      [time.string.Unplanned, arrangeToDos(unplanned.filter(filterOp), settings, values)],
       [time.string.ToDos, []],
       [time.string.Done, done.filter(filterOp)]
     ])
@@ -328,11 +363,19 @@
     }
     groups.set(
       time.string.ToDos,
-      todos.map((p) => p.todo)
+      arrangeToDos(
+        todos.map((p) => p.todo),
+        settings,
+        values
+      )
     )
     groups.set(
       time.string.Scheduled,
-      scheduled.map((p) => p.todo)
+      arrangeToDos(
+        scheduled.map((p) => p.todo),
+        settings,
+        values
+      )
     )
     if (trimFilter.length > 0) {
       for (const [k, v] of groups) {
@@ -378,6 +421,14 @@
         />
       {/if}
     </div>
+    <svelte:fragment slot="actions">
+      <ViewletSettingButton
+        kind="tertiary"
+        viewlet={toDoViewlet}
+        hideGroupingAndOrdering
+        showConfigureColumns={false}
+      />
+    </svelte:fragment>
   </Header>
   <CreateToDo fullSize bind:value={todoValue} />
   <Scroller fade={filteredGroups.length > 1 ? todosSP : defaultSP} noStretch>
@@ -390,6 +441,9 @@
         {mode}
         {projects}
         {planningConstraints}
+        {planningValues}
+        grouping={settings.grouping}
+        reorderable={canReorderToDos(settings)}
       />
     {/each}
   </Scroller>

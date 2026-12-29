@@ -331,6 +331,19 @@ export function getCompositeIndexes (domain: string): string[][] {
   return domainCompositeIndexes[translateDomain(domain)] ?? []
 }
 
+/**
+ * Fields stored in the `data` JSONB column that need a btree index, per table.
+ * Each one is indexed as (workspaceId, data#>>'{field}'), the expression queries on such fields use.
+ */
+export const domainDataIndexes: Record<string, string[]> = {
+  // Notifications of one context; without it every notification in the user's space is read.
+  notification: ['docNotifyContext']
+}
+
+export function getDataIndexes (domain: string): string[] {
+  return domainDataIndexes[translateDomain(domain)] ?? []
+}
+
 export function getSchema (domain: string): Schema {
   return domainSchemas[translateDomain(domain)] ?? defaultSchema
 }

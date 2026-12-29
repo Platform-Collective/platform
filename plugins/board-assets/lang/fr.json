@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Entrer un titre pour cette carte...",
     "MoveCard": "Déplacer la carte",
     "SelectDestination": "Sélectionner la destination",
+    "NoDestinationCardType": "Le tableau de destination ne contient aucune liste avec un type de carte disponible.",
     "Create": "Créer",
     "CreateDescription": "Si vous le souhaitez, nous pouvons créer une carte pour chaque nouvelle ligne ({number}). Vous pouvez également créer une carte avec un long titre.",
     "CreateSingle": "Juste une carte",

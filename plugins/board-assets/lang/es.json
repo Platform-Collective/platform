@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Introducir un título para esta tarjeta...",
     "MoveCard": "Mover tarjeta",
     "SelectDestination": "Seleccionar destino",
+    "NoDestinationCardType": "El tablero de destino no tiene ninguna lista con un tipo de tarjeta disponible.",
     "Create": "Crear",
     "CreateDescription": "Si quieres, podemos crear una tarjeta por cada nueva línea ({number}). También puedes crear una tarjeta con un título largo.",
     "CreateSingle": "Solo una tarjeta",

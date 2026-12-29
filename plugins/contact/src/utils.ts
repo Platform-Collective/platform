@@ -13,7 +13,7 @@
 // limitations under the License.
 //
 
-import {
+import core, {
   Account,
   AccountRole,
   AccountUuid,
@@ -32,7 +32,9 @@ import {
   pickPrimarySocialId,
   Ref,
   SocialId,
+  SortingOrder,
   toIdMap,
+  TxApplyResult,
   TxFactory,
   DocumentUpdate
 } from '@hcengineering/core'
@@ -446,6 +448,17 @@ export async function ensureEmployee (
   return await ensureEmployeeForPerson(ctx, me, me, client, socialIds, globalPerson)
 }
 
+const ENSURE_RETRIES = 3
+
+async function findPersonByUuid (client: Pick<Client, 'findAll'>, personUuid: AccountUuid): Promise<Person | undefined> {
+  const persons = await client.findAll(
+    contact.class.Person,
+    { personUuid },
+    { limit: 1, sort: { _id: SortingOrder.Ascending } }
+  )
+  return persons[0]
+}
+
 export async function ensureEmployeeForPerson (
   ctx: MeasureContext,
   me: Account,
@@ -457,7 +470,8 @@ export async function ensureEmployeeForPerson (
   let personRef: Ref<Person> | undefined
   try {
     const txFactory = new TxFactory(me.primarySocialId)
-    const personByUuid = await client.findOne(contact.class.Person, { personUuid: person.uuid })
+    const ensureScope = `ensure-employee:${person.uuid}`
+    let personByUuid = await findPersonByUuid(client, person.uuid)
     personRef = personByUuid?._id
 
     if (personRef === undefined) {
@@ -467,6 +481,40 @@ export async function ensureEmployeeForPerson (
 
       // This social id is confirmed globally as we only have ids of confirmed social identities in socialIds array
       personRef = socialIdentity?.attachedTo
+    }
+
+    const existingIdentifiers = toIdMap(
+      await client.findAll(contact.class.SocialIdentity, { _id: { $in: person.socialIds as SocialIdentityRef[] } })
+    )
+    const candidatePersonRefs = new Set<Ref<Person>>(personRef === undefined ? [] : [personRef])
+    const confirmedPersonRefs = new Set<Ref<Person>>()
+    for (const existing of existingIdentifiers.values()) {
+      if (existing.verifiedOn != null && existing.attachedTo !== personRef) {
+        confirmedPersonRefs.add(existing.attachedTo)
+      }
+    }
+
+    if (confirmedPersonRefs.size > 0) {
+      const identityPersons = toIdMap(
+        await client.findAll(contact.class.Person, { _id: { $in: Array.from(confirmedPersonRefs) } })
+      )
+      for (const identityPersonRef of confirmedPersonRefs) {
+        const identityPerson = identityPersons.get(identityPersonRef)
+        // The check of each identity below reports a person of another account.
+        if (identityPerson?.personUuid !== person.uuid) continue
+        candidatePersonRefs.add(identityPersonRef)
+      }
+    }
+
+    const sortedPersonRefs = Array.from(candidatePersonRefs).sort()
+    if (sortedPersonRefs.length > 1) {
+      const activeEmployees = await client.findAll(contact.mixin.Employee, {
+        _id: { $in: sortedPersonRefs as Ref<Employee>[] },
+        active: true
+      })
+      personRef = activeEmployees.map((employee) => employee._id).sort()[0] ?? sortedPersonRefs[0]
+    } else {
+      personRef = sortedPersonRefs[0]
     }
 
     if (personRef === undefined) {
@@ -484,15 +532,36 @@ export async function ensureEmployeeForPerson (
           city: '',
           avatarType: AvatarType.COLOR
         }
-        personRef = generateId()
+        const newPersonRef: Ref<Person> = generateId()
 
-        const createPersonTx = txFactory.createTxCreateDoc(
-          contact.class.Person,
-          contact.space.Contacts,
-          data,
-          personRef
-        )
-        await client.tx(createPersonTx)
+        for (let attempt = 0; attempt < ENSURE_RETRIES; attempt++) {
+          const createPersonTx = txFactory.createTxCreateDoc(
+            contact.class.Person,
+            contact.space.Contacts,
+            data,
+            newPersonRef
+          )
+          const createUniquePersonTx = txFactory.createTxApplyIf(
+            core.space.Workspace,
+            ensureScope,
+            [],
+            [{ _class: contact.class.Person, query: { personUuid: person.uuid } }],
+            [createPersonTx],
+            'createLocalPerson'
+          )
+          personRef = newPersonRef
+          const result = (await client.tx(createUniquePersonTx)) as TxApplyResult
+          if (result.success) {
+            break
+          }
+
+          personByUuid = await findPersonByUuid(client, person.uuid)
+          personRef = personByUuid?._id
+          if (personRef !== undefined) break
+        }
+        if (personRef === undefined) {
+          throw new Error('Could not create or find person')
+        }
       })
     } else if (personByUuid === undefined) {
       // Local person found only by social identity, need to set personUuid
@@ -502,12 +571,8 @@ export async function ensureEmployeeForPerson (
       await client.tx(updatePersonTx)
     }
 
-    const existingIdentifiers = toIdMap(
-      await client.findAll(contact.class.SocialIdentity, { _id: { $in: person.socialIds as SocialIdentityRef[] } })
-    )
-
     for (const socialId of socialIds) {
-      const existing = existingIdentifiers.get(socialId._id as SocialIdentityRef)
+      let existing = existingIdentifiers.get(socialId._id as SocialIdentityRef)
 
       if (existing == null) {
         await ctx.with('create-social-identity', {}, async () => {
@@ -538,14 +603,37 @@ export async function ensureEmployeeForPerson (
               socialId._id as SocialIdentityRef
             )
           )
-          await client.tx(createSocialIdTx)
+          const createUniqueSocialIdTx = txFactory.createTxApplyIf(
+            core.space.Workspace,
+            ensureScope,
+            [],
+            [{ _class: contact.class.SocialIdentity, query: { _id: socialId._id as SocialIdentityRef } }],
+            [createSocialIdTx],
+            'createLocalSocialIdentity'
+          )
+          let created = false
+          for (let attempt = 0; attempt < ENSURE_RETRIES; attempt++) {
+            const result = (await client.tx(createUniqueSocialIdTx)) as TxApplyResult
+            if (result.success) {
+              created = true
+              break
+            }
+            existing = await client.findOne(contact.class.SocialIdentity, { _id: socialId._id as SocialIdentityRef })
+            if (existing != null) break
+          }
+          if (!created && existing == null) {
+            throw new Error('Could not create or find social identity')
+          }
         })
-      } else {
+      }
+      if (existing != null) {
         // If not confirmed locally can be attached to a different person (persons merge scenario)
-        // Confirmed social identity should not be attached to a different person for now
-        // It will change with accounts merge function
+        // Confirmed social identity should not be attached to a different account.
         if (existing.verifiedOn != null && existing.attachedTo !== personRef) {
-          throw new Error('Confirmed social identity is attached to the wrong person')
+          const identityPerson = await client.findOne(contact.class.Person, { _id: existing.attachedTo })
+          if (identityPerson?.personUuid !== person.uuid) {
+            throw new Error('Confirmed social identity is attached to the wrong person')
+          }
         }
 
         // Check and update if needed. It can:
@@ -560,7 +648,7 @@ export async function ensureEmployeeForPerson (
         }
 
         // merged from another person
-        if (existing.attachedTo !== personRef) {
+        if (existing.attachedTo !== personRef && existing.verifiedOn == null) {
           sidUpdate.attachedTo = personRef
           // Bump collection in Person?
           needUpdate = true
@@ -591,7 +679,7 @@ export async function ensureEmployeeForPerson (
     // on Employee creation will be able to properly map things
     const employeeRole =
       person.role === AccountRole.Guest || person.role === AccountRole.ReadOnlyGuest ? 'GUEST' : 'USER'
-    const employee = await client.findOne(contact.mixin.Employee, { _id: personRef as Ref<Employee> })
+    let employee = await client.findOne(contact.mixin.Employee, { _id: personRef as Ref<Employee> })
 
     if (
       employee === undefined ||
@@ -616,7 +704,40 @@ export async function ensureEmployeeForPerson (
             role: employeeRole
           }
         )
-        await client.tx(createEmployeeTx)
+        const createUniqueEmployeeTx = txFactory.createTxApplyIf(
+          core.space.Workspace,
+          ensureScope,
+          [],
+          [
+            {
+              _class: contact.mixin.Employee,
+              query: { _id: personRef, active: true, role: employeeRole }
+            }
+          ],
+          [createEmployeeTx],
+          'createLocalEmployee'
+        )
+        let ensured = false
+        for (let attempt = 0; attempt < ENSURE_RETRIES; attempt++) {
+          const result = (await client.tx(createUniqueEmployeeTx)) as TxApplyResult
+          if (result.success) {
+            ensured = true
+            break
+          }
+          employee = await client.findOne(contact.mixin.Employee, { _id: personRef as Ref<Employee> })
+          if (
+            employee !== undefined &&
+            Hierarchy.hasMixin(employee, contact.mixin.Employee) &&
+            employee.active &&
+            employee.role === employeeRole
+          ) {
+            ensured = true
+            break
+          }
+        }
+        if (!ensured) {
+          throw new Error('Could not create or find employee')
+        }
       })
     }
 

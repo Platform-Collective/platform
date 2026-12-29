@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Digite um título para este cartão...",
     "MoveCard": "Mover cartão",
     "SelectDestination": "Selecionar destino",
+    "NoDestinationCardType": "O quadro de destino não tem nenhuma lista com um tipo de cartão disponível.",
     "Create": "Criar",
     "CreateDescription": "Se desejar, podemos criar um cartão para cada nova linha ({number}). Você também pode criar um cartão com um título longo.",
     "CreateSingle": "Apenas um cartão",

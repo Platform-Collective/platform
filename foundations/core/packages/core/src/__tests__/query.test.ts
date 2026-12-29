@@ -38,6 +38,18 @@ describe('findProperty', () => {
     expect(result).toEqual([unassigned, missingField])
   })
 
+  it('should exclude null and missing fields when null is in the $nin list', () => {
+    const excluded = doc('i5', { assignee: 'excluded' })
+    const other = doc('i6', { assignee: 'other' })
+    const empty = doc('i7', { assignee: '' })
+
+    const result = findProperty([missingField, unassigned, excluded, other, empty], 'assignee', {
+      $nin: ['excluded', null]
+    })
+
+    expect(result).toEqual([other, empty])
+  })
+
   it('should match undefined to docs with null or missing field', () => {
     const result = findProperty(allDocs, 'assignee', undefined)
     expect(result).toEqual([unassigned, missingField])

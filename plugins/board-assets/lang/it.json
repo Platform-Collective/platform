@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Inserisci un titolo per questa scheda...",
     "MoveCard": "Sposta scheda",
     "SelectDestination": "Seleziona destinazione",
+    "NoDestinationCardType": "La bacheca di destinazione non ha elenchi con un tipo di scheda disponibile.",
     "Create": "Crea",
     "CreateDescription": "Se desideri, possiamo creare una scheda per ogni nuova riga ({number}). Puoi anche creare una scheda con un titolo lungo.",
     "CreateSingle": "Solo una scheda",
