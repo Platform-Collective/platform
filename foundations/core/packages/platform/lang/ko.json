@@ -5,6 +5,7 @@
         "InvalidId": "잘못된 ID: {id}",
         "BadRequest": "잘못된 요청",
         "Forbidden": "접근 권한이 없습니다",
+        "AccessLinkAccountRequired": "이 액세스 링크는 새 계정을 생성하므로 초대 또는 SSO 모드에서는 사용할 수 없습니다.",
         "Conflict": "충돌",
         "ExpiredLink": "만료된 초대 링크입니다",
         "Unauthorized": "인증되지 않음",

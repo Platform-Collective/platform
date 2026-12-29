@@ -47,6 +47,7 @@ import {
 
 import { randomUUID } from 'crypto'
 import { isAdminEmail } from './admin'
+import { accountConfiguration } from './config'
 import { accountPlugin } from './plugin'
 import { type AccountServiceMethods, getServiceMethods } from './serviceOperations'
 import {
@@ -223,8 +224,10 @@ export async function getLoginCapabilities (
   guestLoginAvailable: boolean
   otpLoginEnabled: boolean
   workspaceCreationAllowed: boolean
+  publicJoinSignUpEnabled: boolean
+  guestSettingsLocked: boolean
 }> {
-  const signUpEnabled = process.env.DISABLE_SIGNUP !== 'true'
+  const signUpEnabled = !accountConfiguration.disableSignup && !accountConfiguration.inviteOrSsoSignup
   const otpLoginEnabled = !isOtpLoginDisabled()
   let workspaceCreationAllowed = isWorkspaceCreationAllowed()
   if (!workspaceCreationAllowed && token != null && token !== '') {
@@ -245,7 +248,14 @@ export async function getLoginCapabilities (
     guestLoginAvailable = guestPersonCache.value
   }
 
-  return { signUpEnabled, guestLoginAvailable, otpLoginEnabled, workspaceCreationAllowed }
+  return {
+    signUpEnabled,
+    guestLoginAvailable,
+    otpLoginEnabled,
+    workspaceCreationAllowed,
+    publicJoinSignUpEnabled: !accountConfiguration.inviteOrSsoSignup,
+    guestSettingsLocked: accountConfiguration.inviteOrSsoSignup
+  }
 }
 
 /**
@@ -391,7 +401,7 @@ export async function signUp (
   },
   meta?: Meta
 ): Promise<LoginInfo> {
-  if (process.env.DISABLE_SIGNUP === 'true') {
+  if (accountConfiguration.disableSignup || accountConfiguration.inviteOrSsoSignup) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
   const { email, password, firstName, lastName } = params
@@ -444,7 +454,7 @@ export async function signUpOtp (
     lastName?: string
   }
 ): Promise<OtpInfo> {
-  if (process.env.DISABLE_SIGNUP === 'true' || isOtpLoginDisabled()) {
+  if (accountConfiguration.disableSignup || accountConfiguration.inviteOrSsoSignup || isOtpLoginDisabled()) {
     throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
   }
   const { email, firstName, lastName } = params
@@ -545,6 +555,12 @@ export async function validateOtp (
       }
     }
 
+    const targetAccount = await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
+
+    if (action !== 'verify' && targetAccount == null && accountConfiguration.inviteOrSsoSignup) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+    }
+
     // Consume the code atomically: only the request that actually deletes it may proceed,
     // so concurrent requests with the same valid code cannot both succeed.
     const consumed = await db.otp.deleteMany({ socialId: emailSocialId._id, code })
@@ -553,8 +569,6 @@ export async function validateOtp (
       throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
     }
     await db.otp.deleteMany({ socialId: emailSocialId._id })
-
-    const targetAccount = await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
 
     if (action !== 'verify') {
       // login/sign up
@@ -924,6 +938,10 @@ export async function createAccessLink (
   const callerRole = await db.getWorkspaceRole(account, workspace.uuid)
   verifyAllowedRole(callerRole, AccountRole.User, extra)
   verifyAllowedRole(callerRole, role, extra)
+
+  if (accountConfiguration.inviteOrSsoSignup) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.AccessLinkAccountRequired, {}))
+  }
 
   const newUuid = personalized ? await db.generatePersonUuid() : undefined
 
@@ -1422,6 +1440,10 @@ export async function signUpJoin (
   assertString(password)
   assertString(first)
   assertOptionalString(last)
+
+  if (accountConfiguration.inviteOrSsoSignup && (inviteId == null || inviteId === '')) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+  }
 
   const workspaceJoinInfo = await getWorkspaceJoinInfo(ctx, db, email, inviteId, workspaceUrl)
   ctx.info('Signing up and joining a workspace using invite', {
@@ -2254,6 +2276,10 @@ export async function getLoginInfoByToken (
     const grantAccount = await getAccount(db, accountUuid)
 
     if (grantAccount == null) {
+      if (accountConfiguration.inviteOrSsoSignup) {
+        throw new PlatformError(new Status(Severity.ERROR, platform.status.Forbidden, {}))
+      }
+
       const grantPerson = await db.person.findOne({ uuid: accountUuid })
       const firstName = grantPerson?.firstName ?? params?.firstName ?? grant.firstName
       const lastName = grantPerson?.lastName ?? params?.lastName ?? grant.lastName

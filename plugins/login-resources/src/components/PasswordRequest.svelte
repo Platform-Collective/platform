@@ -17,8 +17,10 @@
   import { MessageBox } from '@hcengineering/presentation'
 
   import { showPopup } from '@hcengineering/ui'
+  import { onMount } from 'svelte'
   import login from '../plugin'
-  import { goTo, requestPassword } from '../utils'
+  import { fetchLoginCapabilities, goTo, requestPassword } from '../utils'
+  import { isSignUpOffered, type SignUpCapabilities } from '../signUpAvailability'
   import Form from './Form.svelte'
   import { BottomAction } from '..'
   import { signUpAction } from '../actions'
@@ -31,6 +33,15 @@
   }
 
   let status: Status<any> = OK
+  let capabilities: SignUpCapabilities | undefined
+
+  onMount(() => {
+    if (signUpDisabled) return
+    // The account service decides whether public sign-up is open (e.g. invite-or-SSO mode).
+    void fetchLoginCapabilities().then((result) => {
+      capabilities = result
+    })
+  })
 
   const action = {
     i18n: login.string.Recover,
@@ -56,7 +67,8 @@
     }
   }
 
-  const bottomActions: BottomAction[] = [
+  let bottomActions: BottomAction[]
+  $: bottomActions = [
     {
       caption: login.string.KnowPassword,
       i18n: login.string.LogIn,
@@ -65,7 +77,7 @@
         goTo('login')
       }
     },
-    ...(signUpDisabled ? [] : [signUpAction])
+    ...(isSignUpOffered(signUpDisabled, capabilities) ? [signUpAction] : [])
   ]
 </script>
 
