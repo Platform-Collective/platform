@@ -60,3 +60,33 @@ it('does not pass the previous attribute value to the next presenter while resol
     component.$destroy()
   }
 })
+
+it('keeps the resolved value mounted when an equivalent attribute is refreshed', async () => {
+  const target = document.createElement('div')
+  const component = new ChangeAttributesTemplate({
+    target,
+    props: { viewlet: undefined, attributeModel: model('status'), values: ['Completed'] }
+  })
+  try {
+    await tick()
+    expect(mockResolveStatus).toBeDefined()
+    mockResolveStatus?.(['Completed'])
+    await tick()
+    await tick()
+    const value = target.querySelector('.strong')
+    expect(value?.textContent?.trim()).toBe('Completed')
+
+    component.$set({ attributeModel: model('status'), values: ['Completed'] })
+    await tick()
+
+    expect(target.querySelector('.strong')).toBe(value)
+    expect(value?.textContent?.trim()).toBe('Completed')
+
+    mockResolveStatus?.(['Completed'])
+    await tick()
+    await tick()
+    expect(target.querySelector('.strong')).toBe(value)
+  } finally {
+    component.$destroy()
+  }
+})
