@@ -20,6 +20,12 @@ import { type IntlString, plugin } from '@hcengineering/platform'
 export default plugin(textEditorId, {
   string: {
     CannotConnectToCollaborationService: '' as IntlString,
+    ChangesNotSavedYet: '' as IntlString,
+    ChangesRefused: '' as IntlString,
+    ClosedTextNotSaved: '' as IntlString,
+    ClosedTextNotSavedMessage: '' as IntlString,
+    DiscardText: '' as IntlString,
+    CopyTextFailed: '' as IntlString,
     SourceURL: '' as IntlString,
     LatestVersion: '' as IntlString
   }

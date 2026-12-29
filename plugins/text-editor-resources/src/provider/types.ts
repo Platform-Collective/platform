@@ -13,11 +13,16 @@
 // limitations under the License.
 //
 
+import type { Readable } from 'svelte/store'
 import { type Awareness } from 'y-protocols/awareness'
 
 export interface Provider {
   loaded: Promise<void>
   awareness: Awareness | null
+  /** The server has not confirmed local changes for a while, so the user should keep the window open. */
+  saveDelayed?: Readable<boolean>
+  /** The server does not accept changes from this user, so waiting does not save them. */
+  saveRefused?: Readable<boolean>
 
   destroy: () => void | Promise<void>
 }
