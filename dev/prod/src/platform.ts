@@ -53,6 +53,7 @@ import { questionsId } from '@hcengineering/questions'
 import { recruitId } from '@hcengineering/recruit'
 import rekoni from '@hcengineering/rekoni'
 import { requestId } from '@hcengineering/request'
+import { actionRequestId } from '@hcengineering/action-request'
 import setting, { settingId } from '@hcengineering/setting'
 import sign from '@hcengineering/sign'
 import support, { supportId, supportLink, reportBugLink, docsLink, privacyPolicyLink } from '@hcengineering/support'
@@ -150,6 +151,8 @@ import '@hcengineering/recruit-assets'
 import * as RecruitLang from '@hcengineering/recruit-assets/lang'
 import '@hcengineering/request-assets'
 import * as RequestLang from '@hcengineering/request-assets/lang'
+import '@hcengineering/action-request-assets'
+import * as ActionRequestLang from '@hcengineering/action-request-assets/lang'
 import '@hcengineering/setting-assets'
 import * as SettingLang from '@hcengineering/setting-assets/lang'
 import '@hcengineering/support-assets'
@@ -382,6 +385,7 @@ function configureI18n(): void {
   addStringsLoader(preferenceId, PreferenceLang.loadLang)
   addStringsLoader(recruitId, RecruitLang.loadLang)
   addStringsLoader(requestId, RequestLang.loadLang)
+  addStringsLoader(actionRequestId, ActionRequestLang.loadLang)
   addStringsLoader(settingId, SettingLang.loadLang)
   addStringsLoader(supportId, SupportLang.loadLang)
   addStringsLoader(tagsId, TagsLang.loadLang)
@@ -657,6 +661,7 @@ export async function configurePlatform(): Promise<void> {
   addLocation(hrId, async () => await import(/* webpackChunkName: "hr" */ '@hcengineering/hr-resources'))
   addLocation(bitrixId, async () => await import(/* webpackChunkName: "bitrix" */ '@hcengineering/bitrix-resources'))
   addLocation(requestId, async () => await import(/* webpackChunkName: "request" */ '@hcengineering/request-resources'))
+  addLocation(actionRequestId, async () => await import('@hcengineering/action-request-resources'))
   addLocation(driveId, async () => await import(/* webpackChunkName: "drive" */ '@hcengineering/drive-resources'))
   addLocation(supportId, async () => await import(/* webpackChunkName: "support" */ '@hcengineering/support-resources'))
 

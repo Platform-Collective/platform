@@ -13,6 +13,7 @@
 // limitations under the License.
 //
 
+import actionRequest from '@hcengineering/action-request'
 import { type Class, type Doc, type MeasureContext, type Ref, type Space, type TxOperations } from '@hcengineering/core'
 import { type ExportState } from './types'
 
@@ -73,7 +74,9 @@ export class DataMapper {
         key === 'modifiedOn' ||
         key === 'modifiedBy' ||
         key === 'createdOn' ||
-        key === 'createdBy'
+        key === 'createdBy' ||
+        // Server-owned request counters; the requests themselves are not exported.
+        key === actionRequest.mixin.ActionRequestTarget
       ) {
         continue
       }

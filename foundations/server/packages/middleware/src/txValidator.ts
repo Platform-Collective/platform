@@ -8,6 +8,7 @@ import core, {
   type Class,
   type Classifier,
   type Doc,
+  type Domain,
   type MeasureContext,
   type Ref,
   type SessionData,
@@ -40,6 +41,7 @@ function deepFreeze (value: unknown): void {
 interface ValidatorRecord {
   validator: Resource<TxValidatorFunc>
   objectClass: Ref<Class<Doc>>
+  domain?: Domain
   txMatch?: TxValidator['txMatch']
   includeSystem: boolean
 }
@@ -77,24 +79,30 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
     const record: ValidatorRecord = {
       validator: validator.validator,
       objectClass: validator.objectClass,
+      domain: validator.domain,
       txMatch: validator.txMatch !== undefined ? clone(validator.txMatch) : undefined,
       includeSystem: validator.includeSystem === true
     }
     this.records.push(record)
   }
 
-  /** Validators registered for the class or one of its ancestors. */
+  /** Validators registered for the class or one of its ancestors, within the validator's domain if it names one. */
   private recordsFor (_class: Ref<Class<Doc>>): ValidatorRecord[] {
     const hierarchy = this.context.hierarchy
     if (!hierarchy.hasClass(_class)) {
       // Not known (yet): never cache, the class may be created later.
-      return this.records.filter((it) => it.objectClass === _class)
+      return this.records.filter((it) => it.objectClass === _class && it.domain === undefined)
     }
     // The chain is rebuilt (new array) whenever the hierarchy changes, which invalidates the entry.
     const ancestors = hierarchy.getAncestors(_class)
     const cached = this.resolved.get(_class)
     if (cached !== undefined && cached.ancestors === ancestors) return cached.records
-    const records = this.records.filter((it) => it.objectClass === _class || ancestors.includes(it.objectClass))
+    const domain = hierarchy.findDomain(_class)
+    const records = this.records.filter(
+      (it) =>
+        (it.objectClass === _class || ancestors.includes(it.objectClass)) &&
+        (it.domain === undefined || it.domain === domain)
+    )
     this.resolved.set(_class, { ancestors, records })
     return records
   }
@@ -160,44 +168,56 @@ export class TxValidatorMiddleware extends BaseMiddleware implements Middleware 
       findAllUnfiltered: (findCtx, _class, query, options) => this.provideFindAll(findCtx, _class, query, options),
       current: async (tx) => await this.current(ctx, cudTxes, originals.get(tx) ?? tx)
     }
-    for (const record of records) {
-      let matches = cudTxes.filter((tx) => this.recordsFor(tx.objectClass).includes(record))
-      if (record.txMatch !== undefined) {
-        matches = matchQuery(matches, record.txMatch, core.class.Tx, this.context.hierarchy) as TxCUD<Doc>[]
-      }
-      if (matches.length > 0) {
-        try {
-          let validator: TxValidatorFunc
+    const finalizers: Array<() => void> = []
+    try {
+      for (const record of records) {
+        let matches = cudTxes.filter((tx) => this.recordsFor(tx.objectClass).includes(record))
+        if (record.txMatch !== undefined) {
+          matches = matchQuery(matches, record.txMatch, core.class.Tx, this.context.hierarchy) as TxCUD<Doc>[]
+        }
+        if (matches.length > 0) {
           try {
-            validator = await getResource(record.validator)
+            let validator: TxValidatorFunc
+            try {
+              validator = await getResource(record.validator)
+            } catch (err: any) {
+              // Log the cause here; the client only gets a generic error (no internal resource id).
+              ctx.error('Failed to load transaction validator', {
+                resource: record.validator,
+                objectClass: record.objectClass,
+                err
+              })
+              throw new PlatformError(new Status(Severity.ERROR, platform.status.InternalServerError, {}))
+            }
+            const frozen = matches.map((tx) => {
+              const copy = clone(tx) as TxCUD<Doc>
+              deepFreeze(copy)
+              originals.set(copy, tx)
+              return copy
+            })
+            const finalize = await validator(frozen, control)
+            if (typeof finalize === 'function') finalizers.push(finalize)
           } catch (err: any) {
-            // Log the cause here; the client only gets a generic error (no internal resource id).
-            ctx.error('Failed to load transaction validator', {
+            if (err instanceof PlatformError) throw err
+            ctx.error('Transaction validator failed', {
               resource: record.validator,
               objectClass: record.objectClass,
               err
             })
             throw new PlatformError(new Status(Severity.ERROR, platform.status.InternalServerError, {}))
           }
-          const frozen = matches.map((tx) => {
-            const copy = clone(tx) as TxCUD<Doc>
-            deepFreeze(copy)
-            originals.set(copy, tx)
-            return copy
-          })
-          await validator(frozen, control)
+        }
+      }
+      return await this.provideTx(ctx, txes)
+    } finally {
+      for (const finalize of finalizers) {
+        try {
+          finalize()
         } catch (err: any) {
-          if (err instanceof PlatformError) throw err
-          ctx.error('Transaction validator failed', {
-            resource: record.validator,
-            objectClass: record.objectClass,
-            err
-          })
-          throw new PlatformError(new Status(Severity.ERROR, platform.status.InternalServerError, {}))
+          ctx.error('Transaction validator finalizer failed', { err })
         }
       }
     }
-    return await this.provideTx(ctx, txes)
   }
 
   private isValidatorWrite (tx: TxCUD<Doc>): boolean {

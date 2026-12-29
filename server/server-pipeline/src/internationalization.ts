@@ -23,6 +23,7 @@ import { preferenceId } from '@hcengineering/preference'
 import { productsId } from '@hcengineering/products'
 import { recruitId } from '@hcengineering/recruit'
 import { requestId } from '@hcengineering/request'
+import { actionRequestId } from '@hcengineering/action-request'
 import { settingId } from '@hcengineering/setting'
 import { supportId } from '@hcengineering/support'
 import { tagsId } from '@hcengineering/tags'
@@ -65,6 +66,7 @@ import preferenceEn from '@hcengineering/preference-assets/lang/en.json'
 import productsEn from '@hcengineering/products-assets/lang/en.json'
 import recruitEn from '@hcengineering/recruit-assets/lang/en.json'
 import requestEn from '@hcengineering/request-assets/lang/en.json'
+import actionRequestEn from '@hcengineering/action-request-assets/lang/en.json'
 import settingEn from '@hcengineering/setting-assets/lang/en.json'
 import supportEn from '@hcengineering/support-assets/lang/en.json'
 import tagsEn from '@hcengineering/tags-assets/lang/en.json'
@@ -114,6 +116,7 @@ export function registerStringLoaders (): void {
   addStringsLoader(documentId, async (lang: string) => documentEn)
   addStringsLoader(exportId, async (lang: string) => exportEn)
   addStringsLoader(requestId, async (lang: string) => requestEn)
+  addStringsLoader(actionRequestId, async (lang: string) => actionRequestEn)
   addStringsLoader(loveId, async (lang: string) => loveEn)
   addStringsLoader(driveId, async (lang: string) => driveEn)
   addStringsLoader(documentsId, async (lang: string) => documentsEn)

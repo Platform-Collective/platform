@@ -48,6 +48,7 @@ import { ratingOperation } from '@hcengineering/model-rating'
 import { recorderId, recorderOperation } from '@hcengineering/model-recorder'
 import { recruitOperation } from '@hcengineering/model-recruit'
 import { requestOperation } from '@hcengineering/model-request'
+import { actionRequestOperation } from '@hcengineering/model-action-request'
 import { activityServerOperation } from '@hcengineering/model-server-activity'
 import { settingOperation } from '@hcengineering/model-setting'
 import { surveyOperation } from '@hcengineering/model-survey'
@@ -89,6 +90,7 @@ export const migrateOperations: [string, MigrateOperation][] = [
   ['questions', questionsOperation],
   ['training', trainingOperation],
   ['request', requestOperation],
+  ['action-request', actionRequestOperation],
   ['products', productsOperation],
   ['board', boardOperation],
   ['hr', hrOperation],

@@ -28,7 +28,11 @@ export async function validateDocuments (
 
 The control object provides the acting account, hierarchy, model, and document reads. `current(tx)` returns a copy of the stored document with earlier transactions for the same object in this request already applied, or `undefined` for a new or removed document. `findAllUnfiltered` reads downstream of space-security middleware and therefore bypasses document-level read restrictions. Results are only for server-side validation and must never be returned to clients.
 
+A validator can return a synchronous `() => void` finalizer instead of `undefined`. Returned finalizers run after downstream processing succeeds or fails, including when a later validator rejects. Every finalizer is attempted; a finalizer error is logged without replacing the downstream result. A validator can use this to hold a request-local lock across the downstream write, but must release the lock itself if it rejects before returning the finalizer.
+
 `objectClass` includes subclasses, including classes registered while the server is running once they are visible in the hierarchy. A subclass created in the currently uncommitted batch is not known to hierarchy lookup yet. The cache refreshes when the class hierarchy changes.
+
+An optional `domain` limits a validator to classes stored in that domain, for example to check a field that several task classes share.
 
 Cost per request: for a non-system account the middleware checks every changed transaction for a write to the validator class itself (a hierarchy ancestor lookup, no I/O). Matching a transaction to its validators is then a map lookup, and only the first transaction of a class does the hierarchy walk. The middleware allocates the control object once a class matches a registered validator and copies transactions only after optional query filters match. It still traverses nested write batches with no registered validators to enforce the validator-document write restriction.
 
