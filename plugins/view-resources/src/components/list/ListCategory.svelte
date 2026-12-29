@@ -350,17 +350,22 @@
     await performCategoryDrop(
       dragItem,
       async () => {
-        if (dragItem.doc !== undefined) {
-          const props = _newObjectProps(dragItem.doc)
+        const doc = dragItem.doc
+        if (doc !== undefined) {
+          const props = _newObjectProps(doc)
           if (props !== undefined) {
             for (const key in props) {
               const value = props[key]
-              if ((dragItem.doc as any)[key] !== value) {
-                ;(update as any)[key] = value
+              if ((doc as Doc & Record<string, unknown>)[key] !== value) {
+                Object.assign(update, { [key]: value })
               }
             }
             if (Object.keys(update).length > 0) {
-              await client.update(dragItem.doc, update)
+              if (dragPreviewId === doc._id) {
+                // A new drag can pick up this preview before the live query supplies the updated row.
+                items = items.map((item) => (item._id === doc._id ? { ...item, ...update } : item))
+              }
+              await client.update(doc, update)
             }
           } else {
             dragItem.revert?.()
