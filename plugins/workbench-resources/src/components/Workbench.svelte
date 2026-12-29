@@ -108,6 +108,7 @@
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
+  import { mergeResolvedLocation } from '../locationMerge'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
@@ -503,63 +504,16 @@
   }
 
   function mergeLoc(loc: Location, resolved: ResolvedLocation): Location {
-    const resolvedApp = resolved.loc.path[2]
-    const resolvedSpace = resolved.loc.path[3]
-    const resolvedSpecial = resolved.loc.path[4]
-    if (resolvedApp === undefined) {
-      if (currentAppAlias === undefined) {
-        loc.path = [loc.path[0], loc.path[1], ...resolved.defaultLocation.path.splice(2)]
-      } else {
-        const isSameApp = currentAppAlias === loc.path[2]
-        loc.path[2] = currentAppAlias ?? resolved.defaultLocation.path[2]
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        if (loc.path[3] !== undefined && isSameApp) {
-          // setting space special/aside only if it belongs to the same app
-          if (currentSpace) {
-            loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-          } else if (currentSpecial) {
-            loc.path[4] = resolved.defaultLocation.path[4]
-          }
-        } else {
-          loc.path.length = 4
-        }
-      }
-    } else {
-      loc.path[2] = resolvedApp
-      if (resolvedSpace === undefined) {
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-      } else {
-        loc.path[3] = resolvedSpace
-        if (resolvedSpecial) {
-          loc.path[4] = resolvedSpecial
-        } else if (currentSpace) {
-          loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-        } else if (currentSpecial) {
-          loc.path[4] = resolved.defaultLocation.path[4]
-        } else {
-          loc.path.length = 4
-        }
-      }
-    }
-    for (let index = 0; index < loc.path.length; index++) {
-      const path = loc.path[index]
-      if (path === undefined) {
-        loc.path.length = index
-        break
-      }
-    }
-    loc.query = resolved.loc.query ?? loc.query ?? currentQuery ?? resolved.defaultLocation.query
-    loc.fragment =
-      (loc.fragment ?? '') !== '' && resolved.loc.fragment === resolved.defaultLocation.fragment
-        ? loc.fragment
-        : (resolved.loc.fragment ?? resolved.defaultLocation.fragment)
-    return loc
+    return mergeResolvedLocation(loc, resolved, { currentAppAlias, currentSpace, currentSpecial, currentQuery })
   }
 
   async function syncLoc(loc: Location): Promise<void> {
     accessDeniedStore.set(false)
     const originalLoc = JSON.stringify(loc)
+    const sourceLoc = loc
+    // Redirects below replace the current history entry, so they must be skipped
+    // if the user has already navigated elsewhere while we were waiting
+    const isOutdated = (): boolean => isDestroyed || $location !== sourceLoc
     if ($tabIdStore !== $prevTabIdStore) {
       if ($prevTabIdStore) {
         const prevTab = tabs.find((t) => t._id === $prevTabIdStore)
@@ -589,7 +543,7 @@
         const lastValue = JSON.parse(last)
 
         if (isSameSegments(lastValue, loc, 2)) {
-          navigateDone = navigate(lastValue)
+          navigateDone = navigate(lastValue, true)
           if (navigateDone) {
             return
           }
@@ -614,7 +568,8 @@
             }
           }
           loc.path.length = len
-          if (navigate(loc)) {
+          if (isOutdated()) return
+          if (navigate(loc, true)) {
             return
           }
         }
@@ -649,7 +604,7 @@
             loc.path.length = 5
           }
           if (fragment === undefined) {
-            navigate(loc)
+            if (!isOutdated()) navigate(loc, true)
             return
           }
         }
@@ -743,6 +698,7 @@
       case 3:
         if (currentSpace !== undefined) {
           specialComponent = undefined
+          currentSpecial = undefined
         }
     }
   }
@@ -762,7 +718,7 @@
   }
 
   function setSpaceSpecial(spaceSpecial: string | undefined): void {
-    if (currentSpecial !== undefined && spaceSpecial === currentSpecial) return
+    if (currentSpecial !== undefined && spaceSpecial === currentSpecial && specialComponent !== undefined) return
     clear(3)
     if (spaceSpecial === undefined) return
     specialComponent = getSpecialComponent(spaceSpecial)

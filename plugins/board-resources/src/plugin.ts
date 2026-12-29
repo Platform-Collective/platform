@@ -89,6 +89,7 @@ export default mergeIds(boardId, board, {
     MoveCard: '' as IntlString,
     Cancel: '' as IntlString,
     SelectDestination: '' as IntlString,
+    NoDestinationCardType: '' as IntlString,
     List: '' as IntlString,
     Position: '' as IntlString,
     Current: '' as IntlString,

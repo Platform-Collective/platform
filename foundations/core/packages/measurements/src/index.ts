@@ -1,6 +1,7 @@
 export * from './context'
 export * from './metrics'
 export {
+  getSafeErrorDetails,
   logReplacer,
   redactUrl,
   safeHttpLogFormat,

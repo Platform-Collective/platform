@@ -162,6 +162,15 @@ describe('query to sql conversion tests', () => {
     )
     expect(queries[0].params).toEqual(['workspace', ['1755561600000']])
   })
+  it('includes absent category values for a non-null $nin list', async () => {
+    const { adapter, queries } = createTestContext()
+
+    await adapter.rawFindAll('test' as Domain, { category: { $nin: ['known', 'unused'] } })
+    expect(queries[0].query).toEqual(
+      `SELECT test.* FROM test WHERE "workspaceId" = $1::uuid AND (data#>>'{category}' != ALL($2::text[]) OR data#>>'{category}' IS NULL)`
+    )
+    expect(queries[0].params).toEqual(['workspace', ['known', 'unused']])
+  })
   it('check $nin with only null/undefined values', async () => {
     const { adapter, queries } = createTestContext()
 
@@ -234,6 +243,52 @@ describe('array length sorting', () => {
     const length = "COALESCE(jsonb_array_length(NULLIF(pg_testing.data->'members', 'null'::jsonb)), 0)"
     expect(queries[0].query).toContain(`ORDER BY ${length} ${order === 1 ? 'ASC' : 'DESC'} LIMIT 2`)
   })
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])(
+    'includes missing values in concrete exclusion sorting rules in direction %s',
+    async (order) => {
+      const { adapter, ctx, queries } = createTestContext()
+      const sort = {
+        name: {
+          order,
+          cases: [
+            { query: { $nin: ['known'] }, index: 1 },
+            { query: { $ne: 'known' }, index: 2 }
+          ]
+        }
+      }
+      const direction = order === SortingOrder.Ascending ? 'ASC' : 'DESC'
+
+      await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort })
+      await adapter.rawFindAll('test' as Domain, {}, { sort })
+      expect(queries).toHaveLength(2)
+      for (const { query } of queries) {
+        const field = query.includes("pg_testing.data#>>'{name}'") ? "pg_testing.data#>>'{name}'" : "data#>>'{name}'"
+        const cases = query.split(' WHEN ').slice(1)
+        expect(cases[0]).toContain(`(${field} != ALL(`)
+        expect(cases[0]).toContain(` OR ${field} IS NULL) THEN `)
+        expect(cases[1]).toContain(`(${field} != $`)
+        expect(cases[1]).toContain(` OR ${field} IS NULL) THEN `)
+        expect(query).toContain(` END ${direction}`)
+      }
+    }
+  )
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])(
+    'matches every value for an empty exclusion sort case in direction %s',
+    async (order) => {
+      const { adapter, ctx, queries } = createTestContext()
+      const sort = { name: { order, cases: [{ query: { $nin: [] }, index: 0 }] } }
+
+      await expect(adapter.findAll(ctx, test.class.ComplexClass, {}, { sort })).resolves.toBeDefined()
+      await adapter.rawFindAll('test' as Domain, {}, { sort })
+      expect(queries).toHaveLength(2)
+      for (const { query } of queries) {
+        expect(query).toContain('ORDER BY CASE WHEN TRUE THEN ')
+        expect(query).toContain(order === SortingOrder.Ascending ? 'END ASC' : 'END DESC')
+      }
+    }
+  )
 
   it('resolves mixin arrays', async () => {
     const { adapter, ctx, queries } = createTestContext()

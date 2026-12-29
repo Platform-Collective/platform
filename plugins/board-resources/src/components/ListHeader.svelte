@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { State } from '@hcengineering/task'
+  import { Status } from '@hcengineering/core'
   import { Button, getPlatformColorDef, getPlatformColorForTextDef, IconMoreV, themeStore } from '@hcengineering/ui'
   import { showMenu } from '@hcengineering/view-resources'
-  export let state: State
+  export let state: Status
 </script>
 
 {#if state}

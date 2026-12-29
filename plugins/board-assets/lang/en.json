@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Enter a title for this card...",
     "MoveCard": "Move card",
     "SelectDestination": "Select destination",
+    "NoDestinationCardType": "The destination board has no list with an available card type.",
     "Create": "Create",
     "CreateDescription": "If you want, we can create a card for every new line ({number}). You can also create one card with a long title.",
     "CreateSingle": "Just one card",
