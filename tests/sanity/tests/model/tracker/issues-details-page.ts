@@ -182,7 +182,9 @@ export class IssuesDetailsPage extends CommonTrackerPage {
   }
 
   async waitDetailsOpened (issueTitle: string): Promise<void> {
-    await this.page.waitForSelector(`div[class*="main"] div:has-text("${issueTitle}")`)
+    const title = this.inputTitle()
+    await expect(title).toBeVisible()
+    await expect(title).toHaveValue(issueTitle)
   }
 
   async openSubIssueByName (issueName: string): Promise<void> {
