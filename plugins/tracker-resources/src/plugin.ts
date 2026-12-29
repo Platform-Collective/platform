@@ -140,6 +140,8 @@ export default mergeIds(trackerId, tracker, {
     ArchiveProjectName: '' as IntlString,
     ArchiveProjectConfirm: '' as IntlString,
     DeleteProjectConfirm: '' as IntlString,
+    TemplateDeleteEffect: '' as IntlString,
+    TemplateLinkedDeleteEffect: '' as IntlString,
     ProjectHasIssues: '' as IntlString,
     ManageWorkflowStatuses: '' as IntlString,
     AddWorkflowStatus: '' as IntlString,

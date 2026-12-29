@@ -282,6 +282,8 @@
     "AddedAsBlocked": "Engellendi olarak işaretlendi",
     "AddedAsBlocking": "Engelliyor olarak işaretlendi",
     "IssueTemplate": "Şablon",
+    "TemplateDeleteEffect": "{count, plural, =1 {Bu şablon projeden silinsin mi? Artık yeni işler için kullanılamaz. Daha önce oluşturulan işler korunur.} other {Seçilen # şablon kendi projelerinden silinsin mi? Artık yeni işler için kullanılamazlar. Daha önce oluşturulan işler korunur.}}",
+    "TemplateLinkedDeleteEffect": "{count, plural, =1 {Bu şablon projeden silinsin mi? Artık yeni işler için kullanılamaz. Daha önce oluşturulan işler korunur. Bağlı türdeki yeni açık pozisyonlar da artık bu şablondan iş oluşturmaz.} other {Seçilen # şablon kendi projelerinden silinsin mi? Artık yeni işler için kullanılamazlar. Daha önce oluşturulan işler korunur. Bağlı türlerdeki yeni açık pozisyonlar, silinen şablonlardan artık iş oluşturmaz.}}",
     "IssueTemplates": "Şablonlar",
     "NewProcess": "Yeni şablon",
     "SaveProcess": "Şablonu kaydet",

@@ -103,6 +103,7 @@ export default mergeIds(trackerId, tracker, {
   actionImpl: {
     Move: '' as ViewAction,
     CopyToClipboard: '' as ViewAction,
+    DeleteIssueTemplate: '' as ViewAction,
     EditWorkflowStatuses: '' as ViewAction,
     EditProject: '' as ViewAction,
     DeleteProject: '' as ViewAction,
@@ -112,6 +113,7 @@ export default mergeIds(trackerId, tracker, {
   action: {
     NewRelatedIssue: '' as Ref<Action<Doc, any>>,
     DeleteMilestone: '' as Ref<Action<Doc, Record<string, any>>>,
+    DeleteIssueTemplate: '' as Ref<Action>,
     DeleteProject: '' as Ref<Action<Doc, Record<string, any>>>,
     DeleteProjectClean: '' as Ref<Action<Doc, Record<string, any>>>,
     DeleteIssue: '' as Ref<Action<Doc, Record<string, any>>>
