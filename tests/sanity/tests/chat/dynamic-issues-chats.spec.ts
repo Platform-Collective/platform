@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { ApiEndpoint } from '../API/Api'
 import { ChannelPage } from '../model/channel-page'
 import { SignUpData } from '../model/common-types'
@@ -98,6 +98,49 @@ test.describe('Dynamic issues chats', () => {
 
       await channelPageSecond.clickChooseChannel(newIssue.title)
       await channelPageSecond.checkMessageExist(commentText, true, commentText)
+    })
+  })
+
+  test('Copy link from issue chat menu opens the issue conversation', async ({ page }) => {
+    const newIssue: NewIssue = {
+      title: `Issue to test chat link-${generateId()}`,
+      description: 'Issue to check the copied chat link',
+      status: 'ToDo',
+      priority: 'High',
+      assignee: `${data.lastName} ${data.firstName}`
+    }
+
+    await test.step('User creates an issue with a linked chat', async () => {
+      await prepareNewIssueWithOpenStep(page, newIssue, false)
+      await leftSideMenuPage.clickChunter()
+      await channelPage.checkLinkedChannelIsExist(newIssue.title, LinkedChannelTypes.Issue)
+    })
+
+    let copiedLink = ''
+    let copiedPath = ''
+    await test.step('User copies the link from the issue chat menu', async () => {
+      await channelPage.makeActionWithChannelInMenu(newIssue.title, 'Copy link')
+      copiedLink = await page.evaluate(async () => {
+        return await navigator.clipboard.readText()
+      })
+      const linkUrl = new URL(copiedLink)
+      copiedPath = linkUrl.pathname
+      expect(linkUrl.pathname).toMatch(/^\/workbench\/[^/]+\/chunter\/[^/]+$/)
+      expect(decodeURIComponent(linkUrl.pathname)).toContain('tracker:class:Issue')
+    })
+
+    await test.step('Copied link opens the same conversation as Open', async () => {
+      await channelPage.clickChannel('general')
+      await page.goto(copiedLink)
+      await expect(page).toHaveURL((url) => url.pathname === copiedPath)
+
+      const commentText = `Comment via copied chat link-${generateId()}`
+      await channelPage.sendMessage(commentText)
+      await channelPage.checkMessageExist(commentText, true, commentText)
+
+      await channelPage.makeActionWithChannelInMenu(newIssue.title, 'Open')
+      await expect(page).toHaveURL((url) => url.pathname === copiedPath)
+      await channelPage.checkMessageExist(commentText, true, commentText)
     })
   })
 })

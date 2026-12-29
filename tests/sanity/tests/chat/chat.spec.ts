@@ -304,6 +304,31 @@ test.describe('Channel tests', () => {
     expect(clipboardContent).toContain(expectedUrl)
   })
 
+  test('Check if user can copy channel link from channel header', async ({ page }) => {
+    await leftSideMenuPage.clickChunter()
+    await channelPage.clickChannel('random')
+    await expect(page).toHaveURL(/\/workbench\/[^/]+\/chunter\//)
+    const workspaceUrl = new URL(page.url())
+    const workspacePath = workspaceUrl.pathname.split('/').slice(0, 3).join('/')
+    const expectedUrl =
+      `${workspaceUrl.origin}${workspacePath}/chunter/` + 'chunter%3Aspace%3ARandom%7Cchunter%3Aclass%3AChannel'
+
+    await channelPage.clickCopyChannelLinkInHeader()
+    const clipboardContent = await page.evaluate(async () => {
+      return await navigator.clipboard.readText()
+    })
+    expect(clipboardContent).toBe(expectedUrl)
+
+    await channelPage.clickChannel('general')
+    await page.goto(clipboardContent)
+    await expect(page).toHaveURL((url) => url.pathname === new URL(clipboardContent).pathname)
+    await channelPage.sendMessage('Message via copied channel link')
+    await channelPage.clickChannel('general')
+    await channelPage.checkMessageExist('Message via copied channel link', false, 'Message via copied channel link')
+    await channelPage.clickChannel('random')
+    await channelPage.checkMessageExist('Message via copied channel link', true, 'Message via copied channel link')
+  })
+
   test('Check if user can delete messages', async ({ page }) => {
     await leftSideMenuPage.clickChunter()
     await channelPage.clickChannel('random')
