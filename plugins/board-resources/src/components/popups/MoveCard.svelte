@@ -15,24 +15,29 @@
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: undefined }>()
   let status: Status = OK
+  let selectedStatus: Card['status'] | undefined = value.status
+  let selectedKind: Card['kind'] | undefined
   const selected = {
     space: value.space,
-    status: value.status,
     rank: value.rank
   }
 
   async function move(): Promise<void> {
+    if (selectedStatus === undefined || selectedKind === undefined) return
+
     const update: DocumentUpdate<Card> = {}
 
     if (selected.space !== value.space) {
       update.space = selected.space
+      update.attachedTo = selected.space
     }
 
-    if (selected.status !== value.status) update.status = selected.status
+    if (selectedKind !== value.kind) update.kind = selectedKind
+    if (selectedStatus !== value.status) update.status = selectedStatus
     if (selected.rank !== value.rank) update.rank = selected.rank
-    client.update(value, update)
+    await client.update(value, update)
     dispatch('close')
   }
 
@@ -43,7 +48,7 @@
     return await impl(value, client)
   }
 
-  async function validate(doc: Doc, _class: Ref<Class<Doc>>): Promise<void> {
+  async function validate(doc: Card, _class: Ref<Class<Doc>>): Promise<void> {
     const clazz = hierarchy.getClass(_class)
     const validatorMixin = hierarchy.as(clazz, view.mixin.ObjectValidator)
     if (validatorMixin?.validator != null) {
@@ -55,12 +60,18 @@
     }
   }
 
-  $: validate({ ...value, ...selected }, value._class)
+  $: if (selectedStatus !== undefined) validate({ ...value, ...selected, status: selectedStatus }, value._class)
 </script>
 
 <Popup
   label={board.string.MoveCard}
-  canSave={status === OK && (value.status !== selected.status || value.rank !== selected.rank)}
+  canSave={status === OK &&
+    selectedStatus !== undefined &&
+    selectedKind !== undefined &&
+    (value.space !== selected.space ||
+      value.kind !== selectedKind ||
+      value.status !== selectedStatus ||
+      value.rank !== selected.rank)}
   okAction={move}
   okLabel={board.string.Move}
   on:close={() => {
@@ -82,15 +93,29 @@
       <Label label={board.string.List} />
     </div>
     {#key selected.space}
-      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selected.status} />
+      <StateSelect
+        label={board.string.List}
+        object={value}
+        space={selected.space}
+        bind:selected={selectedStatus}
+        bind:kind={selectedKind}
+      />
     {/key}
   </div>
   <div class="w-full flex ml-2">
     <div style:flex-basis="10%" class="text-md">
       <Label label={board.string.Position} />
     </div>
-    {#key selected.status}
-      <RankSelect label={board.string.Position} object={value} state={selected.status} bind:selected={selected.rank} />
-    {/key}
+    {#if selectedStatus !== undefined}
+      {#key selectedStatus}
+        <RankSelect
+          label={board.string.Position}
+          object={value}
+          state={selectedStatus}
+          space={selected.space}
+          bind:selected={selected.rank}
+        />
+      {/key}
+    {/if}
   </div>
 </Popup>

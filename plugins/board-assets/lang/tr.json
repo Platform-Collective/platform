@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Bu kart için başlık girin...",
     "MoveCard": "Kartı taşı",
     "SelectDestination": "Hedef seç",
+    "NoDestinationCardType": "Hedef panoda kullanılabilir kart türü olan bir liste yok.",
     "Create": "Oluştur",
     "CreateDescription": "İsterseniz, her yeni satır ({number}) için bir kart oluşturabiliriz. Ayrıca uzun başlıklı tek bir kart oluşturabilirsiniz.",
     "CreateSingle": "Sadece bir kart",

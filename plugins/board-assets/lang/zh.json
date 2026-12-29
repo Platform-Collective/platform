@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "输入卡片标题...",
     "MoveCard": "移动卡片",
     "SelectDestination": "选择目的地",
+    "NoDestinationCardType": "目标看板中没有含可用卡片类型的列表。",
     "Create": "创建",
     "CreateDescription": "如果您愿意，我们可以为({number})每一个新行创建卡片。您也可以创建一个标题较长的卡片。",
     "CreateSingle": "仅一个卡片",
