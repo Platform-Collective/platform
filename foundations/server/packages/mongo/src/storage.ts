@@ -23,6 +23,7 @@ import core, {
   addOperation,
   cutObjectArray,
   escapeLikeForRegexp,
+  isPersonNameFilter,
   groupByArray,
   isOperator,
   matchQuery,
@@ -212,6 +213,7 @@ abstract class MongoAdapterBase implements DbAdapter {
   private translateRawQuery<T extends Doc> (query: DocumentQuery<T>): Filter<Document> {
     const translated: any = {}
     for (const key in query) {
+      if (key === '$personName') continue
       const value = (query as any)[key]
       if (value !== null && typeof value === 'object') {
         const keys = Object.keys(value)
@@ -317,6 +319,18 @@ abstract class MongoAdapterBase implements DbAdapter {
         }
       }
       translated[tkey.key] = value
+    }
+    if (query.$personName !== undefined) {
+      const filter = query.$personName
+      if (isPersonNameFilter(filter)) {
+        const name = filter.terms.map((term) => ({ name: { $regex: escapeLikeForRegexp(term), $options: 'i' } }))
+        const include = filter.includeIds ?? []
+        const exclude = filter.excludeIds ?? []
+        translatedBase.$and = include.length > 0 ? [{ $or: [{ $and: name }, { _id: { $in: include } }] }] : name
+        if (exclude.length > 0) translatedBase.$and.push({ _id: { $nin: exclude } })
+      } else {
+        translatedBase.$expr = false
+      }
     }
     if (options?.skipSpace === true) {
       delete translatedBase.space

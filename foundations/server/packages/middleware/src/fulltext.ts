@@ -18,6 +18,7 @@ import core, {
   docKey,
   isFullTextAttribute,
   isIndexedAttribute,
+  isPersonNameFilter,
   toFindResult,
   type AttachedDoc,
   type Class,
@@ -29,6 +30,7 @@ import core, {
   type FullTextSearchContext,
   type MeasureContext,
   type ObjQueryType,
+  type PersonNameFilter,
   type Ref,
   type SearchOptions,
   type SearchQuery,
@@ -118,10 +120,12 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
       return await this.provideFindAll(ctx, _class, query, options)
     }
 
-    const { _id, $search, ...mainQuery } = query
+    const { _id, $search, $personName, ...mainQuery } = query
     if ($search === undefined) {
       return toFindResult<T>([])
     }
+
+    if ($personName !== undefined && !isPersonNameFilter($personName)) return toFindResult([])
 
     const ids: Set<Ref<Doc>> = new Set<Ref<Doc>>()
     const childIds: Set<Ref<Doc>> = new Set<Ref<Doc>>()
@@ -215,6 +219,20 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
     const childResultIds = Array.from(this.getResultIds(childIds, _id))
     resultIds.push(...childResultIds)
 
+    if ($personName !== undefined) {
+      const score = (id: Ref<Doc>): number => (indexedDocMap.get(id) ?? childIndexedDocMap.get(id))?._score ?? 0
+      return await this.findByStoredName(
+        ctx,
+        _class,
+        { ...mainQuery, _id },
+        $personName,
+        Array.from(new Set(resultIds)),
+        score,
+        scoreSearch,
+        options
+      )
+    }
+
     let result =
       resultIds.length > 0
         ? await this.provideFindAll(
@@ -243,6 +261,61 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
       }
     }
     return result
+  }
+
+  private async findByStoredName<T extends Doc> (
+    ctx: MeasureContext,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    filter: PersonNameFilter,
+    indexedIds: Ref<Doc>[],
+    score: (id: Ref<Doc>) => number,
+    direction: number | undefined,
+    options?: FindOptions<T>
+  ): Promise<FindResult<T>> {
+    if (direction === undefined) {
+      const result = await this.provideFindAll(
+        ctx,
+        _class,
+        { ...query, $personName: { terms: filter.terms, includeIds: indexedIds } },
+        options
+      )
+      for (const doc of result) doc.$source = { $score: score(doc._id) }
+      return result
+    }
+
+    // Fetch ranked candidates through storage before limiting, so inaccessible hits cannot consume a page.
+    const sort = { ...options?.sort }
+    delete sort['#score']
+    const indexed = indexedIds.length === 0
+      ? toFindResult<T>([])
+      : await this.provideFindAll(
+        ctx,
+        _class,
+        { ...query, _id: { $in: indexedIds } },
+        { ...options, sort, limit: undefined }
+      )
+    for (const doc of indexed) doc.$source = { $score: score(doc._id) }
+    indexed.sort((left, right) => direction * (score(left._id) - score(right._id)))
+
+    const limit = options?.limit
+    const nameLimit = limit === undefined ? undefined : direction > 0 ? limit : Math.max(0, limit - indexed.length)
+    const stored = nameLimit === 0 && options?.total !== true
+      ? toFindResult<T>([])
+      : await this.provideFindAll(
+        ctx,
+        _class,
+        { ...query, $personName: { terms: filter.terms, excludeIds: indexed.map(({ _id }) => _id) } },
+        { ...options, sort, limit: nameLimit === 0 ? 1 : nameLimit }
+      )
+    for (const doc of stored) doc.$source = { $score: 0 }
+    const combined = direction > 0 ? [...stored, ...indexed] : [...indexed, ...stored]
+    const docs = limit === undefined ? combined : combined.slice(0, limit)
+    return toFindResult(
+      docs,
+      options?.total === true ? stored.total + indexed.total : docs.length,
+      { ...indexed.lookupMap, ...stored.lookupMap }
+    )
   }
 
   private async findDocuments<T extends Doc> (

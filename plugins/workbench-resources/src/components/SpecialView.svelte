@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import contact, { getNameSearchTokens } from '@hcengineering/contact'
   import { Class, Doc, DocumentQuery, FindOptions, Ref, Space, WithLookup, mergeQueries } from '@hcengineering/core'
   import { Asset, getResource, IntlString, Resource } from '@hcengineering/platform'
   import { getClient, ComponentExtensions } from '@hcengineering/presentation'
@@ -81,7 +82,13 @@
 
   $: _baseQuery = mergeQueries(mergeQueries(baseQuery ?? {}, baseQueryMixin?.baseQuery ?? {}), viewlet?.baseQuery ?? {})
   $: query = { ..._baseQuery }
-  $: searchQuery = search === '' ? query : { ...query, $search: search }
+  function withSearch(base: DocumentQuery<Doc>, text: string, searchStoredNames: boolean): DocumentQuery<Doc> {
+    if (!searchStoredNames) return text === '' ? base : { ...base, $search: text }
+    const terms = getNameSearchTokens(text)
+    return terms.length === 0 ? base : { ...base, $search: text, $personName: { terms } }
+  }
+
+  $: searchQuery = withSearch(query, search, _class === contact.class.Person)
   $: resultQuery = isQueryLoaded ? searchQuery : undefined
 
   let options = viewlet?.options
