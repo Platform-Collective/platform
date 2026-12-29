@@ -402,14 +402,17 @@
             {#if row.kind === 'run'}
               {@const expanded = runExpanded(row.key, runOverrides, expandedByDefault)}
               <ActivityChangeRun count={row.count} {expanded} on:toggle={() => setRunExpanded(row.key, !expanded)}>
-                <ActivityFeedMessage
-                  slot="summary"
-                  message={row.latest}
-                  {object}
-                  grouped={false}
-                  eager={selectedMessageId !== undefined}
-                  highlighted={highlightedId === row.latest._id}
-                />
+                <svelte:fragment slot="summary">
+                  {#key row.latest._id}
+                    <ActivityFeedMessage
+                      message={row.latest}
+                      {object}
+                      grouped={false}
+                      eager={selectedMessageId !== undefined}
+                      highlighted={highlightedId === row.latest._id}
+                    />
+                  {/key}
+                </svelte:fragment>
                 {#each row.messages as message, index (message._id)}
                   <ActivityFeedMessage
                     {message}
