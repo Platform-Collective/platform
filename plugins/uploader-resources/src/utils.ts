@@ -16,7 +16,12 @@
 import { type FileUploadOptions, type FileUploadPopupOptions, toFileWithPath } from '@hcengineering/uploader'
 import { type Ref, type Blob, RateLimiter } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
-import presentation, { generateFileId, getFileMetadata, getFileStorage } from '@hcengineering/presentation'
+import presentation, {
+  generateFileId,
+  getContentType,
+  getFileMetadata,
+  getFileStorage
+} from '@hcengineering/presentation'
 import { type FileUpload, type FileUploadInfo, type Upload, trackUpload, untrackUpload } from './store'
 
 const DEFAULT_MAX_PARALLEL_UPLOADS = 10
@@ -82,7 +87,8 @@ export async function uploadFiles (files: File[] | FileList, options: FileUpload
   for (const item of items) {
     const uuid = generateFileId()
     const name = item.name
-    const type = item.type
+    // Browsers report no type for files the system does not know, for example Outlook messages
+    const type = getContentType(name, item.type)
     const path = item.relativePath ?? item.webkitRelativePath
 
     // Storage backend expects file name to be unique hence renaming it here

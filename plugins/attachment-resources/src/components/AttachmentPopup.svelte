@@ -15,7 +15,7 @@
 -->
 <script lang="ts">
   import { Attachment } from '@hcengineering/attachment'
-  import { createQuery, getClient, uploadFile } from '@hcengineering/presentation'
+  import { createQuery, getClient, getContentType, uploadFile } from '@hcengineering/presentation'
   import { ActionIcon, IconAdd, Label, Loading } from '@hcengineering/ui'
 
   import core, { Doc, Ref, Space, WithLookup } from '@hcengineering/core'
@@ -65,7 +65,7 @@
       await client.addCollection(attachment.class.Attachment, space, object._id, object._class, 'attachments', {
         name: file.name,
         file: uuid,
-        type: file.type,
+        type: getContentType(file.name, file.type),
         size: file.size,
         lastModified: file.lastModified,
         metadata

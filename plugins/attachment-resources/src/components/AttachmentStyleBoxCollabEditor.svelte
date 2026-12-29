@@ -18,7 +18,14 @@
   import contact from '@hcengineering/contact'
   import core, { BlobMetadata, Doc, PersonId, Ref, generateId, type Blob, type Space } from '@hcengineering/core'
   import { IntlString, getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
-  import { FileOrBlob, KeyedAttribute, createQuery, getClient, uploadFile } from '@hcengineering/presentation'
+  import {
+    FileOrBlob,
+    KeyedAttribute,
+    createQuery,
+    getClient,
+    getContentType,
+    uploadFile
+  } from '@hcengineering/presentation'
   import textEditor, { type RefAction, type TextEditorHandler } from '@hcengineering/text-editor'
   import {
     AttachIcon,
@@ -170,7 +177,7 @@
     try {
       const { uuid, metadata } = await uploadFile(file)
       await createAttachment(uuid, file.name, file, metadata)
-      return { file: uuid, type: file.type }
+      return { file: uuid, type: getContentType(file.name, file.type) }
     } catch (err: any) {
       await setPlatformStatus(unknownError(err))
     }
@@ -204,7 +211,7 @@
         attachedToClass: object._class,
         name,
         file: uuid,
-        type: file.type,
+        type: getContentType(file instanceof File ? file.name : name, file.type),
         size: file.size,
         metadata,
         lastModified: file instanceof File ? file.lastModified : Date.now()
@@ -224,7 +231,7 @@
       Analytics.handleEvent(AttachmentsEvents.FilesAttached, {
         objectId: id,
         objectClass: object._class,
-        type: file.type
+        type: attachmentDoc.type
       })
     } catch (err: any) {
       await setPlatformStatus(unknownError(err))

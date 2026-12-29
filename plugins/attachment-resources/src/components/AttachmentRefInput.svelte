@@ -38,6 +38,7 @@
     draftsStore,
     fetchLinkPreviewDetails,
     getClient,
+    getContentType,
     getFileUrl,
     isLinkPreviewEnabled,
     uploadFile,
@@ -304,7 +305,7 @@
         attachedToClass: _class,
         name,
         file,
-        type: blob.type,
+        type: getContentType(blob instanceof File ? blob.name : name, blob.type),
         size: blob.size,
         lastModified: blob instanceof File ? blob.lastModified : Date.now(),
         metadata

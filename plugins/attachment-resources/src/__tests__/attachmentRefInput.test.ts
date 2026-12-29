@@ -87,6 +87,7 @@ jest.mock('@hcengineering/platform', () => ({
   unknownError: (err: Error) => ({ code: 'unknown', message: err.message })
 }))
 jest.mock('@hcengineering/presentation', () => ({
+  getContentType: (_name: string, type: string) => type,
   getClient: () => ({
     updateCollection: async (...args: unknown[]): Promise<void> => {
       await mockState.updateCollection(...args)

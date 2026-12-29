@@ -34,8 +34,6 @@ import { extract } from './extractors'
 import { parseGenericResume } from './generic'
 import { extractDocument } from './process'
 import { type ReconiDocument } from './types'
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-
 export const startServer = async (): Promise<void> => {
   const app = express()
 
@@ -228,7 +226,7 @@ export const startServer = async (): Promise<void> => {
         {},
         () =>
           extractQueue.add(async () => {
-            const { matched, content, error } = await extract(ctx, name, contentType, body)
+            const { matched, content, error, code } = await extract(ctx, name, contentType, body)
             if (error !== undefined) {
               res.status(400)
             } else {
@@ -237,7 +235,8 @@ export const startServer = async (): Promise<void> => {
             res.json({
               matched,
               content,
-              error
+              error,
+              code
             })
           }),
         { name, contentType }

@@ -31,6 +31,7 @@ import { getResource, setPlatformStatus, unknownError } from '@hcengineering/pla
 import {
   type FileOrBlob,
   getClient,
+  getContentType,
   getPreviewAlignment,
   uploadFile,
   UploadRestrictedError
@@ -95,7 +96,7 @@ export async function createAttachment (
       ...extraData,
       name,
       file: uuid,
-      type: file.type,
+      type: getContentType(file instanceof File ? file.name : name, file.type),
       size: file.size,
       lastModified: file instanceof File ? file.lastModified : Date.now(),
       metadata
