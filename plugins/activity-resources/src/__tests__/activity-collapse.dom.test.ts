@@ -11,6 +11,8 @@ interface TestMessage {
   _id: string
   _class: string
   action?: string
+  objectId?: string
+  attachedTo?: string
   replies?: number
   combinedMessagesIds?: string[]
 }
@@ -181,7 +183,13 @@ it('keeps the creation entry visible after subsequent changes are grouped', asyn
   const component = new Activity({ target, props: { object, showCommenInput: false } })
   try {
     await tick()
-    const creation: TestMessage = { _id: 'template-created', _class: 'change', action: 'create' }
+    const creation: TestMessage = {
+      _id: 'template-created',
+      _class: 'change',
+      action: 'create',
+      objectId: object._id,
+      attachedTo: object._id
+    }
     mockActivityUpdate?.([creation])
     await tick()
     expect(target.querySelector('#template-created')).not.toBeNull()
@@ -192,6 +200,43 @@ it('keeps the creation entry visible after subsequent changes are grouped', asyn
     expect(target.querySelector('#latest-change')).not.toBeNull()
     expect(target.querySelector('#older-change')).toBeNull()
     expect(target.querySelector('[data-id="activity-change-run-toggle"]')?.getAttribute('aria-expanded')).toBe('false')
+  } finally {
+    component.$destroy()
+  }
+})
+
+it('groups creation of an attached object with surrounding changes', async () => {
+  const target = document.createElement('div')
+  const object: Doc = {
+    _id: 'issue' as Doc['_id'],
+    _class: 'issue' as Doc['_class'],
+    space: 'space' as Doc['space'],
+    modifiedOn: 0,
+    modifiedBy: 'person' as Doc['modifiedBy']
+  }
+  const component = new Activity({ target, props: { object, showCommenInput: false } })
+  try {
+    await tick()
+    const attachment: TestMessage = {
+      _id: 'attachment-created',
+      _class: 'change',
+      action: 'create',
+      objectId: 'attachment',
+      attachedTo: object._id
+    }
+    mockActivityUpdate?.([mockMessages[0], attachment, mockMessages[1]])
+    await tick()
+
+    const toggle: HTMLButtonElement | null = target.querySelector('[data-id="activity-change-run-toggle"]')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(target.querySelector('#latest-change')).not.toBeNull()
+    expect(target.querySelector('#older-change')).toBeNull()
+    expect(target.querySelector('#attachment-created')).toBeNull()
+
+    toggle?.click()
+    await tick()
+    expect(target.querySelector('#older-change')).not.toBeNull()
+    expect(target.querySelector('#attachment-created')).not.toBeNull()
   } finally {
     component.$destroy()
   }
