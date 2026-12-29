@@ -1,17 +1,23 @@
 <script lang="ts">
-  import { DocumentQuery, SortingOrder, Status } from '@hcengineering/core'
+  import core, { DocumentQuery, SortingOrder, Status } from '@hcengineering/core'
   import { createQuery, getClient } from '@hcengineering/presentation'
-  import task from '@hcengineering/task'
   import { Button, Label } from '@hcengineering/ui'
   import board from '../plugin'
 
-  export let query: DocumentQuery<Status> = {}
+  // Older board statuses can still carry list archive metadata.
+  interface ArchivedList extends Status {
+    isArchived?: boolean
+    rank?: string
+    title?: string
+  }
 
-  let archivedLists: Status[]
+  export let query: DocumentQuery<ArchivedList> = {}
+
+  let archivedLists: ArchivedList[]
   const client = getClient()
-  const cardQuery = createQuery()
-  $: cardQuery.query(
-    task.class.State,
+  const listQuery = createQuery()
+  $: listQuery.query<ArchivedList>(
+    core.class.Status,
     { ...query, isArchived: true },
     (result) => {
       archivedLists = result
@@ -29,14 +35,14 @@
   {#each archivedLists as list}
     <div class="w-full flex-row-center pt-2 pr-2 pb-2 pl-2">
       <span class="fs-title overflow-label w-full">
-        {list.title}
+        {list.title ?? list.name}
       </span>
       <div class="w-full">
         <Button
           width={'100%'}
           label={board.string.SendToBoard}
           on:click={async () => {
-            client.update(list, { isArchived: false })
+            await client.update(list, { isArchived: false })
           }}
         />
       </div>

@@ -152,8 +152,16 @@ export function stripTags (markup: Markup, textLimit = 0): string {
   const textParts: string[] = []
   let charCount = 0
   let isHardStop = false
+  let isNewLine = false
 
   const pushText = (text: string): void => {
+    if (isNewLine && text.length > 0) {
+      isNewLine = false
+      if (textParts.length > 0 && !/\s$/.test(textParts[textParts.length - 1])) {
+        textParts.push(WHITESPACE)
+        charCount++
+      }
+    }
     if (textLimit > 0 && charCount + text.length > textLimit) {
       const toAddCount = textLimit - charCount
       const textPart = text.substring(0, toAddCount)
@@ -186,6 +194,9 @@ export function stripTags (markup: Markup, textLimit = 0): string {
         textParts.push(WHITESPACE)
         charCount++
       }
+    } else if (node.type === MarkupNodeType.hard_break) {
+      // Separate the lines only when more text follows.
+      isNewLine = true
     } else if (node.type === MarkupNodeType.reference) {
       const label = `${node.attrs?.label ?? ''}`
       pushText(label.length > 0 ? `@${label}` : '')
@@ -209,6 +220,8 @@ export function markupToText (markup: Markup): string {
       }
     } else if (node.type === MarkupNodeType.paragraph) {
       fragments.push('\n\n')
+    } else if (node.type === MarkupNodeType.hard_break) {
+      fragments.push('\n')
     }
     return true
   })

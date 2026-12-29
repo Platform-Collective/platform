@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "このカードのタイトルを入力...",
     "MoveCard": "カードを移動",
     "SelectDestination": "移動先を選択",
+    "NoDestinationCardType": "移動先のボードに、利用できるカードタイプを持つリストがありません。",
     "Create": "作成",
     "CreateDescription": "必要であれば、新しい行ごとにカード（{number} 件）を作成できます。一つの長いタイトルのカードも可能です。",
     "CreateSingle": "1件のカードのみ",

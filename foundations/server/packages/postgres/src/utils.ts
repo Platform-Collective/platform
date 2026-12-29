@@ -39,6 +39,7 @@ import {
   type DataType,
   getDocFieldsByDomains,
   getCompositeIndexes,
+  getDataIndexes,
   getIndex,
   getSchema,
   getSchemaAndFields,
@@ -144,6 +145,11 @@ function compositeColumns (columns: string[]): string {
   return ` (${columns.map((c) => `"${c}"`).join(', ')})`
 }
 
+function dataIndexColumns (field: string): string {
+  // Must stay the same expression as in the generated queries, or the index is not used.
+  return ` ("workspaceId", (data#>>'{${field}}'))`
+}
+
 /**
  * Whether an index build is running on the table (PostgreSQL 12+), or undefined if unknown
  * (e.g. CockroachDB, which has no pg_stat_progress_create_index and rolls failed builds back itself).
@@ -208,6 +214,10 @@ async function createMissingIndexes (ctx: MeasureContext, client: postgres.Sql, 
       // Introspected schema: skip if a column is missing.
       if (!columns.every((c) => c === 'workspaceId' || schema[c] !== undefined)) continue
       await ensureIndex(domain, columns.join(','), getCompositeIndexName(domain, columns), compositeColumns(columns))
+    }
+    for (const field of getDataIndexes(domain)) {
+      const name = getCompositeIndexName(domain, ['workspaceId', field])
+      await ensureIndex(domain, field, name, dataIndexColumns(field))
     }
   }
 }
@@ -281,6 +291,12 @@ async function createTable (client: postgres.Sql, domain: string): Promise<void>
   for (const columns of getCompositeIndexes(domain)) {
     await client.unsafe(`
         CREATE INDEX IF NOT EXISTS ${getCompositeIndexName(domain, columns)} ON ${domain}${compositeColumns(columns)}
+      `)
+  }
+  for (const field of getDataIndexes(domain)) {
+    const name = getCompositeIndexName(domain, ['workspaceId', field])
+    await client.unsafe(`
+        CREATE INDEX IF NOT EXISTS ${name} ON ${domain}${dataIndexColumns(field)}
       `)
   }
 }

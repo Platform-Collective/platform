@@ -128,6 +128,7 @@
   "status": {
     "ApplicationExists": "応募はすでに存在します",
     "TalentRequired": "人材を選択してください",
+    "TalentAlreadySaved": "この下書きからは既に人材が保存されています。人材を開いて確認してから、下書きを破棄してください。",
     "VacancyRequired": "求人を選択してください"
   }
 }

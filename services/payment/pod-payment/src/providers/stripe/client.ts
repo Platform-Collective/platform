@@ -166,7 +166,12 @@ export class StripeClient {
    * Changes the subscription to use a new price with immediate effective date and proration
    * Documentation: https://stripe.com/docs/api/subscriptions/update
    */
-  async updateSubscription (ctx: MeasureContext, subscriptionId: string, priceId: string): Promise<Stripe.Subscription> {
+  async updateSubscription (
+    ctx: MeasureContext,
+    subscriptionId: string,
+    priceId: string,
+    plan: string
+  ): Promise<Stripe.Subscription> {
     return await ctx.with('stripe-update-subscription', {}, async () => {
       const subscription = await this.stripe.subscriptions.retrieve(subscriptionId)
       return await this.stripe.subscriptions.update(subscriptionId, {
@@ -176,6 +181,7 @@ export class StripeClient {
             price: priceId
           }
         ],
+        metadata: { ...subscription.metadata, subscriptionType: 'tier', subscriptionPlan: plan },
         proration_behavior: 'create_prorations'
       })
     })
