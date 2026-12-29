@@ -29,6 +29,7 @@
 
   export let issues: IssueDraft[]
   export let assigneeRequired = false
+  export let retainDraftUploads = false
   export let project: Ref<Project>
   export let milestone: Ref<Milestone> | null = null
   export let component: Ref<Component> | null = null
@@ -46,7 +47,8 @@
         milestone,
         component,
         childIssue: target,
-        assigneeRequired
+        assigneeRequired,
+        retainDraftUploads
       },
       eventToHTMLElement(evt),
       (evt: IssueDraft | undefined | null) => {
