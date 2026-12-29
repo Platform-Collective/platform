@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: EPL-2.0
+import { randomUUID } from 'node:crypto'
+import contact, { AvatarType, type Person } from '@hcengineering/contact'
+import core, {
+  AccountRole,
+  MeasureMetricsContext,
+  type Account,
+  type AccountUuid,
+  type MeasureContext,
+  type PersonId,
+  type SessionData,
+  type WorkspaceIds,
+  type WorkspaceUuid,
+  TxFactory,
+  systemAccountUuid
+} from '@hcengineering/core'
+import buildModel from '@hcengineering/model-all'
+import { createMongoAdapter, createMongoDestroyAdapter, createMongoTxAdapter } from '@hcengineering/mongo'
+import { createPostgresAdapter, createPostgreeDestroyAdapter, createPostgresTxAdapter } from '@hcengineering/postgres'
+import { createDummyStorageAdapter, SessionDataImpl } from '@hcengineering/server-core'
+import {
+  createEmptyBroadcastOps,
+  createServerPipeline,
+  registerAdapterFactory,
+  registerTxAdapterFactory
+} from '@hcengineering/server-pipeline'
+
+jest.mock('@hcengineering/server-token', () => ({ generateToken: () => 'synthetic' }))
+
+const scenarios = [process.env.PERSON_SEARCH_POSTGRES_URL, process.env.PERSON_SEARCH_MONGO_URL].filter(
+  (url): url is string => url !== undefined && url.length > 0
+)
+const suite = scenarios.length === 0 ? describe.skip : describe
+const memberId = '00000000-0000-4000-8000-000000000001' as AccountUuid
+
+function account (uuid: AccountUuid, primarySocialId: PersonId, role: AccountRole): Account {
+  return { uuid, primarySocialId, role, socialIds: [primarySocialId], fullSocialIds: [] }
+}
+
+suite('person directory through the production pipeline', () => {
+  for (const url of scenarios) {
+    const postgres = url.startsWith('postgresql:')
+    const backend = postgres ? 'PostgreSQL' : 'MongoDB'
+    it(`finds stored names only in readable spaces on ${backend}`, async () => {
+      const prefix = postgres ? 'postgresql' : 'mongodb'
+      registerAdapterFactory(prefix, postgres ? createPostgresAdapter : createMongoAdapter, false)
+      registerTxAdapterFactory(prefix, postgres ? createPostgresTxAdapter : createMongoTxAdapter, false)
+      const workspace: WorkspaceIds = { uuid: randomUUID() as WorkspaceUuid, url: 'person-directory-test' }
+      const metrics = new MeasureMetricsContext('person-directory-test', {})
+      const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('[]'))
+      const factory = createServerPipeline(metrics, url, buildModel().getTxes(), {
+        externalStorage: createDummyStorageAdapter(),
+        disableTriggers: true,
+        fulltextUrl: 'http://127.0.0.1:1',
+        adapterSecurity: postgres
+      })
+      const destroy = postgres ? createPostgreeDestroyAdapter(url) : createMongoDestroyAdapter(url)
+      try {
+        const pipeline = await factory(metrics, workspace, createEmptyBroadcastOps(), null)
+        function session (user: Account, admin: boolean): MeasureContext<SessionData> {
+          const ctx = metrics.newChild('session', {}, {}) as MeasureContext<SessionData>
+          ctx.contextData = new SessionDataImpl(
+            user, 'person-directory-test', admin, undefined, workspace, false, undefined, undefined,
+            pipeline.context.modelDb, new Map(), 'test'
+          )
+          return ctx
+        }
+        try {
+          const admin = session(account(systemAccountUuid, core.account.System, AccountRole.Owner), true)
+          const member = session(account(memberId, 'test-member' as PersonId, AccountRole.User), false)
+          const tx = new TxFactory(core.account.System)
+          const open = tx.createTxCreateDoc(core.class.Space, core.space.Space, {
+            name: 'Visible', description: '', archived: false, private: true, members: [memberId]
+          })
+          const closed = tx.createTxCreateDoc(core.class.Space, core.space.Space, {
+            name: 'Hidden', description: '', archived: false, private: true, members: []
+          })
+          function person (space: typeof open.objectId, name: string): ReturnType<typeof tx.createTxCreateDoc<Person>> {
+            return tx.createTxCreateDoc(contact.class.Person, space, { name, avatarType: AvatarType.COLOR })
+          }
+          const visible = person(open.objectId, 'Example,Ada')
+          const hidden = person(closed.objectId, 'Example,Ada Secret')
+          const unrelated = person(open.objectId, 'Other,Lin')
+          await pipeline.tx(admin, [open, closed, visible, hidden, unrelated])
+          const ids = { $in: [visible.objectId, hidden.objectId, unrelated.objectId] }
+          const readable = await pipeline.findAll(member, contact.class.Person, { _id: ids })
+          expect(readable.map(({ _id }) => _id)).toEqual(expect.arrayContaining([visible.objectId, unrelated.objectId]))
+          expect(readable.map(({ _id }) => _id)).not.toContain(hidden.objectId)
+          const query = { _id: ids, $search: 'Ada Examp', $personName: { terms: ['ada', 'examp'] } }
+          const result = await pipeline.findAll(member, contact.class.Person, query, { limit: 1, total: true })
+          expect(result.map(({ _id }) => _id)).toEqual([visible.objectId])
+          expect(result.total).toBe(1)
+        } finally {
+          await pipeline.close()
+        }
+      } finally {
+        fetch.mockRestore()
+        await destroy.deleteWorkspace(metrics, workspace.uuid)
+      }
+    }, 60_000)
+  }
+})
