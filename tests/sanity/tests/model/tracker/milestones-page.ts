@@ -47,11 +47,14 @@ export class MilestonesPage extends CommonTrackerPage {
     await this.buttonNewMilestoneCreate().click()
   }
 
+  milestoneLink = (milestoneName: string): Locator =>
+    this.page.locator('div.listGrid a').filter({ has: this.page.getByText(milestoneName, { exact: true }) })
+
   async openMilestoneByName (milestoneName: string): Promise<void> {
-    await this.page.locator('div.listGrid a', { hasText: milestoneName }).click()
+    await this.milestoneLink(milestoneName).click()
   }
 
   async checkMilestoneNotExist (milestoneName: string): Promise<void> {
-    await expect(this.page.locator('div.listGrid a', { hasText: milestoneName })).toHaveCount(0)
+    await expect(this.milestoneLink(milestoneName)).toHaveCount(0)
   }
 }

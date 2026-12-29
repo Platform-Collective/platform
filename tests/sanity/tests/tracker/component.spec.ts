@@ -57,11 +57,12 @@ test.describe('Tracker component tests', () => {
 
   test('Delete a component', async () => {
     const newComponent: NewComponent = {
-      name: 'Delete component test',
+      name: `Delete component test-${generateId()}`,
       description: 'Delete component test description'
     }
 
     await trackerNavigationMenuPage.openComponentsForProject('Default')
+    await componentsPage.createNewComponent(newComponent)
     await componentsPage.openComponentByName(newComponent.name)
     await componentsDetailsPage.checkComponent(newComponent)
     await componentsDetailsPage.deleteComponent()
