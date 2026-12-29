@@ -42,6 +42,8 @@
   let objectId = generateId()
 
   let progress = false
+  let saved = false
+  let sending = false
 
   let copy: string = ''
 
@@ -67,25 +69,32 @@
   $: templateProvider !== undefined && templateProvider.set(contact.class.Contact, object)
 
   async function sendMsg(): Promise<void> {
-    await client.createDoc(
-      plugin.class.NewMessage,
-      core.space.Workspace,
-      {
-        ...obj,
-        content: markupToHtml(markupToJSON(content)),
-        attachments: attachments.length,
-        from: selectedIntegration.createdBy,
-        copy: copy
-          .split(',')
-          .map((m) => m.trim())
-          .filter((m) => m.length)
-      },
-      objectId
-    )
-    Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
-    await inboxClient.forceReadDoc(channel)
-    objectId = generateId()
-    dispatch('close')
+    if (sending) return
+    sending = true
+    try {
+      await client.createDoc(
+        plugin.class.NewMessage,
+        core.space.Workspace,
+        {
+          ...obj,
+          content: markupToHtml(markupToJSON(content)),
+          attachments: attachments.length,
+          from: selectedIntegration.createdBy,
+          copy: copy
+            .split(',')
+            .map((m) => m.trim())
+            .filter((m) => m.length)
+        },
+        objectId
+      )
+      saved = true
+      Analytics.handleEvent(GmailEvents.SentEmail, { to: channel.value })
+      await inboxClient.forceReadDoc(channel)
+      objectId = generateId()
+      dispatch('close')
+    } finally {
+      sending = false
+    }
   }
 
   const dispatch = createEventDispatcher()
@@ -143,6 +152,7 @@
   const query = createQuery()
 
   async function removeAttachment(attachment: Attachment): Promise<void> {
+    if (saved || sending) return
     const deleteFile = await getResource(attachmentP.helper.DeleteFile)
     await client.removeCollection(
       attachment._class,
@@ -213,7 +223,7 @@
     <Button
       label={plugin.string.Send}
       kind={'primary'}
-      disabled={progress || isEmptyMarkup(content)}
+      disabled={sending || progress || isEmptyMarkup(content)}
       on:click={sendMsg}
     />
   </div>
@@ -225,7 +235,7 @@
         <AttachmentPresenter
           value={attachment}
           showPreview
-          removable
+          removable={!saved && !sending}
           on:remove={(result) => {
             if (result !== undefined) removeAttachment(attachment)
           }}
