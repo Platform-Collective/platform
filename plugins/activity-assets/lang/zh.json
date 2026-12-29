@@ -1,5 +1,9 @@
 {
   "string": {
+    "ChangesShow": "{count, plural, =1 {# change – show} other {# changes – show}}",
+    "ChangesHide": "{count, plural, =1 {# change – hide} other {# changes – hide}}",
+    "ExpandAllChanges": "Expand all changes",
+    "CollapseAllChanges": "Collapse all changes",
     "Activity": "活动",
     "Added": "添加了",
     "All": "全部",

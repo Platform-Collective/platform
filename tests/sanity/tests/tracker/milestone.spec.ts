@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { generateId, PlatformSetting, PlatformURI } from '../utils'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
 import { MilestonesPage } from '../model/tracker/milestones-page'
@@ -34,7 +34,7 @@ test.describe('Tracker milestone tests', () => {
     await milestonesDetailsPage.checkIssue(newMilestone)
   })
 
-  test('Edit a Milestone', async () => {
+  test('Edit a Milestone', async ({ page }) => {
     const commentText = 'Edit Milestone comment'
     const editMilestone: NewMilestone = {
       name: 'Edit Milestone',
@@ -48,6 +48,9 @@ test.describe('Tracker milestone tests', () => {
     await milestonesDetailsPage.checkIssue(editMilestone)
     await milestonesDetailsPage.addComment(commentText)
     await milestonesDetailsPage.checkCommentExist(commentText)
+    const changes = page.getByTestId('activity-change-run-toggle')
+    await changes.click()
+    await expect(changes).toHaveAttribute('aria-expanded', 'true')
     await milestonesDetailsPage.checkActivityContentExist(`New milestone: ${editMilestone.name}`)
     await milestonesDetailsPage.checkActivityContentExist(`Status set to ${editMilestone.status}`)
     await milestonesDetailsPage.checkActivityExist('changed description at')

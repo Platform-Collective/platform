@@ -20,6 +20,10 @@ import { mergeIds } from '@hcengineering/platform'
 export default mergeIds(activityId, activity, {
   string: {
     All: '' as IntlString,
+    ChangesShow: '' as IntlString,
+    ChangesHide: '' as IntlString,
+    ExpandAllChanges: '' as IntlString,
+    CollapseAllChanges: '' as IntlString,
     CollectionUpdated: '' as IntlString,
     DocAdded: '' as IntlString,
     DocCreated: '' as IntlString,
