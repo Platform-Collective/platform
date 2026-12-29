@@ -68,6 +68,7 @@ export { default as TextEditor } from './components/TextEditor.svelte'
 export { default as TableOfContents } from './components/toc/TableOfContents.svelte'
 export { default as TableOfContentsContent } from './components/toc/TableOfContentsContent.svelte'
 export type { EditorKitOptions } from './kits/editor-kit'
+export type { InlineCommandId } from './components/extensions'
 export * from './utils'
 export * from './components/editor-context'
 

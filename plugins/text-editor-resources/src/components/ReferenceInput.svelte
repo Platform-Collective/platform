@@ -64,7 +64,7 @@
   export let kitOptions: Partial<EditorKitOptions> = {}
   export let onKeyDown: ((view: EditorView, event: KeyboardEvent) => boolean) | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ message: Markup, blur: void, focus: void }>()
   const buttonSize = 'medium'
 
   let editor: TextEditor | undefined = undefined
@@ -308,9 +308,11 @@
     gap: 0.25rem 0.5rem;
     padding: 0.325rem 0.75rem;
 
+    // The global single-row grid does not wrap inside narrow composers.
     .buttons-group {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       min-width: 0;
     }
 
