@@ -39,9 +39,11 @@ import core, {
   type SessionData,
   type Space,
   type Tx,
+  type TxCreateDoc,
+  type TxCUD,
   TxFactory
 } from '@hcengineering/core'
-import contact, { type ChannelProvider } from '@hcengineering/contact'
+import contact, { AvatarType, type Channel, type ChannelProvider, type Person } from '@hcengineering/contact'
 import type { PipelineContext, TxMiddlewareResult } from '@hcengineering/server-core'
 import { GuestPermissionsMiddleware } from '../guestPermissions'
 
@@ -178,6 +180,140 @@ describe('GuestPermissionsMiddleware', () => {
 
   // ─── User contact mutability ────────────────────────────────────────────────
   describe('user contact mutability', () => {
+    function candidateBatch (
+      account: Account,
+      personId = generateId<Person>()
+    ): {
+      factory: TxFactory
+      person: TxCUD<Doc>
+      candidate: TxCUD<Doc>
+      email: TxCreateDoc<Channel>
+      personId: Ref<Person>
+    } {
+      const factory = new TxFactory(account.primarySocialId)
+      const person = factory.createTxCreateDoc(
+        contact.class.Person,
+        contact.space.Contacts,
+        { name: 'Candidate', avatarType: AvatarType.COLOR },
+        personId
+      )
+      const candidate = factory.createTxMixin(
+        personId,
+        contact.class.Person,
+        contact.space.Contacts,
+        'recruit:mixin:Candidate' as Ref<Class<Doc>>,
+        {}
+      )
+      const email = factory.createTxCreateDoc(contact.class.Channel, contact.space.Contacts, {
+        attachedTo: personId,
+        attachedToClass: contact.class.Person,
+        collection: 'channels',
+        provider: 'contact:channelProvider:Email' as Ref<ChannelProvider>,
+        value: 'candidate@example.com'
+      })
+      return { factory, person, candidate, email, personId }
+    }
+
+    it('allows a user to create a candidate with email in one conditional transaction', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, candidate, email } = candidateBatch(account)
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person, candidate, email], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).resolves.toBeDefined()
+    })
+
+    it('forbids an employee mixin on a newly created foreign person', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, personId } = candidateBatch(account)
+      const employee = factory.createTxMixin(
+        personId,
+        contact.class.Person,
+        contact.space.Contacts,
+        contact.mixin.Employee,
+        { active: true }
+      )
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person, employee], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('forbids a create with an existing person ID before a later update', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, personId } = candidateBatch(account)
+      const update = factory.createTxUpdateDoc(contact.class.Person, contact.space.Contacts, personId, {})
+      const mw = makeMiddleware(async (_ctx, _class, query) =>
+        _class === contact.class.Person && '_id' in query && query._id === personId
+          ? [makePersonDoc(personId, generateId() as unknown as Account['uuid'])]
+          : []
+      )
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person, update], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('forbids a channel on another employee even when the batch creates a person', async () => {
+      const account = makeAccount(AccountRole.User)
+      const otherId = generateId()
+      const { factory, person, email } = candidateBatch(account)
+      email.attributes.attachedTo = otherId
+      const mw = makeMiddleware(async (_ctx, _class, query) =>
+        _class === contact.class.Person && '_id' in query && query._id === otherId
+          ? [makePersonDoc(otherId, generateId() as unknown as Account['uuid'])]
+          : []
+      )
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person, email], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('forbids a mixin before creating its person in the same batch', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, candidate } = candidateBatch(account)
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [candidate, person], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('forbids a channel before creating its person in the same batch', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, email } = candidateBatch(account)
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [email, person], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
+    it('does not share new persons between separate conditional transactions', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, email } = candidateBatch(account)
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const create = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person], undefined)
+      const addEmail = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [email], undefined)
+      await expect(mw.tx(makeCtx(account), [create, addEmail])).rejects.toThrow()
+    })
+
+    it('does not use a person removed earlier in the batch for a channel', async () => {
+      const account = makeAccount(AccountRole.User)
+      const { factory, person, email, personId } = candidateBatch(account)
+      const remove = factory.createTxRemoveDoc(contact.class.Person, contact.space.Contacts, personId)
+      const mw = makeMiddleware(async () => [])
+      patchContactHierarchy(mw)
+
+      const tx = factory.createTxApplyIf(core.space.Tx, undefined, [], [], [person, remove, email], undefined)
+      await expect(mw.tx(makeCtx(account), [tx])).rejects.toThrow()
+    })
+
     it('forbids a user from updating another employee person', async () => {
       const otherPersonId = generateId()
       const account = makeAccount(AccountRole.User)
