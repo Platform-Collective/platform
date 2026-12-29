@@ -155,8 +155,8 @@ body {
   font-size: var(--body-font-size);
   color: var(--content-color);
   background-color: var(--theme-bg-color);
-  user-select: none;
-  -webkit-user-select: none;
+  user-select: text;
+  -webkit-user-select: text;
 
   --status-bar-height: 36px;
   --status-bar-normal-height: 36px;

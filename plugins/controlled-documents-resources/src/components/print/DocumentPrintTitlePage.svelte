@@ -125,8 +125,8 @@
     font-weight: 500;
     font-size: $font-size;
     color: var(--theme-caption-color);
-    -webkit-user-select: none;
-    user-select: none;
+    -webkit-user-select: text;
+    user-select: text;
     width: 10rem;
     flex: 0 0 auto;
   }
