@@ -13,6 +13,9 @@
     "BitrixImport": "与 Bitrix 同步",
     "AddMapping": "添加实体映射",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "已处理: {processed}/{total}",
+    "SyncSummary": "已同步: {synchronized} · 失败: {failed}",
+    "SyncPartial": "部分导入 · 已同步: {synchronized} · 失败: {failed}",
     "ConfigDescription": "Bitrix 24 集成扩展"
   }
 }

@@ -33,7 +33,10 @@ export default mergeIds(bitrixId, bitrix, {
     FieldMapping: '' as IntlString,
     AddField: '' as IntlString,
     Attribute: '' as IntlString,
-    MapField: '' as IntlString
+    MapField: '' as IntlString,
+    SyncProgress: '' as IntlString,
+    SyncSummary: '' as IntlString,
+    SyncPartial: '' as IntlString
   },
   component: {
     BitrixIcon: '' as AnyComponent

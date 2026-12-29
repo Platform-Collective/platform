@@ -13,6 +13,9 @@
     "BitrixImport": "Synchronize with Bitrix",
     "AddMapping": "Добавить отображение",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "Обработано: {processed}/{total}",
+    "SyncSummary": "Синхронизировано: {synchronized} · Ошибки: {failed}",
+    "SyncPartial": "Частичный импорт · Синхронизировано: {synchronized} · Ошибки: {failed}",
     "ConfigDescription": "Extension for Bitrix 24 integration"
   }
 }

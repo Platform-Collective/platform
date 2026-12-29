@@ -13,6 +13,9 @@
     "BitrixImport": "Synchronizuj z Bitrix24",
     "AddMapping": "Dodaj mapowanie podmiotów",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "Przetworzono: {processed}/{total}",
+    "SyncSummary": "Zsynchronizowano: {synchronized} · Niepowodzenia: {failed}",
+    "SyncPartial": "Częściowy import · Zsynchronizowano: {synchronized} · Niepowodzenia: {failed}",
     "ConfigDescription": "Rozszerzenie do integracji z Bitrix24"
   }
 }

@@ -13,6 +13,9 @@
     "BitrixImport": "Bitrix と同期",
     "AddMapping": "エンティティマッピングを追加",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "処理済み: {processed}/{total}",
+    "SyncSummary": "同期済み: {synchronized} · 失敗: {failed}",
+    "SyncPartial": "部分インポート · 同期済み: {synchronized} · 失敗: {failed}",
     "ConfigDescription": "Bitrix 24 との連携のための拡張機能"
   }
 }

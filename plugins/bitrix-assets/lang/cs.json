@@ -13,6 +13,9 @@
     "BitrixImport": "Synchronizovat s Bitrix",
     "AddMapping": "Přidat mapování entit",
     "ConfigLabel": "Bitrix24",
+    "SyncProgress": "Zpracováno: {processed}/{total}",
+    "SyncSummary": "Synchronizováno: {synchronized} · Nezdařilo se: {failed}",
+    "SyncPartial": "Částečný import · Synchronizováno: {synchronized} · Nezdařilo se: {failed}",
     "ConfigDescription": "Rozšíření pro integraci s Bitrix 24"
   }
 }
