@@ -150,9 +150,13 @@ export class LiveQueries {
 
     if (exists !== undefined) {
       if (this.unsubscribed.has(exists.id)) {
-        this.unsubscribed.delete(exists.id)
-        exists.setCallback(callback)
-        return exists
+        if (exists instanceof MessagesQuery && exists.isRefreshFailed()) {
+          this.unsubscribe(exists.id)
+        } else {
+          this.unsubscribed.delete(exists.id)
+          exists.setCallback(callback)
+          return exists
+        }
       } else {
         const result = exists.copyResult()
 

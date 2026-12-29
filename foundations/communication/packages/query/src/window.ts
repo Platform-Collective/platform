@@ -23,7 +23,8 @@ export class WindowImpl<T> implements Window<T> {
     private readonly total: number,
     private readonly isTail: boolean,
     private readonly isHead: boolean,
-    private readonly query: PagedQuery<T>
+    private readonly query: PagedQuery<T>,
+    private readonly isFailed: boolean = false
   ) {}
 
   getResult (): T[] {
@@ -50,5 +51,9 @@ export class WindowImpl<T> implements Window<T> {
 
   hasPrevPage (): boolean {
     return !this.isHead
+  }
+
+  hasError (): boolean {
+    return this.isFailed
   }
 }
