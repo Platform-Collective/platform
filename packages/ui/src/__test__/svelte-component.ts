@@ -32,9 +32,9 @@ export function componentRuntime (): {
     cache.set(filename, module)
     if (filename.endsWith('.svelte')) {
       source = source.replace(
-        /<script lang="ts">([\s\S]*?)<\/script>/,
-        (_, script: string) =>
-          `<script>${
+        /<script( context="module")? lang="ts">([\s\S]*?)<\/script>/g,
+        (_, context: string | undefined, script: string) =>
+          `<script${context ?? ''}>${
             transpileModule(script, {
               compilerOptions: {
                 ...options,
