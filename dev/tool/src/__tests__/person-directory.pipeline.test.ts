@@ -27,21 +27,22 @@ import {
 
 jest.mock('@hcengineering/server-token', () => ({ generateToken: () => 'synthetic' }))
 
-const scenarios = [process.env.PERSON_SEARCH_POSTGRES_URL, process.env.PERSON_SEARCH_MONGO_URL].filter(
-  (url): url is string => url !== undefined && url.length > 0
-)
-const suite = scenarios.length === 0 ? describe.skip : describe
+const scenarios = [
+  { postgres: true, url: process.env.POSTGRES_URL },
+  { postgres: false, url: process.env.MONGO_URL }
+]
 const memberId = '00000000-0000-4000-8000-000000000001' as AccountUuid
 
 function account (uuid: AccountUuid, primarySocialId: PersonId, role: AccountRole): Account {
   return { uuid, primarySocialId, role, socialIds: [primarySocialId], fullSocialIds: [] }
 }
 
-suite('person directory through the production pipeline', () => {
-  for (const url of scenarios) {
-    const postgres = url.startsWith('postgresql:')
+describe('person directory through the production pipeline', () => {
+  for (const { postgres, url } of scenarios) {
     const backend = postgres ? 'PostgreSQL' : 'MongoDB'
-    it(`finds stored names only in readable spaces on ${backend}`, async () => {
+    const run = url === undefined || url === '' ? it.skip : it
+    run(`finds stored names only in readable spaces on ${backend}`, async () => {
+      if (url === undefined || url === '') return
       const prefix = postgres ? 'postgresql' : 'mongodb'
       registerAdapterFactory(prefix, postgres ? createPostgresAdapter : createMongoAdapter, false)
       registerTxAdapterFactory(prefix, postgres ? createPostgresTxAdapter : createMongoTxAdapter, false)
