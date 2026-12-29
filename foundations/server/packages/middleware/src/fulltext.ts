@@ -225,7 +225,7 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
       return await this.findByStoredName(
         ctx,
         _class,
-        { ...mainQuery, _id },
+        _id === undefined ? mainQuery : { ...mainQuery, _id },
         $personName,
         Array.from(new Set(resultIds)),
         score,
