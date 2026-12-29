@@ -17,23 +17,33 @@
   import core, { Doc, Ref, Space, AccountRole, getCurrentAccount, hasAccountRole } from '@hcengineering/core'
   import { IntlString, getResource } from '@hcengineering/platform'
   import preference from '@hcengineering/preference'
-  import { getClient } from '@hcengineering/presentation'
+  import { createQuery, getClient } from '@hcengineering/presentation'
   import {
     Action,
     AnyComponent,
     IconAdd,
+    IconFolder,
     IconSearch,
     getCurrentResolvedLocation,
     navigate,
     showPopup
   } from '@hcengineering/ui'
   import { TreeNode } from '@hcengineering/view-resources'
-  import { SpacesNavModel } from '@hcengineering/workbench'
-  import { createEventDispatcher } from 'svelte'
+  import workbench, {
+    indexProjectFolders,
+    PROJECT_FOLDERS_CONFIGURATION,
+    type ProjectFolder,
+    type ProjectFolderTree,
+    type SpacesNavModel
+  } from '@hcengineering/workbench'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
+  import { writable } from 'svelte/store'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
   import { DocNotifyContext, InboxNotification } from '@hcengineering/notification'
 
   import plugin from '../../plugin'
+  import { placeVisibleProjects, watchProjectFolders } from '../../project-folders'
+  import ProjectFolderBranch from './ProjectFolderBranch.svelte'
   import TreeSeparator from './TreeSeparator.svelte'
   import SpacesNavItem from './SpacesNavItem.svelte'
 
@@ -47,7 +57,7 @@
   export let separate: boolean = false
 
   const client = getClient()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ open: undefined }>()
 
   const addSpace = (addSpaceLabel: IntlString, createComponent: AnyComponent): Action => ({
     label: addSpaceLabel,
@@ -70,14 +80,72 @@
     }
   }
 
-  const starSpace: Action = {
-    label: preference.string.Star,
-    icon: preference.icon.Star,
-    action: async (_id: Ref<Space>): Promise<void> => {
-      await client.createDoc(preference.class.SpacePreference, core.space.Workspace, {
-        attachedTo: _id
-      })
+  let projectFolders: ProjectFolderTree | null = null
+
+  const configurationQuery = createQuery()
+  onMount(() => {
+    if (model.projectFolders === undefined || !hasAccountRole(getCurrentAccount(), AccountRole.User)) return
+    let stop: (() => void) | undefined
+    configurationQuery.query(core.class.PluginConfiguration, { _id: PROJECT_FOLDERS_CONFIGURATION }, ([config]) => {
+      if (config?.enabled === true) {
+        stop ??= watchProjectFolders(client, (tree) => {
+          projectFolders = tree
+        })
+      } else {
+        stop?.()
+        stop = undefined
+        projectFolders = null
+      }
+    })
+    return () => {
+      stop?.()
     }
+  })
+
+  function getFolderActions(id: Ref<ProjectFolder>): Promise<Action[]> {
+    const config = model.projectFolders
+    if (config === undefined || projectFolders?.canManage !== true) return Promise.resolve([])
+    return Promise.resolve([
+      {
+        label: config.createLabel,
+        icon: IconAdd,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.editor, { initialParent: id }, 'top')
+        }
+      },
+      {
+        label: config.editLabel,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.editor, { folderId: id }, 'top')
+        }
+      }
+    ])
+  }
+
+  function spaceActions(space: Space, tree: ProjectFolderTree | null): Action[] {
+    const starSpace: Action = {
+      label: preference.string.Star,
+      icon: preference.icon.Star,
+      action: async () => {
+        await client.createDoc(preference.class.SpacePreference, core.space.Workspace, {
+          attachedTo: space._id
+        })
+      }
+    }
+    const config = model.projectFolders
+    if (config === undefined || tree?.canManage !== true || tree.folders.length === 0) return [starSpace]
+    return [
+      starSpace,
+      {
+        label: config.placementLabel,
+        action: async () => {
+          dispatch('open')
+          showPopup(config.placement, { project: space }, 'top')
+        }
+      }
+    ]
   }
 
   const inboxClient = InboxNotificationsClientImpl.getClient()
@@ -100,7 +168,7 @@
     return inboxNotifications.filter(({ isViewed }) => !isViewed).length > 0
   }
 
-  function getParentActions(): Action[] {
+  function getParentActions(tree: ProjectFolderTree | null): Action[] {
     const result = hasSpaceBrowser ? [browseSpaces] : []
     if (
       hasAccountRole(getCurrentAccount(), AccountRole.User) &&
@@ -109,36 +177,45 @@
     ) {
       result.push(addSpace(model.addSpaceLabel, model.createComponent))
     }
+    const folderConfig = model.projectFolders
+    if (tree?.canManage === true && folderConfig !== undefined) {
+      result.push({ ...addSpace(folderConfig.createLabel, folderConfig.editor), icon: IconFolder, inline: true })
+    }
     return result
   }
 
-  let visibleIf: ((space: Space) => Promise<boolean>) | undefined
+  const filteredSpaces = writable<Space[]>([])
+  let filterGeneration = 0
 
-  $: if (model.visibleIf) {
-    getResource(model.visibleIf).then((r) => {
-      visibleIf = r
-    })
-  }
+  onDestroy(() => {
+    filterGeneration++
+  })
 
-  let filteredSpaces: Space[] = []
-
-  async function updateSpaces(spaces: Space[], visibleIf: (space: Space) => Promise<boolean>): Promise<void> {
-    const result: Space[] = []
-    for (const s of spaces) {
-      if (await visibleIf(s)) {
-        result.push(s)
-      }
+  async function updateSpaces(spaces: Space[], rule: SpacesNavModel['visibleIf']): Promise<void> {
+    const generation = ++filterGeneration
+    if (rule === undefined) {
+      filteredSpaces.set(spaces)
+      return
     }
-    filteredSpaces = result
+
+    try {
+      const visibleIf = await getResource(rule)
+      const result: Space[] = []
+      for (const space of spaces) {
+        if (generation !== filterGeneration) return
+        if (await visibleIf(space)) result.push(space)
+      }
+      if (generation === filterGeneration) filteredSpaces.set(result)
+    } catch {
+      if (generation === filterGeneration) filteredSpaces.set([])
+    }
   }
 
-  $: if (visibleIf) {
-    updateSpaces(spaces, visibleIf)
-  } else {
-    filteredSpaces = spaces
-  }
-  $: visibleSpace = filteredSpaces.find((fs) => fs._id === currentSpace)
-  $: empty = filteredSpaces.length === 0 || filteredSpaces === undefined
+  $: void updateSpaces(spaces, model.visibleIf)
+  $: visibleSpace = $filteredSpaces.find((fs) => fs._id === currentSpace)
+  $: folderChildren = indexProjectFolders(projectFolders?.folders ?? [])
+  $: folderProjects = projectFolders === null ? new Map() : placeVisibleProjects(projectFolders, $filteredSpaces)
+  $: empty = $filteredSpaces.length === 0 && (projectFolders?.folders.length ?? 0) === 0
   $: visible =
     visibleSpace !== undefined &&
     (currentSpecial !== undefined || currentFragment !== undefined || currentFragment !== '') &&
@@ -149,25 +226,49 @@
 <TreeNode
   _id={'tree-' + model.id}
   label={model.label}
-  actions={async () => getParentActions()}
+  actions={async () => getParentActions(projectFolders)}
   highlighted={visible}
   isFold={!empty}
   {empty}
   {visible}
 >
-  {#each filteredSpaces as space, i (space._id)}
-    {#if separate && model.specials && i !== 0}<TreeSeparator line />{/if}
-    <SpacesNavItem
-      {model}
-      {space}
-      {currentSpace}
-      {currentSpecial}
-      {currentFragment}
-      {deselect}
-      isChanged={isChanged(space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
-      spaceActions={[starSpace]}
-    />
-  {/each}
+  {#if projectFolders !== null && projectFolders.folders.length > 0}
+    <ProjectFolderBranch
+      children={folderChildren}
+      projects={folderProjects}
+      unassigned={projectFolders.unassigned}
+      unassignedLabel={workbench.string.UnassignedProjects}
+      canManage={projectFolders.canManage}
+      actions={getFolderActions}
+      let:entry
+    >
+      <SpacesNavItem
+        {model}
+        space={entry.space}
+        shortcutId={entry.shortcutId}
+        {currentSpace}
+        {currentSpecial}
+        {currentFragment}
+        {deselect}
+        isChanged={isChanged(entry.space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
+        spaceActions={spaceActions(entry.space, projectFolders)}
+      />
+    </ProjectFolderBranch>
+  {:else}
+    {#each $filteredSpaces as space, i (space._id)}
+      {#if separate && model.specials && i !== 0}<TreeSeparator line />{/if}
+      <SpacesNavItem
+        {model}
+        {space}
+        {currentSpace}
+        {currentSpecial}
+        {currentFragment}
+        {deselect}
+        isChanged={isChanged(space, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
+        spaceActions={spaceActions(space, projectFolders)}
+      />
+    {/each}
+  {/if}
 
   <svelte:fragment slot="visible">
     {#if visibleSpace}
@@ -179,7 +280,7 @@
         {currentFragment}
         {deselect}
         isChanged={isChanged(visibleSpace, $notifyContextByDocStore, $inboxNotificationsByContextStore)}
-        spaceActions={[starSpace]}
+        spaceActions={spaceActions(visibleSpace, projectFolders)}
         forciblyCollapsed
       />
     {/if}

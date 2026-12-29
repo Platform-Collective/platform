@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { PlatformSetting, PlatformURI } from '../utils'
 import { TrackerNavigationMenuPage } from '../model/tracker/tracker-navigation-menu-page'
 import { NewProjectPage } from '../model/tracker/new-project-page'
@@ -25,7 +25,7 @@ test.describe('Tracker Projects tests', () => {
     await (await page.goto(`${PlatformURI}/workbench/sanity-ws`))?.finished()
   })
 
-  test('User can create project', async () => {
+  test('User can create project', async ({ page }) => {
     const projectId = generateProjectId()
     const newProjectData: NewProject = {
       title: `NewProject-${projectId}`,
@@ -35,6 +35,18 @@ test.describe('Tracker Projects tests', () => {
       defaultAssigneeForIssues: 'Dirak Kainin',
       defaultIssueStatus: 'In Progress'
     }
+
+    await test.step('User can open the separate folder editor', async () => {
+      await trackerNavigationMenuPage.yourProjectsHeader().hover()
+      const createFolderButton = trackerNavigationMenuPage.createProjectFolderButton()
+      await expect(createFolderButton).toBeVisible()
+      await expect(trackerNavigationMenuPage.createProjectButton()).toBeVisible()
+      await createFolderButton.click()
+      const folderName = page.getByPlaceholder('Folder name', { exact: true })
+      await expect(folderName).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(folderName).toBeHidden()
+    })
 
     await test.step('User create project', async () => {
       await trackerNavigationMenuPage.checkProjectNotExist(newProjectData.title)

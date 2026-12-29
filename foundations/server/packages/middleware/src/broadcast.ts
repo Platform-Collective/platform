@@ -46,7 +46,11 @@ export class BroadcastMiddleware extends BaseMiddleware implements Middleware {
     readonly broadcast: BroadcastOps
   ) {
     super(context, next)
-    context.broadcastEvent = (ctx, tx) => this.doBroadcast(ctx, tx)
+    context.broadcastEvent = async (ctx, tx, target) => {
+      // One delivery for all accounts, so sessions are scanned once.
+      if (target !== undefined) this.broadcast.broadcast(ctx, tx, target)
+      else await this.doBroadcast(ctx, tx)
+    }
   }
 
   static create (broadcast: BroadcastOps): MiddlewareCreator {

@@ -86,3 +86,5 @@ export default async (): Promise<Resources> => ({
     CloseCurrentTab: closeCurrentTab
   }
 })
+
+export { refreshProjectFolders, watchProjectFolders } from './project-folders'

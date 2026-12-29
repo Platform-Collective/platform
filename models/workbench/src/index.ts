@@ -35,7 +35,10 @@ import type {
 import { type AnyComponent } from '@hcengineering/ui/src/types'
 import presentation from '@hcengineering/model-presentation'
 
+import type { Plugin } from '@hcengineering/platform'
+import { PROJECT_FOLDERS_CONFIGURATION } from '@hcengineering/workbench'
 import workbench from './plugin'
+import { TFolderProjectPlacement, TFolderProjectReference, TProjectFolder } from './project-folders'
 
 export { workbenchId } from '@hcengineering/workbench'
 export { workbenchOperation } from './migration'
@@ -107,6 +110,9 @@ export class TWorkbenchTab extends TPreference implements WorkbenchTab {
 
 export function createModel (builder: Builder): void {
   builder.createModel(
+    TProjectFolder,
+    TFolderProjectPlacement,
+    TFolderProjectReference,
     TApplication,
     TSpaceView,
     THiddenApplication,
@@ -114,6 +120,19 @@ export function createModel (builder: Builder): void {
     TWidget,
     TWidgetPreference,
     TWorkbenchTab
+  )
+
+  builder.createDoc(
+    core.class.PluginConfiguration,
+    core.space.Model,
+    {
+      pluginId: 'project-folders' as Plugin,
+      transactions: [],
+      label: workbench.string.SharedProjectFolders,
+      enabled: false,
+      beta: false
+    },
+    PROJECT_FOLDERS_CONFIGURATION
   )
 
   builder.mixin(workbench.class.WorkbenchTab, core.class.Class, core.mixin.TxAccessLevel, {

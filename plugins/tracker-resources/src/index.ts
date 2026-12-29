@@ -175,6 +175,8 @@ import TimeSpendReportPopup from './components/issues/timereport/TimeSpendReport
 import IssueStatistics from './components/milestones/IssueStatistics.svelte'
 import MilestoneFilter from './components/milestones/MilestoneFilter.svelte'
 import MilestoneRefPresenter from './components/milestones/MilestoneRefPresenter.svelte'
+import EditProjectFolder from './components/projects/EditProjectFolder.svelte'
+import MoveProjectToFolder from './components/projects/MoveProjectToFolder.svelte'
 import CreateProject from './components/projects/CreateProject.svelte'
 import ProjectPresenter from './components/projects/ProjectPresenter.svelte'
 import ProjectSpacePresenter from './components/projects/ProjectSpacePresenter.svelte'
@@ -500,6 +502,8 @@ export default async (): Promise<Resources> => ({
     EditIssueTemplate,
     TemplateEstimationEditor,
     CreateProject,
+    EditProjectFolder,
+    MoveProjectToFolder,
     ProjectPresenter,
     ProjectSpacePresenter,
     IssueStatistics,

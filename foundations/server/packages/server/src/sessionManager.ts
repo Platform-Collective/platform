@@ -939,16 +939,15 @@ export class TSessionManager implements SessionManager {
     if (ws.maintenance) {
       return
     }
-    if (target !== undefined && !Array.isArray(target)) {
-      target = [target]
-    }
+    const included = target === undefined ? undefined : new Set(Array.isArray(target) ? target : [target])
+    const excluded = new Set(exclude)
     ctx = ctx.newChild('📬 broadcast-all', {})
     const sessions = [...ws.sessions.values()].filter((it) => {
       if (it === undefined) {
         return false
       }
       const tt = it.session.getUser()
-      return (target === undefined && !(exclude ?? []).includes(tt)) || (target?.includes(tt) ?? false)
+      return included?.has(tt) ?? !excluded.has(tt)
     })
     function send (): void {
       const promises: Promise<void>[] = []

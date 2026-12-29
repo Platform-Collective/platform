@@ -7,6 +7,7 @@ import { getResource, setMetadata, type Resource } from '@hcengineering/platform
 import presentation, { refreshClient, refreshCommunicationClient } from '@hcengineering/presentation'
 
 import { connect, disconnect } from '../connect'
+import { reloadProjectFolders } from '../project-folders'
 
 const mockAccountSelectWorkspace = jest.fn()
 const mockGetAccountClient = jest.fn((_url?: string, _token?: string, _retryTimeoutMs?: number) => ({
@@ -118,6 +119,7 @@ jest.mock('@hcengineering/workbench', () => ({ WorkbenchEvents: { Connect: 'conn
 jest.mock('@hcengineering/view-resources', () => ({ allowGuestSignUpStore: { set: jest.fn() } }), { virtual: true })
 jest.mock('svelte/store', () => ({ writable: () => ({ set: jest.fn() }) }))
 jest.mock('../plugin', () => ({ __esModule: true, default: { event: { NotifyConnection: 'connected' } } }))
+jest.mock('../project-folders', () => ({ reloadProjectFolders: jest.fn() }))
 jest.mock('../utils', () => ({}))
 
 async function never<T> (): Promise<T> {
@@ -193,6 +195,13 @@ describe('workspace endpoint revalidation', () => {
     expect(selectWorkspace).toHaveBeenCalledTimes(1)
     expect(mockAccountSelectWorkspace).not.toHaveBeenCalled()
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it.each(reconnectEvents)('loads project folders again on event %s', async (event) => {
+    jest.mocked(reloadProjectFolders).mockClear()
+    await options.onConnect?.(event, 'session', undefined)
+    expect(reloadProjectFolders).toHaveBeenCalledTimes(1)
+    await flush()
   })
 
   it.each(reconnectEvents)('does not wait for the account service before refreshing on event %s', async (event) => {
