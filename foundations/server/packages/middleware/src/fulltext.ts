@@ -286,7 +286,8 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
     }
 
     // Fetch ranked candidates through storage before limiting, so inaccessible hits cannot consume a page.
-    const sort = { ...options?.sort } as SortingQuery<T>
+    const sort: SortingQuery<T> = {}
+    Object.assign(sort, options?.sort)
     delete sort['#score']
     const indexed =
       indexedIds.length === 0
