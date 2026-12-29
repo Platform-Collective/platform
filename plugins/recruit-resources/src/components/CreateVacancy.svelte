@@ -218,6 +218,7 @@
       rank: '',
       comments: 0,
       subIssues: 0,
+      startDate: null,
       dueDate: null,
       parents: [],
       reportedTime: 0,

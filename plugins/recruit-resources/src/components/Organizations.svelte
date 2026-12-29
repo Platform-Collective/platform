@@ -15,6 +15,7 @@
 <script lang="ts">
   import { Organization } from '@hcengineering/contact'
   import core, { Doc, DocumentQuery, Ref, WithLookup } from '@hcengineering/core'
+  import { OperationType } from '@hcengineering/export'
   import { createQuery } from '@hcengineering/presentation'
   import { Applicant, Vacancy } from '@hcengineering/recruit'
   import { Button, Component, IconAdd, Breadcrumb, Loading, SearchInput, showPopup, Header } from '@hcengineering/ui'
@@ -110,11 +111,10 @@
   }
   const applicationSorting = (a: Doc, b: Doc) =>
     (applications?.get(b._id as Ref<Organization>)?.count ?? 0) -
-      (applications?.get(a._id as Ref<Organization>)?.count ?? 0) ?? 0
+    (applications?.get(a._id as Ref<Organization>)?.count ?? 0)
 
   const vacancySorting = (a: Doc, b: Doc) =>
-    (vacancies?.get(b._id as Ref<Organization>)?.count ?? 0) -
-      (vacancies?.get(a._id as Ref<Organization>)?.count ?? 0) ?? 0
+    (vacancies?.get(b._id as Ref<Organization>)?.count ?? 0) - (vacancies?.get(a._id as Ref<Organization>)?.count ?? 0)
 
   const modifiedSorting = (a: Doc, b: Doc) =>
     (applications?.get(b._id as Ref<Organization>)?.modifiedOn ?? b.modifiedOn) -
@@ -229,19 +229,14 @@
         ],
         attributeKeyMap: { city: 'location' },
         attributeTransforms: {
+          // The export service groups the channels by provider, it has no join operation.
           channels: {
             operations: [
               {
-                type: 'group_by',
+                type: OperationType.GROUP_BY,
                 config: {
                   keyField: 'data.provider',
                   valueField: 'data.value'
-                }
-              },
-              {
-                type: 'join',
-                config: {
-                  delimiter: ', '
                 }
               }
             ]

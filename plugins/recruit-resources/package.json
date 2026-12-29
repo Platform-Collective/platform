@@ -7,6 +7,8 @@
   "scripts": {
     "build": "compile ui",
     "build:docs": "api-extractor run --local",
+    "svelte-check": "do-svelte-check",
+    "_phase:svelte-check": "do-svelte-check",
     "test": "jest --passWithNoTests --silent",
     "format": "format src",
     "build:watch": "compile ui",
@@ -70,6 +72,7 @@
     "@hcengineering/view": "workspace:^0.7.0",
     "@hcengineering/view-resources": "workspace:^0.7.0",
     "@hcengineering/workbench": "workspace:^0.7.0",
+    "@hcengineering/export": "workspace:^0.7.0",
     "@hcengineering/export-resources": "workspace:^0.7.0",
     "svelte": "^4.2.20"
   }

@@ -26313,6 +26313,9 @@ importers:
       '@hcengineering/core':
         specifier: workspace:^0.7.26
         version: link:../../foundations/core/packages/core
+      '@hcengineering/export':
+        specifier: workspace:^0.7.0
+        version: link:../export
       '@hcengineering/export-resources':
         specifier: workspace:^0.7.0
         version: link:../export-resources
