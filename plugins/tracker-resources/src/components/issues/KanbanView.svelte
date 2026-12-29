@@ -133,6 +133,7 @@
   let kanbanUI: KanbanUI
   const listProvider = new ListSelectionProvider((offset: 1 | -1 | 0, of?: Doc, dir?: SelectDirection) => {
     kanbanUI?.select(offset, of, dir)
+    return false
   })
   const selection = listProvider.selection
 

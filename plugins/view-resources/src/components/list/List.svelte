@@ -254,10 +254,9 @@
     selectedObjectIds = []
   }
 
-  export function select(offset: 2 | -2 | 1 | -1 | 0, of?: Doc, noScroll?: boolean): void {
-    if (of !== undefined || offset !== 0) {
-      listCategories?.select(offset, of, undefined, noScroll)
-    }
+  export function select(offset: 1 | -1 | 0, of?: Doc, noScroll?: boolean): boolean {
+    if (of === undefined && offset === 0) return false
+    return listCategories?.select(offset, of, undefined, noScroll) === true
   }
 
   let dragItem: {
@@ -303,15 +302,6 @@
     {listDiv}
     {compactMode}
     bind:dragItem
-    on:select={(evt) => {
-      select(0, evt.detail)
-    }}
-    on:select-next={(evt) => {
-      select(2, evt.detail)
-    }}
-    on:select-prev={(evt) => {
-      select(-2, evt.detail)
-    }}
     on:collapsed
     {resultQuery}
     {resultOptions}

@@ -41,7 +41,8 @@
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, ViewOptionModel, ViewOptions, Viewlet } from '@hcengineering/view'
   import { Analytics } from '@hcengineering/analytics'
-  import { createEventDispatcher, onDestroy } from 'svelte'
+  import { deepEqual } from 'fast-equals'
+  import { createEventDispatcher, onDestroy, tick } from 'svelte'
   import { fade } from 'svelte/transition'
   import { showMenu } from '../../actions'
   import { FocusSelection, SelectionFocusProvider, focusStore } from '../../selection'
@@ -111,7 +112,32 @@
   const defaultLimit = 20
 
   let loading = false
+  let hasReadRows = false
+  let pageRequested = false
+  let pendingSelection:
+    | {
+        row: (rows: Doc[]) => Doc | undefined
+        ready: (doc: Doc | undefined) => void
+      }
+    | undefined
+  $: rowQuery = { ...finalResultQuery, ...docKeys }
+  $: resetPending(_class, rowQuery, resultOptions, collapsed, lastLevel)
+
+  function resetPending(
+    objectClass: Ref<Class<Doc>>,
+    query: DocumentQuery<Doc>,
+    options: FindOptions<Doc>,
+    isCollapsed: boolean,
+    isLastLevel: boolean
+  ): void {
+    if (isCollapsed || !isLastLevel || !deepEqual([objectClass, query, options], lastSelectionQuery)) {
+      pendingSelection = undefined
+    }
+    lastSelectionQuery = [objectClass, query, options]
+  }
+  let lastSelectionQuery: [Ref<Class<Doc>>, DocumentQuery<Doc>, FindOptions<Doc>] | undefined
   $: initialLimit = !lastLevel ? undefined : singleCat ? singleCategoryLimit : defaultLimit
+  let limit: number | undefined
   $: limit = initialLimit
 
   $: selection = $focusStore.provider?.selection
@@ -144,13 +170,33 @@
       : resultQuery
 
   $: if (lastLevel) {
+    readRows(_class, rowQuery, resultOptions, limit ?? 200)
+  } else {
+    docsQuery.unsubscribe()
+  }
+
+  function readRows(
+    objectClass: Ref<Class<Doc>>,
+    query: DocumentQuery<Doc>,
+    options: FindOptions<Doc>,
+    requestedLimit: number
+  ): void {
     void limiter.add(async () => {
       try {
         loading = docsQuery.query(
-          _class,
-          { ...finalResultQuery, ...docKeys },
+          objectClass,
+          query,
           (res) => {
+            if (
+              objectClass !== _class ||
+              requestedLimit !== (limit ?? 200) ||
+              !deepEqual(query, rowQuery) ||
+              !deepEqual(options, resultOptions)
+            )
+              return
             items = res
+            hasReadRows = true
+            pageRequested = false
             if (
               dragHiddenId !== undefined &&
               dragSourceId === undefined &&
@@ -160,19 +206,26 @@
             }
             loading = false
             const focusDoc = items.find((it) => it._id === $focusStore.focus?._id)
-            if (focusDoc) {
-              handleRowFocused(focusDoc)
+            const pending = pendingSelection
+            if (pending === undefined) {
+              if (focusDoc !== undefined) handleRowFocused(focusDoc)
+            } else {
+              void tick().then(() => {
+                if (pendingSelection !== pending) return
+                pendingSelection = undefined
+                pending.ready(pending.row(limited))
+              })
             }
           },
-          { ...resultOptions, limit: limit ?? 200 }
+          { ...options, limit: requestedLimit }
         )
       } catch (e) {
         console.error(e)
+        pageRequested = false
+        pendingSelection = undefined
         loading = false
       }
     })
-  } else {
-    docsQuery.unsubscribe()
   }
 
   $: categoryCollapseKey = `list_collapsing_${location.pathname}_${groupPersistKey}`
@@ -497,6 +550,32 @@
 
   export function getLimited(): Doc[] {
     return limited
+  }
+
+  function loadMore(): void {
+    if (limit === undefined || pageRequested) return
+    pageRequested = true
+    limit += 50
+  }
+
+  export function requestNextPage(doc: Doc, ready: (doc: Doc | undefined) => void): boolean {
+    if (!lastLevel || collapsed || limit === undefined || limited.at(-1)?._id !== doc._id) return false
+    if (!pageRequested && (limited.length >= itemProj.length || limited.length < limit)) return false
+    pendingSelection = {
+      row: (rows) => {
+        const index = rows.findIndex((row) => row._id === doc._id)
+        return index < 0 ? undefined : rows[index + 1]
+      },
+      ready
+    }
+    loadMore()
+    return true
+  }
+
+  export function requestEdge(offset: 1 | -1, ready: (doc: Doc | undefined) => void): boolean {
+    if (!lastLevel || (!loading && hasReadRows)) return false
+    pendingSelection = { row: (rows) => rows.at(offset === 1 ? 0 : -1), ready }
+    return true
   }
 
   const listItems: ListItem[] = []

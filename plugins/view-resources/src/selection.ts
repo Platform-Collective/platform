@@ -19,7 +19,8 @@ export interface SelectionFocusProvider {
   // * If vertical, next will return item under.
   // * If horizontal, next will return item on right.
   // of - document offset from we requesting.
-  select?: (offset: 1 | -1 | 0, of?: Doc, direction?: SelectDirection, noScroll?: boolean) => void
+  // Returns true while the requested row is being loaded.
+  select?: (offset: 1 | -1 | 0, of?: Doc, direction?: SelectDirection, noScroll?: boolean) => unknown
 
   // Update documents content
   update: (docs: Doc[]) => void
@@ -136,7 +137,12 @@ export class ListSelectionProvider implements SelectionFocusProvider {
   private readonly unsubscribe: Unsubscriber[]
 
   constructor (
-    private readonly delegate: (offset: 1 | -1 | 0, of?: Doc, direction?: SelectDirection, noScroll?: boolean) => void,
+    private readonly delegate: (
+      offset: 1 | -1 | 0,
+      of?: Doc,
+      direction?: SelectDirection,
+      noScroll?: boolean
+    ) => unknown,
     autoDestroy = true
   ) {
     this.unsubscribe = [
@@ -206,8 +212,8 @@ export class ListSelectionProvider implements SelectionFocusProvider {
     })
   }
 
-  select (offset: 1 | -1 | 0, of?: Doc, direction?: SelectDirection, noScroll?: boolean): void {
-    this.delegate(offset, of, direction, noScroll)
+  select (offset: 1 | -1 | 0, of?: Doc, direction?: SelectDirection, noScroll?: boolean): unknown {
+    return this.delegate(offset, of, direction, noScroll)
   }
 
   // this is the main method that is called when docs are updated
