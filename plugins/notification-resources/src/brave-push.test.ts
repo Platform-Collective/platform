@@ -16,7 +16,8 @@ jest.mock('@hcengineering/core', () => ({
 }))
 jest.mock('@hcengineering/notification', () => ({
   class: { PushSubscription: 'subscription' },
-  metadata: { PushPublicKey: 'push-public-key' }
+  metadata: { PushPublicKey: 'push-public-key' },
+  string: {}
 }))
 jest.mock('@hcengineering/platform', () => ({
   getMetadata: () => btoa(String.fromCharCode(4, ...new Uint8Array(64)))
