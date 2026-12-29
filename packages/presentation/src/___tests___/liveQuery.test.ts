@@ -13,13 +13,22 @@
 // limitations under the License.
 //
 
-import core, { type Client, type Doc, type FindResult, setCurrentAccount } from '@hcengineering/core'
+import core, {
+  type Client,
+  type Doc,
+  type FindResult,
+  Hierarchy,
+  setCurrentAccount,
+  toFindResult
+} from '@hcengineering/core'
+import type * as QueryModule from '@hcengineering/query'
 import { createQuery, refreshClient, setClient } from '../utils'
 
 interface Subscription {
   query: Record<string, any>
   active: boolean
   onResult: (res: any) => void
+  caller?: Error
 }
 
 const mockDestroyHandlers: Array<() => void> = []
@@ -57,8 +66,14 @@ jest.mock('@hcengineering/query', () => ({
   LiveQuery: class {
     static subscriptions: Subscription[] = []
 
-    query (_class: any, query: Record<string, any>, onResult: (res: any) => void): () => void {
-      const sub: Subscription = { query, active: true, onResult }
+    query (
+      _class: any,
+      query: Record<string, any>,
+      onResult: (res: any) => void,
+      _options?: any,
+      caller?: Error
+    ): () => void {
+      const sub: Subscription = { query, active: true, onResult, caller }
       ;(this.constructor as any).subscriptions.push(sub)
       void Promise.resolve().then(() => {
         if (sub.active) onResult([{ query }])
@@ -192,5 +207,53 @@ describe('LiveQuery', () => {
     const released = subscriptions().find((it) => it.query.name === 'L1')
     released?.onResult([{ query: { name: 'L1' } }])
     expect(received).toEqual(['L1', 'L2'])
+  })
+
+  it('hands the call site of an ID constraint without a value to the subscription', async () => {
+    const q = createQuery(true)
+    function requestFromComponent (): void {
+      q.query(core.class.Doc, { _id: undefined, name: 'M' }, () => {})
+    }
+    requestFromComponent()
+    await settle()
+    const other = createQuery(true)
+    other.query(core.class.Doc, { name: 'N' }, () => {})
+    await settle()
+
+    const caller = (name: string): Error | undefined => subscriptions().find((it) => it.query.name === name)?.caller
+    expect(caller('M')?.stack).toContain('requestFromComponent')
+    expect(caller('N')).toBeUndefined()
+  })
+
+  it('keeps the callers of deferred subscriptions apart', async () => {
+    function requestFromHelper (name: string): void {
+      createQuery(true).query(core.class.Doc, { _id: undefined, name }, () => {})
+    }
+    const firstHandler = (): void => {
+      requestFromHelper('O1')
+    }
+    const secondHandler = (): void => {
+      requestFromHelper('O2')
+    }
+    firstHandler()
+    secondHandler()
+    await settle()
+
+    const { LiveQuery } = jest.requireActual<typeof QueryModule>('@hcengineering/query')
+    const hierarchy = new Hierarchy()
+    const live = new LiveQuery({ getHierarchy: () => hierarchy, findAll: async () => toFindResult([]) } as any)
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const counts = ['O1', 'O1', 'O2'].map((name) => {
+        const sub = subscriptions().find((it) => it.query.name === name)
+        live.query(core.class.Doc, sub?.query ?? {}, () => {}, undefined, sub?.caller)
+        return warn.mock.calls.length
+      })
+      expect(counts).toEqual([1, 1, 2])
+      expect(warn.mock.calls[0][0]).toContain('firstHandler')
+      expect(warn.mock.calls[1][0]).toContain('secondHandler')
+    } finally {
+      warn.mockRestore()
+    }
   })
 })

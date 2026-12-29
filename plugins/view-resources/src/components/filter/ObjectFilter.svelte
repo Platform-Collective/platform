@@ -44,7 +44,11 @@
   import view from '../../plugin'
   import { buildConfigLookup, getPresenter } from '../../utils'
   import FilterRemovedNotification from './FilterRemovedNotification.svelte'
-  import { isObjectFilterValueSelected, toggleObjectFilterValue } from './object-filter-selection'
+  import {
+    isObjectFilterValueSelected,
+    normalizeObjectFilterValues,
+    toggleObjectFilterValue
+  } from './object-filter-selection'
 
   export let filter: Filter
   export let space: Ref<Space> | undefined = undefined
@@ -126,7 +130,7 @@
       const value = getObjectValue(filter.key.key, object) ?? undefined
       targets.add(value)
     }
-    for (const object of filter.value) {
+    for (const object of normalizeObjectFilterValues(filter.value)) {
       targets.add(object)
     }
 
@@ -155,7 +159,7 @@
     }
     if (values.length !== targets.size) {
       const oldSize = filter.value.length
-      filter.value = filter.value.filter((p) => targets.has(p))
+      filter.value = normalizeObjectFilterValues(filter.value).filter((value) => targets.has(value))
       const removed = oldSize - (filter.value.length ?? 0)
       if (removed > 0) {
         onChange(filter)

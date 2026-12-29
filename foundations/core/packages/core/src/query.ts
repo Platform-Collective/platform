@@ -204,3 +204,5 @@ export function checkMixinKey<T extends Doc> (key: string, clazz: Ref<Class<T>>,
   }
   return key
 }
+
+export { hasUnrestrictedId, normalizeIdQuery, type NormalizedIdQuery } from './id-query'

@@ -1,6 +1,8 @@
 import { devices, PlaywrightTestConfig } from '@playwright/test'
 import { config as dotenvConfig } from 'dotenv'
+import { reportLiveQueryWarnings } from './live-query-warnings'
 dotenvConfig()
+reportLiveQueryWarnings()
 
 let maxFailures: number | undefined
 if (process.env.TESTS_MAX_FAILURES !== undefined) {

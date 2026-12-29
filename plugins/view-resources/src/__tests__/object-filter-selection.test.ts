@@ -1,7 +1,18 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Doc, Ref } from '@hcengineering/core'
+import type { Filter } from '@hcengineering/view'
 import { isObjectFilterValueSelected, toggleObjectFilterValue } from '../components/filter/object-filter-selection'
+import { objectInResult, objectNinResult } from '../filter'
+
+jest.mock('@hcengineering/core', () => ({}))
+jest.mock('@hcengineering/platform', () => ({}))
+jest.mock('@hcengineering/presentation', () => ({}))
+jest.mock('@hcengineering/ui', () => {
+  const { writable } = jest.requireActual('svelte/store')
+  return { resolvedLocationStore: writable({ path: [] }) }
+})
+jest.mock('../plugin', () => ({}))
 
 const doc = { _id: 'doc-1' as Ref<Doc> } as unknown as Doc
 const other = { _id: 'doc-2' as Ref<Doc> } as unknown as Doc
@@ -43,5 +54,34 @@ describe('object filter selection', () => {
     expect(isObjectFilterValueSelected(other, values)).toBe(false)
 
     expect(toggleObjectFilterValue(doc, values, true)).toEqual([undefined])
+  })
+
+  it('keeps the saved empty choice in display values when adding another document', () => {
+    const stored = JSON.stringify([doc._id, undefined])
+    const updated = toggleObjectFilterValue(other, saveAndReload([doc._id, undefined]), false)
+    expect(updated).toEqual([doc._id, undefined, other._id])
+    expect(JSON.stringify(updated.slice(0, 2))).toBe(stored)
+  })
+})
+
+describe('saved object filter queries', () => {
+  function filterFor (key: string, value: Filter['value']): Filter {
+    const filterKey = { key }
+    return { key: filterKey as Filter['key'], value, index: 0, modes: [], mode: 'in' as Filter['mode'] }
+  }
+
+  it('discards the saved empty choice in ID constraints', async () => {
+    const stored = saveAndReload([undefined, doc._id])
+    await expect(objectInResult(filterFor('_id', stored))).resolves.toEqual({ $in: [doc._id] })
+    await expect(objectInResult(filterFor('_id', [null]))).resolves.toEqual({ $in: [] })
+    await expect(objectNinResult(filterFor('_id', [null]))).resolves.toEqual({ $nin: [] })
+  })
+
+  it('sends the same empty-reference constraint before and after a JSON round-trip', async () => {
+    const current = [undefined, doc._id]
+    const stored = saveAndReload(current)
+    await expect(objectInResult(filterFor('assignee', current))).resolves.toEqual({ $in: [null, doc._id] })
+    await expect(objectInResult(filterFor('assignee', stored))).resolves.toEqual({ $in: [null, doc._id] })
+    await expect(objectNinResult(filterFor('assignee', stored))).resolves.toEqual({ $nin: [null, doc._id] })
   })
 })
