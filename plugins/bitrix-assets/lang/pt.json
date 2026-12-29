@@ -1,7 +1,7 @@
 {
   "string": {
     "BitrixTokenUrl": "URL do Token Bitrix24",
-    "Bitrix": "",
+    "Bitrix": "Bitrix24",
     "BitrixDesc": "Integração com Bitrix24",
     "Settings": "Configurar",
     "NotAllowed": "Não permitido sem direitos administrativos",

@@ -30,7 +30,7 @@
     "CreateTeamspace": "Utwórz przestrzeń zespołową",
     "EditTeamspace": "Edytuj przestrzeń zespołową",
     "NewTeamspace": "Nowa przestrzeń zespołowa",
-    "TeamspaceTitle": "Nazwa przestrzeni",
+    "TeamspaceTitle": "Nazwa przestrzeni zespołowej",
     "TeamspaceTitlePlaceholder": "Nowa przestrzeń zespołowa",
     "TeamspaceDescriptionPlaceholder": "Dodaj opis...",
     "ChooseIcon": "Wybierz ikonę",
@@ -50,7 +50,7 @@
     "SuggestMode": "Zaproponuj",
 
     "CompareTo": "Porównaj z...",
-    "Star": "Polub",
+    "Star": "Dodaj do ulubionych",
     "Unstar": "Usuń z ulubionych",
 
     "Lock": "Zablokuj",
@@ -58,7 +58,7 @@
     "Locked": "Zablokowane",
 
     "ConfigLabel": "Dokumenty",
-    "ConfigDescription": "Rozszerzenie do wspólnej edycji dokumentów",
+    "ConfigDescription": "Twórz i edytuj dokumenty wspólnie.",
 
     "Icon": "Ikona",
     "Color": "Kolor",

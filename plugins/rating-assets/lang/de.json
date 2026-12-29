@@ -1,7 +1,7 @@
 {
   "string": {
     "Rating": "Bewertung",
-    "RatingWidgetEmpty": "Noch keine markierten Dokumente. Um Elemente hier zu sehen, füge einem Dokument einen Stern hinzu (klicke auf die Stern-Reaktion bei einem Dokument).",
+    "RatingWidgetEmpty": "Noch keine markierten Dokumente. Um Elemente hier zu sehen, fügen Sie einem Dokument einen Stern hinzu (klicken Sie auf die Stern-Reaktion bei einem Dokument).",
     "RatingWidget": "Bewertungs-Widget",
     "Level": "Level",
     "MonthOps": "{month}: {ops} Vorgänge",

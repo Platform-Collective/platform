@@ -1,7 +1,7 @@
 {
   "string": {
     "BitrixTokenUrl": "Link tokenu Bitrix24",
-    "Bitrix": "",
+    "Bitrix": "Bitrix24",
     "BitrixDesc": "Integracja z Bitrix24",
     "Settings": "Konfiguruj",
     "NotAllowed": "Aby korzystać musisz posiadać uprawnienia administracyjne",
@@ -13,6 +13,6 @@
     "BitrixImport": "Synchronizuj z Bitrix24",
     "AddMapping": "Dodaj mapowanie podmiotów",
     "ConfigLabel": "Bitrix24",
-    "ConfigDescription": "Rozszerzenie do integracji z Bitrix24"
+    "ConfigDescription": "Połącz Bitrix24 z obszarem roboczym."
   }
 }

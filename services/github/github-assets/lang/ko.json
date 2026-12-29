@@ -30,7 +30,7 @@
         "PRClosedAt": "종료 시각",
         "MergeCommitSHA": "병합 커밋 SHA",
         "ConfigLabel": "GitHub",
-        "ConfigDescription": "GitHub와 양방향 동기화",
+        "ConfigDescription": "이슈와 풀 리퀘스트를 GitHub와 동기화하세요.",
         "Authorize": "{title} GitHub 앱 인증",
         "ReAuthorize": "{title} GitHub 앱 재인증",
         "PleaseAuthorizeAs": "GitHub 계정에 접근하려면 {title} GitHub 앱을 인증해 주세요.",

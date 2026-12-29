@@ -1,7 +1,7 @@
 {
   "string": {
     "BitrixTokenUrl": "Bitrix24 令牌 URL",
-    "Bitrix": "",
+    "Bitrix": "Bitrix24",
     "BitrixDesc": "Bitrix 24 集成",
     "Settings": "配置",
     "NotAllowed": "没有管理员权限不允许",

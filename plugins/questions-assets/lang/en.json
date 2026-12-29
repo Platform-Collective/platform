@@ -32,6 +32,6 @@
     "TypeQuestionOption": "Option",
     "TypeRank": "Rank",
     "ConfigLabel": "Questions",
-    "ConfigDescription": "Question and assessment authoring used by training, quizzes and surveys"
+    "ConfigDescription": "Create questions and assessments for training, quizzes and surveys."
   }
 }

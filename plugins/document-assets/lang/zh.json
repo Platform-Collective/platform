@@ -50,8 +50,8 @@
     "SuggestMode": "建议",
 
     "CompareTo": "比较...",
-    "Star": "星标",
-    "Unstar": "取消星标",
+    "Star": "添加到收藏",
+    "Unstar": "从收藏中移除",
 
     "Lock": "锁定",
     "Unlock": "解锁",

@@ -32,7 +32,7 @@
     "Status": "Status",
     "MessagesSelected": "wiadomości wybrane",
     "ConfigLabel": "Telegram",
-    "ConfigDescription": "Rozszerzenie do czytania i pisania wiadomości Telegram",
+    "ConfigDescription": "Czytaj i wysyłaj wiadomości Telegram.",
     "ConnectBotInfoStart": "Aby rozpocząć interakcję z naszym botem, po prostu otwórz",
     "ConnectBotInfoEnd": "i naciśnij \"Start\".",
     "ConnectBotError": "Wygląda na to, że połączenie nie mogło zostać automatycznie ustanowione. Spróbuj ponownie połączyć, naciskając \"Start\".",

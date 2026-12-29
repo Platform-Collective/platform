@@ -31,7 +31,7 @@
     "Members": "Members",
     "UnAssign": "Unassign",
     "ConfigLabel": "CRM",
-    "ConfigDescription": "Extension for Customer relation management",
+    "ConfigDescription": "Track sales opportunities and contacts.",
     "EditFunnel": "Edit Funnel",
     "FunnelMembers": "Members",
     "ForbidCreateFunnelPermission": "Forbid create funnel",
