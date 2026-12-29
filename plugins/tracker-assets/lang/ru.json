@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Детали",
+    "PanelSectionPlanning": "Планирование",
+    "PanelSectionDates": "Даты",
+    "PanelSectionAttributes": "Атрибуты",
     "Calendar": "Календарь",
     "ProjectsApplication": "Проекты",
     "GotoProjectsApplication": "Перейти к проектам",

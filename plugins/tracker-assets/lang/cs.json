@@ -1,5 +1,9 @@
 {
   "string": {
+    "PanelSectionDetails": "Podrobnosti",
+    "PanelSectionPlanning": "Plánování",
+    "PanelSectionDates": "Termíny",
+    "PanelSectionAttributes": "Atributy",
     "Calendar": "Kalendář",
     "ProjectsApplication": "Projekty",
     "GotoProjectsApplication": "Přejít na projekty",
