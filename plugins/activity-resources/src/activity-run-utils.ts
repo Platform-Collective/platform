@@ -46,7 +46,7 @@ function canCollapse (message: DisplayActivityMessage): message is DisplayDocUpd
   return (
     message._class === activity.class.DocUpdateMessage &&
     !changeMessages(message as DisplayDocUpdateMessage).some(
-      (part) => part.isPinned === true || (part.replies ?? 0) > 0 || (part.reactions ?? 0) > 0
+      (part) => part.action === 'create' || part.isPinned === true || (part.replies ?? 0) > 0 || (part.reactions ?? 0) > 0
     )
   )
 }
