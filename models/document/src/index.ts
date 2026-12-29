@@ -272,6 +272,13 @@ function defineTeamspace (builder: Builder): void {
 function defineDocument (builder: Builder): void {
   builder.createModel(TDocument, TDocumentSnapshot, TDefaultTeamspaceTypeData)
 
+  builder.mixin(document.class.Document, core.class.Class, core.mixin.BulkCreate, {
+    enabled: true,
+    spaceClass: document.class.Teamspace,
+    // The navigator shows a document only below a parent of the same teamspace.
+    parent: { attribute: 'parent', class: document.class.Document, root: document.ids.NoParent }
+  })
+
   builder.mixin(document.class.Document, core.class.Class, time.mixin.ItemPresenter, {
     presenter: document.component.DocumentToDoPresenter
   })

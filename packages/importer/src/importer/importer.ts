@@ -71,6 +71,7 @@ import tracker, {
 } from '@hcengineering/tracker'
 import view from '@hcengineering/view'
 import { type Props, type UnifiedUpdate, type UnifiedDoc, type UnifiedFile, type UnifiedMixin } from '../types'
+import { type BulkCreator, type BulkDocument } from './bulkCreator'
 import { type Logger } from './logger'
 import { type MarkdownPreprocessor, NoopMarkdownPreprocessor } from './preprocessor'
 import { type FileUploader } from './uploader'
@@ -279,7 +280,8 @@ export class WorkspaceImporter {
     private readonly logger: Logger,
     private readonly fileUploader: FileUploader,
     private readonly workspaceData: ImportWorkspace,
-    private readonly preprocessor: MarkdownPreprocessor = new NoopMarkdownPreprocessor()
+    private readonly preprocessor: MarkdownPreprocessor = new NoopMarkdownPreprocessor(),
+    private readonly bulkCreator?: BulkCreator
   ) {}
 
   public async performImport (): Promise<void> {
@@ -382,10 +384,66 @@ export class WorkspaceImporter {
     this.logger.log('Creating teamspace: ' + space.title)
     const teamspaceId = await this.createTeamspace(space)
     this.logger.log('Teamspace created: ' + teamspaceId)
+    if (this.bulkCreator !== undefined) {
+      const documents: Array<BulkDocument<Document>> = []
+      await this.prepareDocuments(space.docs, document.ids.NoParent, teamspaceId, documents)
+      this.logger.log('Creating documents: ' + documents.length)
+      await this.bulkCreator.createDocuments(teamspaceId, documents)
+      this.logger.log('Documents created: ' + documents.length)
+      return teamspaceId
+    }
     for (const doc of space.docs) {
       await this.createDocumentWithSubdocs(doc, document.ids.NoParent, teamspaceId)
     }
     return teamspaceId
+  }
+
+  /** Uploads the contents and collects the documents, parents first. The teamspace is new, so it has no ranks yet. */
+  private async prepareDocuments (
+    docs: ImportDocument[],
+    parentId: Ref<Document>,
+    teamspaceId: Ref<Teamspace>,
+    documents: Array<BulkDocument<Document>>
+  ): Promise<void> {
+    let rank: Document['rank'] | undefined
+    for (const doc of docs) {
+      this.logger.log('Preparing document: ' + doc.title)
+      const id = doc.id ?? generateId<Document>()
+      const content = await this.uploadDocumentContent(doc, id, teamspaceId)
+      rank = makeRank(rank, undefined)
+      const attributes = this.getDocumentData(doc, content, parentId, rank)
+      documents.push({ _id: id, class: document.class.Document, attributes })
+      await this.prepareDocuments(doc.subdocs, id, teamspaceId, documents)
+    }
+  }
+
+  private async uploadDocumentContent (
+    doc: ImportDocument,
+    id: Ref<Document>,
+    teamspaceId: Ref<Teamspace>
+  ): Promise<Ref<PlatformBlob>> {
+    const content = await doc.descrProvider()
+    const collabId = makeCollabId(document.class.Document, id, 'content')
+    return await this.createCollaborativeContent(id, collabId, content, teamspaceId)
+  }
+
+  private getDocumentData (
+    doc: ImportDocument,
+    content: Ref<PlatformBlob>,
+    parent: Ref<Document>,
+    rank: Document['rank']
+  ): Data<Document> {
+    return {
+      title: doc.title,
+      content,
+      parent,
+      attachments: 0,
+      embeddings: 0,
+      labels: 0,
+      comments: 0,
+      references: 0,
+      rank
+    }
   }
 
   async createDocumentWithSubdocs (
@@ -428,24 +486,11 @@ export class WorkspaceImporter {
     teamspaceId: Ref<Teamspace>
   ): Promise<Ref<Document>> {
     const id = doc.id ?? generateId<Document>()
-    const content = await doc.descrProvider()
-    const collabId = makeCollabId(document.class.Document, id, 'content')
-    const contentId = await this.createCollaborativeContent(id, collabId, content, teamspaceId)
+    const contentId = await this.uploadDocumentContent(doc, id, teamspaceId)
 
     const lastRank = await getFirstRank(this.client, teamspaceId, parentId)
     const rank = makeRank(lastRank, undefined)
-
-    const data: Data<Document> = {
-      title: doc.title,
-      content: contentId,
-      parent: parentId,
-      attachments: 0,
-      embeddings: 0,
-      labels: 0,
-      comments: 0,
-      references: 0,
-      rank
-    }
+    const data = this.getDocumentData(doc, contentId, parentId, rank)
 
     await this.client.createDoc(document.class.Document, teamspaceId, data, id)
     return id

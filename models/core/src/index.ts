@@ -32,6 +32,7 @@ import {
   TAttachedDoc,
   TAttribute,
   TBlob,
+  TBulkCreate,
   TClass,
   TClassCollaborators,
   TCollaborator,
@@ -189,6 +190,7 @@ export function createModel (builder: Builder): void {
     TClassCollaborators,
     TCollaborator,
     TVersionableClass,
+    TBulkCreate,
     TTTransientTTL
   )
 

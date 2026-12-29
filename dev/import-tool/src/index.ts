@@ -14,12 +14,14 @@
 //
 import { concatLink, type PersonId, pickPrimarySocialId, TxOperations } from '@hcengineering/core'
 import {
+  type BulkEndpoint,
   ClickupImporter,
   defaultDocumentPreprocessors,
   DocumentConverter,
   type DocumentConverterOptions,
   type FileUploader,
   FrontFileUploader,
+  HttpBulkCreator,
   HulyFormatImporter,
   importNotion,
   type Logger
@@ -65,7 +67,7 @@ export function importTool (): void {
   async function authorize (
     credentials: CredentialOptions,
     workspaceUrl: string,
-    f: (client: TxOperations, uploader: FileUploader) => Promise<void>
+    f: (client: TxOperations, uploader: FileUploader, target: BulkEndpoint) => Promise<void>
   ): Promise<void> {
     let auth: ImportCredentials
     try {
@@ -88,7 +90,8 @@ export function importTool (): void {
       const unauthAccountClient = getAccountClient()
       const loginInfo = await unauthAccountClient.login(auth.user, auth.password)
       if (loginInfo.token === undefined || loginInfo.account === undefined || loginInfo.socialId === undefined) {
-        console.log('Login failed for user: ', auth.user)
+        console.error('Login failed for user: ', auth.user)
+        process.exitCode = 1
         return
       }
       token = loginInfo.token
@@ -106,7 +109,8 @@ export function importTool (): void {
     const allWorkspaces = await accountClient.getUserWorkspaces()
     const workspaces = allWorkspaces.filter((ws) => ws.url === workspaceUrl)
     if (workspaces.length < 1) {
-      console.log('Workspace not found: ', workspaceUrl)
+      console.error('Workspace not found: ', workspaceUrl)
+      process.exitCode = 1
       return
     }
     console.log('Workspace found')
@@ -123,11 +127,18 @@ export function importTool (): void {
       selectedWs.token
     )
     try {
-      await f(client, fileUploader)
+      await f(client, fileUploader, {
+        endpoint: selectedWs.endpoint,
+        workspace: selectedWs.workspace,
+        token: selectedWs.token
+      })
     } catch (err: any) {
       console.error(err)
+      // Let the process end on its own, so that the connection closes and the output is written.
+      process.exitCode = 1
+    } finally {
+      await connection.close()
     }
-    await connection.close()
   }
 
   // import-notion-with-teamspaces /home/anna/work/notion/pages/exported --workspace ws1 --user user1 --password 1234
@@ -185,10 +196,12 @@ export function importTool (): void {
     .option('-p, --password <password>', 'password')
     .option('--token <token>', `API token, used instead of user and password (or set ${API_TOKEN_ENV})`)
     .requiredOption('-w, --workspace <workspace>', 'workspace url where the documents should be imported to')
+    .option('--bulk', 'create teamspace documents in batches, needs a server with the bulk write endpoint')
     .action(async (dir: string, cmd) => {
-      const { workspace, user, password, token } = cmd
-      await authorize({ user, password, token }, workspace, async (client, uploader) => {
-        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger())
+      const { workspace, user, password, token, bulk } = cmd
+      await authorize({ user, password, token }, workspace, async (client, uploader, target) => {
+        const bulkCreator = bulk === true ? new HttpBulkCreator(client, target) : undefined
+        const importer = new HulyFormatImporter(client, uploader, new ConsoleLogger(), undefined, bulkCreator)
         await importer.importFolder(dir)
       })
     })

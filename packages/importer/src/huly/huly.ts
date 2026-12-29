@@ -40,6 +40,7 @@ import * as yaml from 'js-yaml'
 import { contentType } from 'mime-types'
 import * as path from 'path'
 import { ImportWorkspaceBuilder } from '../importer/builder'
+import { type BulkCreator } from '../importer/bulkCreator'
 import {
   type ImportAttachment,
   type ImportComment,
@@ -218,7 +219,8 @@ export class HulyFormatImporter {
     private readonly client: TxOperations,
     private readonly fileUploader: FileUploader,
     private readonly logger: Logger,
-    variables?: Record<string, any>
+    variables?: Record<string, any>,
+    private readonly bulkCreator?: BulkCreator
   ) {
     this.parser = new UnifiedFormatParser(variables ?? {})
     this.cardsProcessor = new CardsProcessor(this.metadataRegistry, this.parser, this.logger)
@@ -253,7 +255,8 @@ export class HulyFormatImporter {
       this.logger,
       this.fileUploader,
       workspaceData,
-      preprocessor
+      preprocessor,
+      this.bulkCreator
     ).performImport()
 
     this.logger.log('Importing attachments...')

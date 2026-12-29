@@ -50,7 +50,9 @@ export async function findChildDocuments (
     options?: FindOptions<T>
   ) => Promise<FindResult<T>>
 ): Promise<Doc[]> {
-  return await findAll(document.class.Document, { parent: doc._id as Ref<Document> })
+  const { _id, space } = doc as Document
+  // A concurrent move can leave a child in another teamspace. Removing its parent must not remove it there.
+  return await findAll(document.class.Document, { parent: _id, space })
 }
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
