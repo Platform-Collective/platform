@@ -12,7 +12,7 @@
 <!-- limitations under the License. -->
 <script lang="ts">
   import { SortingOrder } from '@hcengineering/core'
-  import {
+  import ui, {
     IconDelete,
     IconSettings,
     Label,
@@ -107,6 +107,7 @@
       size="small"
       noSelection
       icon={IconMoreV}
+      tooltip={{ label: ui.string.MoreActions }}
       items={[
         {
           id: 'read',

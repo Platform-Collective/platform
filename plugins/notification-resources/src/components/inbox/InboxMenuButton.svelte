@@ -16,7 +16,7 @@
   import type { Ref } from '@hcengineering/core'
   import type { DocNotifyContext } from '@hcengineering/notification'
   import view from '@hcengineering/view'
-  import { ButtonMenu, IconMoreV } from '@hcengineering/ui'
+  import ui, { ButtonMenu, IconMoreV } from '@hcengineering/ui'
 
   import notification from '../../plugin'
   import { archiveAll, readAll, unreadAll } from '../../utils'
@@ -44,6 +44,7 @@
   size="small"
   noSelection
   icon={IconMoreV}
+  tooltip={{ label: ui.string.MoreActions }}
   items={[
     {
       id: 'read',

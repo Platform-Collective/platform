@@ -48,6 +48,7 @@ export const uis = plugin(uiId, {
     HoursShort: '' as IntlString,
     DaysShort: '' as IntlString,
     ShowMore: '' as IntlString,
+    MoreActions: '' as IntlString,
     ShowLess: '' as IntlString,
     Search: '' as IntlString,
     SearchDots: '' as IntlString,

@@ -22,6 +22,7 @@
         "MinutesShort": "{value} 分钟",
         "HoursShort": "{value} 小时",
         "DaysShort": "{value} 天",
+        "MoreActions": "更多操作",
         "ShowMore": "显示更多",
         "ShowLess": "显示更少",
         "Search": "搜索",

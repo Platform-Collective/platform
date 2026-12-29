@@ -13,7 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
+  import { themeStore } from '@hcengineering/theme'
   import { ComponentType, onMount } from 'svelte'
   import { checkAdaptiveMatching, deviceOptionsStore as deviceInfo } from '..'
   import { registerFocus } from '../focus'
@@ -118,6 +119,22 @@
     input.addEventListener('focus', updateFocus, { once: true })
   }
 
+  let translatedTooltip = ''
+  let translationRequest = 0
+
+  function translateTooltip(value: LabelAndProps | undefined, language: string): void {
+    const request = ++translationRequest
+    if (value?.label === undefined) {
+      translatedTooltip = ''
+      return
+    }
+    translateCB(value.label, value.props ?? {}, language, (result) => {
+      if (request === translationRequest) translatedTooltip = result
+    })
+  }
+
+  $: translateTooltip(iconOnly && title === undefined ? showTooltip : undefined, $themeStore.language)
+
   function preventHandler(e: MouseEvent) {
     if (stopPropagation) {
       e.preventDefault()
@@ -151,6 +168,7 @@
   style:flex-shrink={shrink}
   style:padding
   {title}
+  aria-label={translatedTooltip || undefined}
   type={kind === 'primary' ? 'submit' : 'button'}
   on:click={preventHandler}
   on:click={() => {

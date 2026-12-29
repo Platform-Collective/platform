@@ -19,7 +19,7 @@ for (const [region, french, english] of [
     test('names the system weekday in the app language', async ({ page }) => {
       const issuesUrl = `${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/issues`
       await page.goto(issuesUrl)
-      await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible()
+      await expect(new IssuesPage(page).newIssueButton()).toBeVisible()
       await expect(page).toHaveURL(issuesUrl)
       await page.getByRole('button', { name: 'Appearance and language', exact: true }).click()
       const appearance = page.locator('.antiPopup.thinStyle').filter({

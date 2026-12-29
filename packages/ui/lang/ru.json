@@ -22,6 +22,7 @@
         "MinutesShort": "{value}м",
         "HoursShort": "{value}ч",
         "DaysShort": "{value}д",
+        "MoreActions": "Другие действия",
         "ShowMore": "Показать больше",
         "ShowLess": "Показать меньше",
         "Search": "Поиск",
