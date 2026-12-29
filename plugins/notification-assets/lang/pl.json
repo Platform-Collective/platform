@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Status",
+    "MailIssueCreated": "Utworzono zgłoszenie",
+    "MailIssueUpdated": "Zaktualizowano zgłoszenie",
+    "MailIssueCommented": "Nowy komentarz do zgłoszenia",
+    "MailChangeModified": "Zmieniono",
+    "MailEarlierActivity": "Wcześniejsza aktywność",
+    "MailOpenIssue": "Otwórz zgłoszenie",
+    "MailPriorityNoPriority": "Bez priorytetu",
+    "MailPriorityUrgent": "Pilne",
+    "MailPriorityHigh": "Wysoki",
+    "MailPriorityMedium": "Zwykły",
+    "MailPriorityLow": "Niski",
     "Notification": "Powiadomienie",
     "Notifications": "Powiadomienia",
     "NoNotifications": "Brak powiadomień",

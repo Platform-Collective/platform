@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import chunter, { type ChatMessage } from '@hcengineering/chunter'
+import type { Class, Data, Ref } from '@hcengineering/core'
+import notification, {
+  type ActivityInboxNotification,
+  type CommonInboxNotification,
+  type InboxNotification,
+  type MentionInboxNotification
+} from '@hcengineering/notification'
+import { getResource, translate } from '@hcengineering/platform'
+import type { TriggerControl } from '@hcengineering/server-core'
+import { NOTIFICATION_BODY_SIZE } from '@hcengineering/server-notification'
+import { stripTags } from '@hcengineering/text-core'
+import { getTextPresenter } from './utils'
+
+async function activityInboxNotificationToText (
+  doc: Data<ActivityInboxNotification>
+): Promise<{ title: string, body: string, [key: string]: string }> {
+  let title: string = ''
+  let body: string = ''
+
+  const params = doc.intlParams ?? {}
+  if (doc.intlParamsNotLocalized != null && Object.keys(doc.intlParamsNotLocalized).length > 0) {
+    for (const key in doc.intlParamsNotLocalized) {
+      const val = doc.intlParamsNotLocalized[key]
+      params[key] = await translate(val, params)
+    }
+  }
+  if (doc.title != null) {
+    title = await translate(doc.title, params)
+  }
+  if (doc.body != null) {
+    body = await translate(doc.body, params)
+  }
+
+  return { ...params, title, body }
+}
+
+async function commonInboxNotificationToText (
+  doc: Data<CommonInboxNotification>
+): Promise<{ title: string, body: string, [key: string]: string }> {
+  let title: string = ''
+  let body: string = ''
+
+  let params = doc.intlParams ?? {}
+  if (doc.props != null) {
+    params = { ...params, ...doc.props }
+  }
+  if (doc.intlParamsNotLocalized != null && Object.keys(doc.intlParamsNotLocalized).length > 0) {
+    for (const key in doc.intlParamsNotLocalized) {
+      const val = doc.intlParamsNotLocalized[key]
+      params[key] = await translate(val, params)
+    }
+  }
+  if (doc.header != null) {
+    title = await translate(doc.header, params)
+  }
+  if (doc.messageHtml != null) {
+    body = stripTags(doc.messageHtml, NOTIFICATION_BODY_SIZE)
+  }
+  if (doc.message != null) {
+    body = await translate(doc.message, params)
+  }
+  return { ...params, title, body }
+}
+
+async function mentionInboxNotificationToText (
+  doc: Data<MentionInboxNotification>,
+  control: TriggerControl
+): Promise<{ title: string, body: string, [key: string]: string }> {
+  let obj = (await control.findAll(control.ctx, doc.mentionedInClass, { _id: doc.mentionedIn }, { limit: 1 }))[0]
+  if (obj !== undefined) {
+    if (control.hierarchy.isDerived(obj._class, chunter.class.ChatMessage)) {
+      obj = (
+        await control.findAll(
+          control.ctx,
+          (obj as ChatMessage).attachedToClass,
+          { _id: (obj as ChatMessage).attachedTo },
+          { limit: 1 }
+        )
+      )[0]
+    }
+    if (obj !== undefined) {
+      const textPresenter = getTextPresenter(obj._class, control.hierarchy)
+      if (textPresenter !== undefined) {
+        const textPresenterFunc = await getResource(textPresenter.presenter)
+        const title = await textPresenterFunc(obj, control)
+        doc.intlParams = {
+          ...doc.intlParams,
+          title
+        }
+      }
+    }
+  }
+  return await commonInboxNotificationToText(doc)
+}
+
+export async function getTranslatedNotificationContent (
+  data: Data<InboxNotification>,
+  _class: Ref<Class<InboxNotification>>,
+  control: TriggerControl
+): Promise<{ title: string, body: string, [key: string]: string }> {
+  if (control.hierarchy.isDerived(_class, notification.class.ActivityInboxNotification)) {
+    return await activityInboxNotificationToText(data as Data<ActivityInboxNotification>)
+  } else if (control.hierarchy.isDerived(_class, notification.class.MentionInboxNotification)) {
+    return await mentionInboxNotificationToText(data as Data<MentionInboxNotification>, control)
+  } else if (control.hierarchy.isDerived(_class, notification.class.CommonInboxNotification)) {
+    return await commonInboxNotificationToText(data)
+  }
+
+  return { title: '', body: '' }
+}
