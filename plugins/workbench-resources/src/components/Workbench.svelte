@@ -45,7 +45,7 @@
     isAdminUser,
     reduceCalls
   } from '@hcengineering/presentation'
-  import setting from '@hcengineering/setting'
+  import setting, { settingId } from '@hcengineering/setting'
   import support, { supportLink, SupportStatus } from '@hcengineering/support'
   import {
     AnyComponent,
@@ -737,7 +737,11 @@
 
     await syncLoc(loc)
     await updateWindowTitle(loc)
+    if (mobileAdaptive && (isDestroyed || $location !== loc)) return
     checkOnHide()
+    if (mobileAdaptive && currentAppAlias === settingId && loc.path[2] === settingId && loc.path[3] === undefined) {
+      $deviceInfo.navigator.visible = true
+    }
   })
 
   onDestroy(

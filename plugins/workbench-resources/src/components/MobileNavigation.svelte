@@ -3,8 +3,9 @@
   import { createEventDispatcher } from 'svelte'
   import { translateCB } from '@hcengineering/platform'
   import type { Application } from '@hcengineering/workbench'
-  import ui, { Icon, IconMoreH, IconSearch, Label, languageStore, location } from '@hcengineering/ui'
+  import ui, { Icon, IconMoreH, IconSearch, languageStore, location } from '@hcengineering/ui'
   import workbench from '../plugin'
+  import MobileNavigationLabel from './MobileNavigationLabel.svelte'
   import { applicationLocation, followApplication } from '../mobile-navigation'
 
   export let issues: Application | undefined
@@ -46,14 +47,14 @@
           ><Icon icon={app.icon} size="medium" />
           {#if index === 1 && unread}<span class="badge" aria-hidden="true" />{/if}
         </span>
-        <Label label={index === 0 ? workbench.string.Issues : app.label} />
+        <MobileNavigationLabel label={index === 0 ? workbench.string.Issues : app.label} />
       </a>
     {:else}
       <span class="unavailable" />
     {/if}
   {/each}
   <button type="button" on:click={(event) => dispatch('search', event)}>
-    <Icon icon={IconSearch} size="medium" /><Label label={ui.string.Search} />
+    <Icon icon={IconSearch} size="medium" /><MobileNavigationLabel label={ui.string.Search} />
   </button>
   <button
     type="button"
@@ -61,7 +62,7 @@
     aria-expanded={moreOpen}
     on:click={(event) => dispatch('more', event)}
   >
-    <Icon icon={IconMoreH} size="medium" /><Label label={workbench.string.MobileMore} />
+    <Icon icon={IconMoreH} size="medium" /><MobileNavigationLabel label={workbench.string.MobileMore} />
   </button>
 </nav>
 
@@ -109,7 +110,6 @@
     font-size: 12px;
     line-height: 16px;
     text-decoration: none;
-    overflow-wrap: anywhere;
     cursor: pointer;
   }
   [aria-current='page'] {
