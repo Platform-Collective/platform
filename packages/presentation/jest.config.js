@@ -46,6 +46,15 @@ module.exports = {
         '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
       },
       transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+    },
+    // Object search popup with the real Svelte compiler and runtime.
+    {
+      displayName: 'object-search',
+      preset: 'ts-jest',
+      testEnvironment: 'jsdom',
+      testMatch: ['**/src/__tests__/object-search-popup.dom.ts'],
+      transform: { '^.+\\.ts$': 'ts-jest', '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs' },
+      transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
     }
   ]
 }
