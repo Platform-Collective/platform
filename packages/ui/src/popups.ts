@@ -306,7 +306,7 @@ export function fitPopupElement (
     } else if (element === 'top') {
       const fullHeight = clientHeight !== undefined && clientHeight / device.docHeight > 0.745
       if (clientWidth !== undefined && clientHeight !== undefined) {
-        newProps.left = `calc(50% - ${clientWidth / 2}px`
+        newProps.left = `calc(50% - ${clientWidth / 2}px)`
       } else {
         newProps.left = '50%'
         newProps.transform = 'translateX(-50%)'
@@ -322,8 +322,8 @@ export function fitPopupElement (
       show = true
     } else if (element === 'center') {
       if (clientWidth !== undefined && clientHeight !== undefined) {
-        newProps.top = `calc(50% - ${clientHeight / 2}px`
-        newProps.left = `calc(50% - ${clientWidth / 2}px`
+        newProps.top = `calc(50% - ${clientHeight / 2}px)`
+        newProps.left = `calc(50% - ${clientWidth / 2}px)`
       } else {
         newProps.top = '50%'
         newProps.left = '50%'
@@ -422,7 +422,7 @@ export function fitPopupElement (
       newProps.bottom = '12px'
 
       if (clientWidth !== undefined && clientHeight !== undefined) {
-        newProps.left = `calc(50% - ${clientWidth / 2}px`
+        newProps.left = `calc(50% - ${clientWidth / 2}px)`
       } else {
         newProps.left = '50%'
         newProps.transform = 'translateX(-50%)'
@@ -441,8 +441,8 @@ export function fitPopupElement (
     }
   } else {
     if (clientWidth !== undefined && clientHeight !== undefined) {
-      newProps.top = `calc(50% - ${clientHeight / 2}px`
-      newProps.left = `calc(50% - ${clientWidth / 2}px`
+      newProps.top = `calc(50% - ${clientHeight / 2}px)`
+      newProps.left = `calc(50% - ${clientWidth / 2}px)`
     } else {
       newProps.top = '50%'
       newProps.left = '50%'
