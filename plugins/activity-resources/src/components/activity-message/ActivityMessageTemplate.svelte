@@ -29,7 +29,7 @@
   import { Action as ViewAction } from '@hcengineering/view'
   import { getActions, restrictionStore, showMenu } from '@hcengineering/view-resources'
 
-  import { clearMessageInLocation, savedMessagesStore } from '../../activity'
+  import { clearMessageInLocation, editingMessageStore, savedMessagesStore } from '../../activity'
   import { MessageInlineAction } from '../../types'
   import ActivityMessageActions from '../ActivityMessageActions.svelte'
   import MessageTimestamp from '../MessageTimestamp.svelte'
@@ -108,7 +108,7 @@
 
   function handleAnimationEnd(event: AnimationEvent): void {
     const name = event.animationName.split('-').pop()
-    if (name === 'highlight') {
+    if (name === 'highlight' && $editingMessageStore === undefined) {
       clearMessageInLocation()
     }
   }

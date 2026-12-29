@@ -92,6 +92,7 @@
 
     boundary.addEventListener('wheel', () => {
       shouldScroll = false
+      clearTimeout(timer)
     })
 
     boundary.addEventListener('scroll', (a) => {
@@ -99,6 +100,7 @@
 
       if (!isAutoScroll) {
         shouldScroll = false
+        clearTimeout(timer)
       }
 
       isAutoScroll = isAutoScroll ? diff < 100 || prevScrollTimestamp === 0 : false
@@ -110,6 +112,19 @@
     unsubscribe()
     unsubscribeLocation()
   })
+
+  let previousEditingMessage = $editingMessageStore
+  $: handleEditingMessageChange($editingMessageStore)
+
+  function handleEditingMessageChange(editingMessage: Ref<ActivityMessage> | undefined): void {
+    if (editingMessage === previousEditingMessage) return
+
+    previousEditingMessage = editingMessage
+    if (editingMessage !== undefined) {
+      shouldScroll = false
+      clearTimeout(timer)
+    }
+  }
 
   function restartAnimation(el: HTMLElement): void {
     el.style.animation = 'none'
