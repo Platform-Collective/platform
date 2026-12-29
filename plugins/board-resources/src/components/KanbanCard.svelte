@@ -19,7 +19,7 @@
   import contact, { Employee } from '@hcengineering/contact'
   import type { Ref, WithLookup } from '@hcengineering/core'
   import notification from '@hcengineering/notification'
-  import { ChatMessagesPresenter } from '@hcengineering/notification-resources'
+  import { ChatMessagesPresenter } from '@hcengineering/chunter-resources'
   import { getClient } from '@hcengineering/presentation'
   import tags from '@hcengineering/tags'
   import { Button, Component, EditBox, Icon, IconMoreV, Label, numberToHexColor } from '@hcengineering/ui'

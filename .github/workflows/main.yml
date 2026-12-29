@@ -310,6 +310,7 @@ jobs:
           - name: uitest-pg
             prepare: ./prepare-pg.sh
             suffix: -pg
+            global_timeout: 2700000
           - name: uitest-cockroach
             prepare: ./prepare-cockroach.sh
             suffix: -cockroach
@@ -318,6 +319,7 @@ jobs:
           - name: uitest
             prepare: ./prepare.sh
             suffix: ''
+            global_timeout: 2700000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

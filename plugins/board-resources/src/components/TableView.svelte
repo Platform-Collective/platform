@@ -2,9 +2,10 @@
   import { Card } from '@hcengineering/board'
   import { Class, FindOptions, Ref } from '@hcengineering/core'
   import { createQuery } from '@hcengineering/presentation'
-  import task, { Project, State } from '@hcengineering/task'
+  import task, { getStates, Project } from '@hcengineering/task'
   import tags from '@hcengineering/tags'
-  import { TableBrowser } from '@hcengineering/view-resources'
+  import { typeStore } from '@hcengineering/task-resources'
+  import { statusStore, TableBrowser } from '@hcengineering/view-resources'
   import board from '../plugin'
 
   export let _class: Ref<Class<Card>>
@@ -13,10 +14,11 @@
 
   const isArchived = { $ne: true }
   const query = createQuery()
-  let states: Ref<State>[] = []
-  $: query.query(task.class.State, { space, isArchived }, (result) => {
-    states = result.map(({ _id }) => _id)
+  let project: Project | undefined
+  $: query.query(task.class.Project, { _id: space }, (result) => {
+    project = result[0]
   })
+  $: states = getStates(project, $typeStore, $statusStore.byId).map(({ _id }) => _id)
 </script>
 
 <TableBrowser
@@ -40,5 +42,5 @@
     'modifiedOn'
   ]}
   {options}
-  query={{ isArchived, status: { $in: states } }}
+  query={{ space, isArchived, status: { $in: states } }}
 />
