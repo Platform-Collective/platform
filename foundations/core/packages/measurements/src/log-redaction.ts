@@ -20,9 +20,12 @@ const SENSITIVE_KEY_SUFFIXES = [
   'secret',
   'password',
   'passwd',
+  'pwd',
+  'passphrase',
   'authorization',
   'cookie',
   'apikey',
+  'openaikey',
   'privatekey',
   'secretkey',
   'accesskey',
@@ -39,6 +42,32 @@ function isSensitiveKey (key: string): boolean {
   if (key === '') return false
   const normalized = key.toLowerCase().replace(/[-_.]/g, '')
   return SENSITIVE_KEY_SUFFIXES.some((suffix) => normalized.endsWith(suffix))
+}
+
+// No lookbehind: this module also runs in browsers
+const URL_USERINFO_PASSWORD = /((?:\b(https?|wss?))?:\/\/[^\s:@[/?#"]*:)((?:(?!:\/\/)[^\s"])+)@/gi
+const PORT_WITH_PATH = /^\d{1,5}[/?#]/
+// Web URLs may carry a token as the user name (`https://TOKEN@host`), so their whole user info is masked
+const WEB_URL_USERINFO = /\b((?:https?|wss?):\/\/)[^\s@/?#"]+@/gi
+const SENSITIVE_PARAM =
+  /([?&][\w.-]*(?:password|passwd|pwd|passphrase|token|secret|credential|signature|(?:api|access|secret|private)[-_]?key)=)[^\s&#"]+/gi
+
+/**
+ * Masks credentials of every URL found in a text: passwords (the user name is kept, except for web URLs)
+ * and secret query parameters.
+ */
+function redactUrlSecrets (value: string): string {
+  let result = value
+  if (result.includes('://') && result.includes('@')) {
+    result = result
+      .replace(
+        URL_USERINFO_PASSWORD,
+        (match: string, prefix: string, webScheme: string | undefined, password: string) =>
+          webScheme !== undefined && PORT_WITH_PATH.test(password) ? match : `${prefix}${REDACTED}@`
+      )
+      .replace(WEB_URL_USERINFO, `$1${REDACTED}@`)
+  }
+  return result.includes('=') ? result.replace(SENSITIVE_PARAM, `$1${REDACTED}`) : result
 }
 
 // Fields of HTTP client errors (axios/gaxios/fetch wrappers) that carry request headers or response bodies
@@ -70,6 +99,7 @@ const errorPrinter = (err: Error): object => {
 /**
  * JSON replacer used for log output: expands errors without request/response details
  * and masks values of sensitive keys (matched by normalized suffix, e.g. `idToken`, `x-api-key`).
+ * Passwords and secret parameters inside URLs are masked in any string, regardless of the key.
  * String values of URL-like keys (`url`, `redirectUri`, `href`, ...) are passed through `redactUrl`.
  * Boolean flags (e.g. `hasPassword`) are kept as is.
  * @public
@@ -78,8 +108,8 @@ export function logReplacer (key: string, value: any): any {
   if (value != null && value !== '' && typeof value !== 'boolean' && isSensitiveKey(key)) {
     return REDACTED
   }
-  if (typeof value === 'string' && isUrlKey(key)) {
-    return redactUrl(value)
+  if (typeof value === 'string') {
+    return isUrlKey(key) ? redactUrl(value) : redactUrlSecrets(value)
   }
   return value instanceof Error ? errorPrinter(value) : value
 }
@@ -197,16 +227,19 @@ function redactPath (path: string): string {
 
 // User info of an absolute URL (`scheme://user:password@host`). Anchored; the authority part ends at the first
 // `/`, `?` or `#`, and the last `@` before it is taken, so passwords with an unencoded `@` are masked entirely.
-const URL_USER_INFO_PATTERN = /^([a-z][a-z0-9+.-]*:\/\/)[^/?#]*@/i
+const URL_USER_INFO_PATTERN = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)@/i
 
 /**
  * Removes credentials from URL before logging: user info (`user:password@`), sensitive query parameters
  * (tokens, invite ids, OAuth codes, signatures) and JWT-like values in query parameters or path segments.
+ * The user name is kept for non-web URLs with a password: `postgresql://user:[REDACTED]@host`.
  * @public
  */
 export function redactUrl (url: string | undefined): string {
   if (url === undefined) return ''
-  url = url.replace(URL_USER_INFO_PATTERN, `$1${REDACTED}@`)
+  url = redactUrlSecrets(url).replace(URL_USER_INFO_PATTERN, (match: string, scheme: string, userInfo: string) =>
+    userInfo.endsWith(`:${REDACTED}`) ? match : `${scheme}${REDACTED}@`
+  )
   const qIdx = url.indexOf('?')
   if (qIdx === -1) return redactPath(url)
   const parts = url

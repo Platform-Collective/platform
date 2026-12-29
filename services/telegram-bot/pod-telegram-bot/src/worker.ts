@@ -87,7 +87,7 @@ export class PlatformWorker {
     const storageConfig: StorageConfiguration = storageConfigFromEnv()
     const storage = buildStorageFromConfig(storageConfig)
 
-    ctx.info('Connecting to database...', { dbUrl: config.DbUrl })
+    ctx.info('Connecting to database...')
     const db = await getDb()
     ctx.info('Database connected')
     const limiter = new Limiter()

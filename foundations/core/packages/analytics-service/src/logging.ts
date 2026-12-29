@@ -10,7 +10,7 @@ import DailyRotateFile from 'winston-daily-rotate-file'
 // JSON transports rely on `logReplacer` only, to avoid serializing every record twice.
 const sanitizeFormat = winston.format((info) => {
   for (const key of Object.keys(info)) {
-    if (key === 'level' || key === 'message' || key === 'timestamp') continue
+    if (key === 'level' || key === 'timestamp') continue
     info[key] = sanitizeForLog(info[key], key)
   }
   return info
