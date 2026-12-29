@@ -26,6 +26,13 @@
   export let notify: boolean = false
   export let navigator: boolean = false
   export let dataId: string | undefined = undefined
+
+  function clickHandler(event: MouseEvent): void {
+    if (loading) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+  }
 </script>
 
 <button
@@ -36,7 +43,9 @@
   id={'app-' + label}
   data-id={dataId}
   disabled={loading}
+  aria-disabled={loading}
   use:tooltip={{ label }}
+  on:click={clickHandler}
   on:click
 >
   {#if loading}
@@ -60,8 +69,10 @@
     cursor: pointer;
     outline: none;
 
-    &.loading {
-      pointer-events: none;
+    &:disabled,
+    &[aria-disabled='true'] {
+      cursor: default;
+      opacity: 0.5;
     }
 
     &.large {

@@ -121,6 +121,7 @@
     reportWorkspaceRead,
     workspacesStore
   } from '../utils'
+  import { createInboxClickHandler } from '../inbox-click'
   import AccountPopup from './AccountPopup.svelte'
   import AppItem from './AppItem.svelte'
   import AppSwitcher from './AppSwitcher.svelte'
@@ -865,27 +866,23 @@
   $: checkInbox($popupstore)
 
   let inboxPopup: PopupResult | undefined = undefined
-  let lastLoc: Location | undefined = undefined
 
   $: activeInboxId = isCommunicationEnabled ? inboxId : notificationId
+
+  const handleInboxClick = createInboxClickHandler(
+    () => ({
+      isInbox: currentAppAlias === activeInboxId,
+      navigatorCollapsed: !$deviceInfo.navigator.visible && $deviceInfo.navigator.float,
+      location: $location
+    }),
+    toggleNav
+  )
 
   $: inboxProps = {
     selected: currentAppAlias === activeInboxId || inboxPopup !== undefined,
     navigator: (currentAppAlias === activeInboxId || inboxPopup !== undefined) && $deviceInfo.navigator.visible,
     notify: isCommunicationEnabled ? hasInboxNotifications || hasNewInboxNotifications : hasInboxNotifications,
-    onClick: (e: MouseEvent) => {
-      if (e.metaKey || e.ctrlKey) return
-      if (!$deviceInfo.navigator.visible && $deviceInfo.navigator.float && currentAppAlias === activeInboxId) {
-        toggleNav()
-      } else if (currentAppAlias === activeInboxId && lastLoc !== undefined) {
-        e.preventDefault()
-        e.stopPropagation()
-        navigate(lastLoc)
-        lastLoc = undefined
-      } else {
-        lastLoc = $location
-      }
-    }
+    onClick: handleInboxClick
   }
 
   $: customAppProps = new Map([
@@ -1031,7 +1028,7 @@
           size={appsMini ? 'small' : 'large'}
           on:click={() => showPopup(AppSwitcher, { apps }, popupPosition)}
         />
-        <a href={supportLink} target="_blank" rel="noopener noreferrer">
+        <a href={supportWidgetLoading ? undefined : supportLink} target="_blank" rel="noopener noreferrer">
           <AppItem
             icon={support.icon.Support}
             label={support.string.ContactUs}
