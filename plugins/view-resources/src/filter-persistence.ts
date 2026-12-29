@@ -84,3 +84,22 @@ export function createFilterPersistence (
 export function isSavedFilterLocation (selected: { location: Location } | undefined, location: Location): boolean {
   return selected !== undefined && JSON.stringify(selected.location.path) === JSON.stringify(location.path)
 }
+
+/**
+ * Whether the filters on screen are exactly the selected saved view's filters.
+ * Only then do they belong to the saved view and must not replace the draft.
+ * Once the user clears or changes them they are unsaved filters like any other,
+ * even if the saved view is still selected when the store notifies.
+ */
+export function isUnchangedSavedView (
+  selected: { location: Location, filters: string } | undefined,
+  location: Location,
+  filters: Filter[]
+): boolean {
+  if (selected === undefined || !isSavedFilterLocation(selected, location)) return false
+  try {
+    return selected.filters === JSON.stringify(filters)
+  } catch {
+    return false
+  }
+}
