@@ -105,6 +105,18 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
     expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
     expect(target.querySelector('#older-change')).toBeNull()
     expect(target.querySelectorAll('[data-lazy-row]')).toHaveLength(3)
+    const previousSummary = target.querySelector('#latest-change')
+    mockActivityUpdate?.([
+      ...mockMessages.slice(0, 2),
+      { _id: 'different-attribute', _class: 'change', action: 'update' },
+      ...mockMessages.slice(2)
+    ])
+    await tick()
+    expect(target.querySelector('#different-attribute')).not.toBeNull()
+    // A different message needs its own presenter lifecycle, even while the run key stays the same.
+    expect(previousSummary?.isConnected).toBe(false)
+    mockActivityUpdate?.(mockMessages)
+    await tick()
 
     toggle()?.click()
     await tick()
