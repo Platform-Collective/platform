@@ -9,6 +9,7 @@
         "Italic": "기울임",
         "Strikethrough": "취소선",
         "Link": "링크",
+        "OpenLink": "링크 열기 (Ctrl/Cmd+클릭)",
         "Save": "저장",
         "OrderedList": "번호 매기기 목록",
         "BulletedList": "글머리 기호 목록",

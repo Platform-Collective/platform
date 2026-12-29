@@ -9,6 +9,7 @@
     "Italic": "Cursiva",
     "Strikethrough": "Tachado",
     "Link": "Enlace",
+    "OpenLink": "Abrir enlace (Ctrl/Cmd+clic)",
     "Save": "Guardar",
     "OrderedList": "Lista ordenada",
     "BulletedList": "Lista con viñetas",

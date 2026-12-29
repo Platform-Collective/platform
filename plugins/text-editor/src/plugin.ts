@@ -54,6 +54,7 @@ export default plugin(textEditorId, {
     Italic: '' as IntlString,
     Strikethrough: '' as IntlString,
     Link: '' as IntlString,
+    OpenLink: '' as IntlString,
     Save: '' as IntlString,
     OrderedList: '' as IntlString,
     BulletedList: '' as IntlString,

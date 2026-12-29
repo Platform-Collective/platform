@@ -529,6 +529,16 @@ export function createModel (builder: Builder): void {
   })
 
   builder.createDoc(textEditor.class.TextEditorAction, core.space.Model, {
+    tags: ['embed', 'link'],
+    action: textEditor.function.OpenLinkAction,
+    icon: view.icon.Open,
+    visibilityTester: textEditor.function.ShouldShowOpenLinkAction,
+    label: textEditor.string.OpenLink,
+    category: 115,
+    index: 5
+  })
+
+  builder.createDoc(textEditor.class.TextEditorAction, core.space.Model, {
     tags: ['embed'],
     action: textEditor.function.CopyPreviewLinkAction,
     icon: view.icon.Copy,
