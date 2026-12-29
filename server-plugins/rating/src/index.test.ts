@@ -11,6 +11,7 @@ const context = new MeasureMetricsContext('test', {}) as MeasureMetricsContext &
 function control (current: DocReaction[] = []): TxValidatorControl {
   return {
     ctx: context,
+    account: { uuid: 'person', socialIds: [core.account.System] },
     findAllUnfiltered: async () => current,
     current: async () => current[0]
   } as unknown as TxValidatorControl
@@ -43,7 +44,7 @@ describe('validateRatings', () => {
     await expect(validateRatings([tx], control())).rejects.toThrow('Direct modifications of ratings are not allowed.')
   })
 
-  it('rejects duplicate reactions using the existing query semantics', async () => {
+  it('rejects duplicate reactions', async () => {
     const existing = reaction()
     const tx = factory.createTxCreateDoc(rating.class.DocReaction, core.space.Workspace, {
       ...reaction(),
@@ -51,7 +52,7 @@ describe('validateRatings', () => {
       emoji: '👍',
       value: 1
     })
-    await expect(validateRatings([tx], control([existing]))).rejects.toThrow('Duplicate emoji reaction is not allowed.')
+    await expect(validateRatings([tx], control([existing]))).rejects.toThrow('Duplicate reaction is not allowed.')
   })
 
   it('allows a distinct reaction', async () => {
@@ -61,6 +62,19 @@ describe('validateRatings', () => {
       value: 2
     })
     await expect(validateRatings([tx], control([reaction()]))).resolves.toBeUndefined()
+  })
+
+  it('checks a changed emoji against the current reaction', async () => {
+    const stored = reaction()
+    const current = { ...stored, emoji: '🎉' }
+    const duplicate = { ...reaction(), _id: 'other' as DocReaction['_id'] }
+    const validatorControl = control([stored, duplicate])
+    validatorControl.current = async () => current
+    const tx = factory.createTxUpdateDoc(rating.class.DocReaction, core.space.Workspace, stored._id, {
+      value: 0,
+      emoji: '👍'
+    })
+    await expect(validateRatings([tx], validatorControl)).rejects.toThrow('Duplicate reaction is not allowed.')
   })
 
   it('rejects reaction type changes', async () => {
