@@ -31,23 +31,25 @@
 
   const client = getClient()
 
-  let attributeValues: Values | Doc[] = []
-  let resolvedFor: Values | undefined
+  interface ResolvedValues {
+    source: Values
+    model: AttributeModel
+    values: Values | Doc[]
+  }
+
+  let resolved: ResolvedValues | undefined
 
   $: void resolveValues(values, attributeModel)
 
   async function resolveValues(requested: Values, model: AttributeModel): Promise<void> {
     const result = await getAttributeValues(client, requested, model._class)
-    if (requested !== values) return
-    attributeValues = result
-    resolvedFor = requested
+    if (requested !== values || model !== attributeModel) return
+    resolved = { source: requested, model, values: result }
   }
 
-  // A reference shown with an object presenter whose value is not a document, e.g. a cleared parent issue.
-  // attributeValues can still hold the previous update's ids while a new one resolves: an id is never
-  // handed to the object presenter, and the entry says "unset" only once the current values are resolved.
-  $: unresolvedRef = isUnresolvedObjectRef(client, attributeModel, attributeValues)
-  $: unresolved = unresolvedRef && resolvedFor === values
+  // A live activity row can switch to another attribute before its values have resolved.
+  $: attributeValues = resolved?.source === values && resolved.model === attributeModel ? resolved.values : []
+  $: unresolved = isUnresolvedObjectRef(client, attributeModel, attributeValues)
 
   $: attrViewletConfig = viewlet?.config?.[attributeModel.key]
   $: attributeIcon = attrViewletConfig?.icon ?? attributeModel.icon ?? IconEdit
@@ -68,7 +70,7 @@
 
   <slot name="text" {unresolved} />
 
-  {#if !unresolvedRef}
+  {#if !unresolved}
     {#each attributeValues as value}
       <span class="strong overflow-label">
         {#if value !== null && typeof value === 'object'}
