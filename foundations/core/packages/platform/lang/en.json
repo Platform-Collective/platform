@@ -10,6 +10,7 @@
     "Unauthorized": "Unauthorized",
     "UnknownMethod": "Unknown method: {method}",
     "InternalServerError": "Internal server error",
+    "MailDeliveryFailed": "The email could not be sent right now.",
     "MaintenanceWarning": "Maintenance Scheduled in",
     "MaintenanceWarningTime": "{time, plural, =1 {less than a minute} other {# minutes}}",
     "AccountNotFound": "Account not found or the provided credentials are incorrect",

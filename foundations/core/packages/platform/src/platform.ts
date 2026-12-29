@@ -148,6 +148,7 @@ export default plugin(platformId, {
     ExpiredLink: '' as StatusCode,
     UnknownMethod: '' as StatusCode<{ method: string }>,
     InternalServerError: '' as StatusCode,
+    MailDeliveryFailed: '' as StatusCode,
     MaintenanceWarning: '' as StatusCode<{ time: number, message?: string }>,
     MaintenanceWarningTime: '' as IntlString,
     AccountNotFound: '' as StatusCode<{ account?: string }>,

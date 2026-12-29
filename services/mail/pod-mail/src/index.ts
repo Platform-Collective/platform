@@ -15,10 +15,10 @@
 
 import { Analytics } from '@hcengineering/analytics'
 import { main } from './main'
+import { errorKind } from './provider-failure'
 
-void main().catch((err) => {
-  if (err != null) {
-    Analytics.handleError(err)
-    console.error(err)
-  }
+void main().catch((error: unknown) => {
+  const kind = errorKind(error)
+  Analytics.handleError(new Error(`Mail service failed to start (${kind})`))
+  console.error('Mail service failed to start', { kind })
 })

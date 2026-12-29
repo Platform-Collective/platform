@@ -60,6 +60,7 @@ import {
   type MailboxOptions,
   type Meta,
   type OtpInfo,
+  OTP_SEND_LOCK,
   type RegionInfo,
   type SocialId,
   type UserProfile,
@@ -111,6 +112,7 @@ import {
   doReleaseSocialId,
   reissueToken,
   selectWorkspace,
+  sendAccountEmail,
   sendEmail,
   sendEmailConfirmation,
   sendOtp,
@@ -552,7 +554,7 @@ export async function validateOtp (
       ctx.warn('OTP already used', { socialId: emailSocialId._id })
       throw new PlatformError(new Status(Severity.ERROR, platform.status.InvalidOtp, {}))
     }
-    await db.otp.deleteMany({ socialId: emailSocialId._id })
+    await db.otp.deleteMany({ socialId: emailSocialId._id, code: { $ne: OTP_SEND_LOCK } })
 
     const targetAccount = await db.account.findOne({ uuid: emailSocialId.personUuid as AccountUuid })
 
@@ -854,8 +856,6 @@ export async function sendInvite (
   const inviteEmail = await getInviteEmail(branding, email, inviteLink, workspace, expHours ?? 48, false)
 
   await sendEmail(inviteEmail, ctx)
-
-  ctx.info('Invite has been sent', { to: inviteEmail.to, workspaceUuid: workspace.uuid, workspaceName: workspace.name })
 }
 
 export async function createAccessLink (
@@ -1110,12 +1110,6 @@ export async function resendInvite (
 
   const inviteEmail = await getInviteEmail(branding, email, link, workspace, expHours, true)
   await sendEmail(inviteEmail, ctx)
-
-  ctx.info('Invite has been resent', {
-    to: inviteEmail.to,
-    workspaceUuid: workspace.uuid,
-    workspaceName: workspace.name
-  })
 }
 
 /**
@@ -1622,63 +1616,32 @@ export async function requestPasswordReset (
 
   assertString(email)
 
-  const normalizedEmail = cleanEmail(email)
-
-  ctx.info('Requesting password reset', { email, normalizedEmail })
-
-  const emailSocialId = await getEmailSocialId(db, normalizedEmail)
-
-  if (emailSocialId == null) {
-    ctx.error('Email social id not found', { email, normalizedEmail })
-    throw new PlatformError(
-      new Status(Severity.ERROR, platform.status.SocialIdNotFound, { value: email, type: SocialIdType.EMAIL })
-    )
-  }
-
-  const account = await getAccount(db, emailSocialId.personUuid as AccountUuid)
-
-  if (account == null) {
-    ctx.info('Account not found', { email, normalizedEmail })
-    throw new PlatformError(
-      new Status(Severity.ERROR, platform.status.AccountNotFound, { account: emailSocialId.personUuid })
-    )
-  }
-
-  const { mailURL, mailAuth } = getMailUrl()
+  const mail = getMailUrl()
   const front = getFrontUrl(branding)
+  const normalizedEmail = cleanEmail(email)
+  const deliver = async (): Promise<void> => {
+    const emailSocialId = await getEmailSocialId(db, normalizedEmail)
+    if (emailSocialId == null) return
+    const account = await getAccount(db, emailSocialId.personUuid as AccountUuid)
+    if (account == null) return
 
-  const token = generateToken(account.uuid, undefined, {
-    restoreEmail: normalizedEmail
-  })
-
-  const link = concatLink(front, `/login/recovery?id=${token}`)
-  const lang = branding?.language
-  const text = await translate(accountPlugin.string.RecoveryText, { link }, lang)
-  const html = await translate(accountPlugin.string.RecoveryHTML, { link }, lang)
-  const subject = await translate(accountPlugin.string.RecoverySubject, {}, lang)
-
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'post',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      text,
-      html,
-      subject,
-      to: normalizedEmail
+    const token = generateToken(account.uuid, undefined, {
+      restoreEmail: normalizedEmail
     })
-  })
-  if (response.ok) {
-    ctx.info('Password reset email sent', { email, normalizedEmail, account: account.uuid })
-  } else {
-    ctx.error(`Failed to send reset password email: ${response.statusText}`, {
-      email,
-      normalizedEmail,
-      account: account.uuid
-    })
+
+    const link = concatLink(front, `/login/recovery?id=${token}`)
+    const lang = branding?.language
+    const text = await translate(accountPlugin.string.RecoveryText, { link }, lang)
+    const html = await translate(accountPlugin.string.RecoveryHTML, { link }, lang)
+    const subject = await translate(accountPlugin.string.RecoverySubject, {}, lang)
+
+    await sendAccountEmail(ctx, mail, { text, html, subject, to: normalizedEmail })
   }
+
+  // The public response must be independent of both account existence and transport latency.
+  void deliver().catch((error: unknown) => {
+    ctx.error('Failed to send password reset email', { reason: error instanceof Error ? error.name : 'UnknownError' })
+  })
 }
 
 /**
@@ -1718,7 +1681,7 @@ export async function requestPasswordSetup (
     )
   }
 
-  const { mailURL, mailAuth } = getMailUrl()
+  const mail = getMailUrl()
   const front = getFrontUrl(branding)
   const resetToken = generateToken(accountUuid, undefined, { restoreEmail: emailSocialId.value })
   const link = concatLink(front, `/login/recovery?id=${resetToken}`)
@@ -1727,24 +1690,7 @@ export async function requestPasswordSetup (
   const html = await translate(accountPlugin.string.PasswordSetupHTML, { link }, lang)
   const subject = await translate(accountPlugin.string.PasswordSetupSubject, {}, lang)
 
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'post',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      text,
-      html,
-      subject,
-      to: emailSocialId.value
-    })
-  })
-  if (response.ok) {
-    ctx.info('Password setup email sent', { accountUuid })
-  } else {
-    ctx.error(`Failed to send password setup email: ${response.statusText}`, { accountUuid })
-  }
+  await sendAccountEmail(ctx, mail, { text, html, subject, to: emailSocialId.value })
 }
 
 export async function restorePassword (

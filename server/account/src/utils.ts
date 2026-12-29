@@ -66,6 +66,7 @@ import {
   type Meta,
   type Operations,
   type OtpInfo,
+  OTP_SEND_LOCK,
   type RegionInfo,
   type SocialId,
   type Workspace,
@@ -746,39 +747,89 @@ export async function generateUniqueOtp (db: AccountDB): Promise<string> {
   return code
 }
 
+const mailRequestTimeoutMs = 25_000
+const otpSendLockMs = 60_000
+const pendingOtps = new WeakMap<AccountDB, Map<PersonId, Promise<OtpInfo>>>()
+
 export async function sendOtp (
   ctx: MeasureContext,
   db: AccountDB,
   branding: Branding | null,
   socialId: SocialId
 ): Promise<OtpInfo> {
-  const ts = Date.now()
-  const otpData = (await db.otp.find({ socialId: socialId._id }, { createdOn: 'descending' }, 1))[0]
-  const retryDelay = getMetadata(accountPlugin.metadata.OtpRetryDelaySec) ?? 30
-
-  if (otpData !== undefined && otpData.expiresOn > ts && otpData.createdOn + retryDelay * 1000 > ts) {
-    return { sent: true, retryOn: otpData.createdOn + retryDelay * 1000 }
+  if (socialId.type !== SocialIdType.EMAIL) throw new Error('Unsupported OTP social id type')
+  let pending = pendingOtps.get(db)
+  if (pending === undefined) {
+    pending = new Map()
+    pendingOtps.set(db, pending)
   }
+  const inFlight = pending.get(socialId._id)
+  if (inFlight !== undefined) return await inFlight
 
-  let sendMethod: (ctx: MeasureContext, branding: Branding | null, code: string, target: string) => Promise<void>
-
-  switch (socialId.type) {
-    case SocialIdType.EMAIL: {
-      sendMethod = sendOtpEmail
-      break
+  const send = async (): Promise<OtpInfo> => {
+    const retryDelayMs = (getMetadata(accountPlugin.metadata.OtpRetryDelaySec) ?? 30) * 1000
+    const query = { socialId: socialId._id, code: { $ne: OTP_SEND_LOCK } }
+    const recent = async (): Promise<OtpInfo | undefined> => {
+      const [latest] = await db.otp.find(query, { createdOn: 'descending' }, 1)
+      if (latest === undefined || latest.createdOn + retryDelayMs <= Date.now()) return
+      if (latest.expiresOn === 0) throw mailDeliveryError()
+      if (latest.expiresOn <= Date.now()) return
+      return { sent: true, retryOn: latest.createdOn + retryDelayMs }
     }
-    default:
-      throw new Error('Unsupported OTP social id type')
+    const existing = await recent()
+    if (existing !== undefined) return existing
+
+    const lock = { socialId: socialId._id, code: OTP_SEND_LOCK }
+    const lockedOn = Date.now()
+    await db.otp.deleteMany({ ...lock, createdOn: { $lte: lockedOn - otpSendLockMs } })
+    try {
+      // An expired row can never be used as an OTP, including by older verifiers.
+      await db.otp.insertOne({ ...lock, expiresOn: 0, createdOn: lockedOn })
+    } catch (error) {
+      if ((await db.otp.findOne(lock)) != null) {
+        const deadline = Date.now() + mailRequestTimeoutMs
+        while (Date.now() < deadline) {
+          const existing = await recent()
+          if (existing !== undefined) return existing
+          if ((await db.otp.findOne(lock)) == null) break
+          await new Promise<void>((resolve) => setTimeout(resolve, 50))
+        }
+        throw mailDeliveryError()
+      }
+      throw error
+    }
+    try {
+      const existing = await recent()
+      if (existing !== undefined) return existing
+
+      const code = await generateUniqueOtp(db)
+      const createdOn = Date.now()
+      const ttlMs = (getMetadata(accountPlugin.metadata.OtpTimeToLiveSec) ?? 60) * 1000
+      if (createdOn - lockedOn >= otpSendLockMs - mailRequestTimeoutMs) throw mailDeliveryError()
+      await db.otp.insertOne({
+        socialId: socialId._id,
+        code,
+        expiresOn: createdOn + ttlMs + mailRequestTimeoutMs,
+        createdOn
+      })
+      try {
+        await sendOtpEmail(ctx, branding, code, socialId.value)
+      } catch (error) {
+        await db.otp.update({ socialId: socialId._id, code }, { expiresOn: 0 })
+        throw error
+      }
+      return { sent: true, retryOn: createdOn + retryDelayMs }
+    } finally {
+      await db.otp.deleteMany({ ...lock, createdOn: lockedOn })
+    }
   }
-
-  const retryDelayMs = (getMetadata(accountPlugin.metadata.OtpRetryDelaySec) ?? 30) * 1000
-  const ttlMs = (getMetadata(accountPlugin.metadata.OtpTimeToLiveSec) ?? 60) * 1000
-  const code = await generateUniqueOtp(db)
-
-  await sendMethod(ctx, branding, code, socialId.value)
-  await db.otp.insertOne({ socialId: socialId._id, code, expiresOn: ts + ttlMs, createdOn: ts })
-
-  return { sent: true, retryOn: ts + retryDelayMs }
+  const result = send()
+  pending.set(socialId._id, result)
+  try {
+    return await result
+  } finally {
+    pending.delete(socialId._id)
+  }
 }
 
 export async function sendOtpEmail (
@@ -790,7 +841,7 @@ export async function sendOtpEmail (
   const mailURL = getMetadata(accountPlugin.metadata.MAIL_URL)
   if (mailURL === undefined || mailURL === '') {
     ctx.error('Please provide email service url to enable email otp')
-    return
+    throw mailDeliveryError()
   }
   const mailAuth = getMetadata(accountPlugin.metadata.MAIL_AUTH_TOKEN)
 
@@ -801,23 +852,7 @@ export async function sendOtpEmail (
   const html = await translate(accountPlugin.string.OtpHTML, { code: otp, app }, lang)
   const subject = await translate(accountPlugin.string.OtpSubject, { code: otp, app }, lang)
 
-  const to = email
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      text,
-      html,
-      subject,
-      to
-    })
-  })
-  if (!response.ok) {
-    ctx.error(`Failed to send otp email: ${response.statusText}`, { to })
-  }
+  await sendAccountEmail(ctx, { mailURL, mailAuth }, { text, html, subject, to: email })
 }
 
 function getOtpMaxAttempts (): number {
@@ -1577,22 +1612,7 @@ export async function sendEmailConfirmation (
   const html = await translate(accountPlugin.string.ConfirmationHTML, { name, link }, lang)
   const subject = await translate(accountPlugin.string.ConfirmationSubject, { name }, lang)
 
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'post',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      text,
-      html,
-      subject,
-      to: email
-    })
-  })
-  if (!response.ok) {
-    ctx.error(`Failed to send email confirmation: ${response.statusText}`, { email })
-  }
+  await sendAccountEmail(ctx, { mailURL, mailAuth }, { text, html, subject, to: email })
 }
 
 export async function confirmEmail (
@@ -1730,7 +1750,7 @@ export function getMailUrl (): { mailURL: string, mailAuth: string | undefined }
   const mailURL = getMetadata(accountPlugin.metadata.MAIL_URL)
 
   if (mailURL === undefined || mailURL === '') {
-    throw new Error('Please provide email service url')
+    throw mailDeliveryError()
   }
   const mailAuth = getMetadata(accountPlugin.metadata.MAIL_AUTH_TOKEN)
 
@@ -2061,7 +2081,12 @@ export function flattenStatus (ws: WorkspaceInfoWithStatus): WorkspaceInfoWithSt
 }
 
 export async function cleanExpiredOtp (db: AccountDB): Promise<void> {
-  await db.otp.deleteMany({ expiresOn: { $lte: Date.now() } })
+  const now = Date.now()
+  const retryDelayMs = (getMetadata(accountPlugin.metadata.OtpRetryDelaySec) ?? 30) * 1000
+  await db.otp.deleteMany({
+    expiresOn: { $lte: now },
+    createdOn: { $lte: now - Math.max(retryDelayMs, otpSendLockMs) }
+  })
 }
 
 export async function getWorkspaces (
@@ -2135,23 +2160,57 @@ interface EmailInfo {
 }
 
 export async function sendEmail (info: EmailInfo, ctx: MeasureContext): Promise<void> {
-  const { text, html, subject, to } = info
-  const { mailURL, mailAuth } = getMailUrl()
-  const response = await fetch(concatLink(mailURL, '/send'), {
-    method: 'post',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
-    },
-    body: JSON.stringify({
-      text,
-      html,
-      subject,
-      to
+  await sendAccountEmail(ctx, getMailUrl(), info)
+}
+
+function mailDeliveryError (): PlatformError<Record<string, unknown>> {
+  return new PlatformError(new Status(Severity.ERROR, platform.status.MailDeliveryFailed, {}))
+}
+
+export async function sendAccountEmail (
+  ctx: MeasureContext,
+  { mailURL, mailAuth }: ReturnType<typeof getMailUrl>,
+  info: EmailInfo
+): Promise<void> {
+  let response: Response
+  try {
+    response = await fetch(concatLink(mailURL, '/send'), {
+      method: 'POST',
+      signal: AbortSignal.timeout(mailRequestTimeoutMs),
+      headers: {
+        'Content-Type': 'application/json',
+        ...(mailAuth != null ? { Authorization: `Bearer ${mailAuth}` } : {})
+      },
+      body: JSON.stringify(info)
     })
-  })
-  if (!response.ok) {
-    ctx.error(`Failed to send mail: ${response.statusText}`, { to })
+  } catch (error) {
+    const cause = error instanceof Error ? error.cause : undefined
+    if (
+      cause !== null &&
+      typeof cause === 'object' &&
+      'code' in cause &&
+      typeof cause.code === 'string' &&
+      ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN'].includes(cause.code)
+    ) {
+      ctx.error('Account email service could not be reached', { reason: cause.code })
+      throw mailDeliveryError()
+    }
+    ctx.error('Account email acceptance is unknown', { reason: error instanceof Error ? error.name : 'UnknownError' })
+    return
+  }
+
+  if (response.status === 202) {
+    ctx.warn('Account email acceptance is unknown', { status: response.status })
+  } else if (!response.ok) {
+    ctx.error('Account email request failed', { status: response.status })
+    const body: unknown =
+      response.status === 502 || response.status === 503 ? await response.json().catch(() => undefined) : undefined
+    if (
+      [400, 401, 403, 404, 405, 413].includes(response.status) ||
+      (body !== null && typeof body === 'object' && 'status' in body && body.status === 'not_accepted')
+    ) {
+      throw mailDeliveryError()
+    }
   }
 }
 

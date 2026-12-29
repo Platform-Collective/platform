@@ -269,17 +269,16 @@ describe('requestPasswordSetup', () => {
     expect(mockFetch).not.toHaveBeenCalled()
   })
 
-  test('does not throw when mail service returns non-ok response', async () => {
+  test('returns a translated status when the provider did not accept the email', async () => {
     ;(mockDb.socialId.findOne as jest.Mock).mockResolvedValue({
       type: SocialIdType.EMAIL,
       value: 'user@example.com',
       personUuid: accountUuid
     })
-    mockFetch.mockResolvedValue({ ok: false, statusText: 'Internal Server Error' })
+    mockFetch.mockResolvedValue(Response.json({ status: 'not_accepted' }, { status: 503 }))
 
-    // Should complete without throwing — error is logged, not rethrown
     const result = await requestPasswordSetup(mockCtx, mockDb, null, { id: 1, params: {} }, 'token')
-    expect(result.error).toBeUndefined()
+    expect(result.error?.code).toBe(platform.status.MailDeliveryFailed)
     expect(mockCtx.error).toHaveBeenCalled()
   })
 })

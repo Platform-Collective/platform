@@ -50,9 +50,10 @@ import platform, {
   unknownError,
   unknownStatus
 } from '@hcengineering/platform'
-import presentation from '@hcengineering/presentation'
+import presentation, { MessageBox } from '@hcengineering/presentation'
 import {
   getCurrentLocation,
+  showPopup,
   isSameSegments,
   locationStorageKeyId,
   locationToUrl,
@@ -818,18 +819,19 @@ export async function sendInvite (email: string, role: AccountRole): Promise<voi
   try {
     await getAccountClient().sendInvite(email, role)
   } catch (e) {
-    console.log('Failed to send invite', email, role)
-    console.error(e)
+    const { code, params } =
+      e instanceof PlatformError ? e.status : { code: platform.status.MailDeliveryFailed, params: {} }
+    showPopup(MessageBox, {
+      label: login.string.InvitationNotSent,
+      message: code === platform.status.MailDeliveryFailed ? login.string.InvitationEmailFailed : code,
+      params,
+      canSubmit: false
+    })
   }
 }
 
 export async function resendInvite (email: string, role: AccountRole): Promise<void> {
-  try {
-    await getAccountClient().resendInvite(email, role)
-  } catch (e) {
-    console.log('Failed to resend invite', email, role)
-    console.error(e)
-  }
+  await getAccountClient().resendInvite(email, role)
 }
 
 export async function requestPassword (email: string): Promise<Status> {

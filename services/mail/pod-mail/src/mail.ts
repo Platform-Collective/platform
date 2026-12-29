@@ -16,11 +16,11 @@ import { type SendMailOptions, type Transporter } from 'nodemailer'
 import { LRUCache } from 'lru-cache'
 import { createHash } from 'node:crypto'
 
-import { Analytics } from '@hcengineering/analytics'
 import { MeasureContext } from '@hcengineering/core'
 
 import config from './config'
 import { getDefaultTransport, getSmtpTransport } from './transport'
+import { mailAttempt, ProviderNonAcceptance } from './provider-failure'
 
 export class MailClient {
   private readonly transporter: Transporter
@@ -44,20 +44,37 @@ export class MailClient {
     })
   }
 
-  async sendMessage (message: SendMailOptions, ctx: MeasureContext, password?: string | undefined): Promise<void> {
-    const from = message.from as string
-    const transporter = this.getTransporter(from, password)
-    await ctx.with('send', {}, async (ctx) => {
-      transporter.sendMail(message, (err, info) => {
-        const messageInfo = `(from: ${from}, to: ${message.to as string})`
-        if (err !== null) {
-          ctx.error(`Failed to send email ${messageInfo}: ${err.message}`)
-          Analytics.handleError(err)
-        } else {
-          ctx.info(`Email request ${messageInfo} sent: ${info?.response}`)
-        }
+  async sendMessage (message: SendMailOptions, ctx: MeasureContext, password?: string): Promise<boolean> {
+    const transporter = this.getTransporter(message.from as string, password)
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await mailAttempt.run({ signal: controller.signal, phase: 'preparing' }, async () => {
+        const deadline = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            const phase = mailAttempt.getStore()?.phase
+            reject(
+              phase === 'preparing' || phase === 'smtp'
+                ? new ProviderNonAcceptance(503, 'provider_timeout')
+                : new Error('Provider timeout')
+            )
+            controller.abort()
+          }, 20_000)
+        })
+        const info = await Promise.race([
+          ctx.with('send', {}, async () => await transporter.sendMail(message)),
+          deadline
+        ]).catch((error: unknown) => {
+          if (!(error instanceof ProviderNonAcceptance) && mailAttempt.getStore()?.phase === 'preparing') {
+            throw new ProviderNonAcceptance(502, 'mail_preparation_failed')
+          }
+          throw error
+        })
+        return Array.isArray(info.rejected) && info.rejected.length > 0
       })
-    })
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   getTransporter (email: string, password?: string): Transporter {

@@ -10,6 +10,7 @@
     "Unauthorized": "Neoprávněný přístup",
     "UnknownMethod": "Neznámá metoda: {method}",
     "InternalServerError": "Interní chyba serveru",
+    "MailDeliveryFailed": "E-mail se momentálně nepodařilo odeslat.",
     "MaintenanceWarning": "Plánovaná údržba za",
     "MaintenanceWarningTime": "{time, plural, =1 {méně než minutu} other {# minut}}",
     "AccountNotFound": "Účet nenalezen",

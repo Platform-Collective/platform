@@ -26,7 +26,6 @@ SMTP settings:
   - `secure`: Always use TLS (implicit TLS)
   - `upgrade`: Start unencrypted, upgrade to TLS if supported (STARTTLS)
   - `ignore`: Do not use TLS (not recommended for production use)
-- `SMTP_DEBUG_LOG` (Optional): Enable debug logging for SMTP connection. Set to 'true' to enable. Default: false
 - `SMTP_ALLOW_SELF_SIGNED` (Optional): Allow self-signed certificates for TLS connections. Set to 'true' to enable (not recommended for production use). Default: false
 
 SES settings:
@@ -69,7 +68,7 @@ Send an email message.
 - `html`: Optional. String containing HTML message body.
 - `from`: Optional. Sender's email address.
 - `headers`: Optional. An object or array of additional header fields.
-- `apiKey`: Required if the service started with `API_KEY`.
+- `apiKey`: Required if the service started with `API_KEY`. The same key can be sent as a Bearer token.
 - `attachments`: Optional. Array of objects, each object can have the following fields:
   - `filename`: Filename to be reported as the name of the attached file. Use of unicode is allowed.
   - `contentType`: Optional. Content type for the attachment, if not set will be derived from the filename property.
@@ -100,5 +99,8 @@ Request body example:
 
 #### Response
 
-- `200 OK` on success.
+- `200 OK` when the provider accepted every recipient.
+- `202 Accepted` with `status: "unknown"` if the provider may have accepted the message, or `status: "partial"` if only some recipients were accepted. Repeating the entire request can send duplicates.
+- `502 Bad Gateway` or `503 Service Unavailable` with `status: "not_accepted"` and a reason if the provider definitely did not accept the message. A 503 indicates a transient failure.
+- The service waits up to 20 seconds for the provider. A timeout after SMTP DATA begins leaves acceptance unknown.
 - `400 Bad Request` if required fields are missing.
