@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Eliminar una lista de verificación es permanente y no se puede recuperar.",
     "ConvertToCard": "Convertir a tarjeta",
     "ConfigLabel": "Tablero",
-    "ConfigDescription": "Extensión para gestionar tableros Kanban."
+    "ConfigDescription": "Extensión para gestionar tableros Kanban.",
+    "ListChangeFailed": "No se pudo cambiar la lista. Puede que no tengas permiso para editar listas.",
+    "ArchivedLists": "Listas archivadas",
+    "ConfirmArchiveList": "Tarjetas en esta lista: {count}. Después de archivarla, podrás abrirlas desde Listas archivadas.",
+    "ListCardCount": "Tarjetas: {count}",
+    "ListCardsLoadFailed": "No se pudieron cargar las tarjetas.",
+    "CardsInArchivedLists": "Tarjetas en listas archivadas: {count}",
+    "NoOpenList": "No hay ninguna lista abierta para esta acción. Restaura una lista o elige otro destino.",
+    "ArchivedDestination": "Esta lista no está disponible. Restáurala o elige una lista abierta.",
+    "ShowCards": "Mostrar tarjetas",
+    "HideCards": "Ocultar tarjetas"
   }
 }

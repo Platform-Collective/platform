@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { Card } from '@hcengineering/board'
+  import type { Board, Card } from '@hcengineering/board'
   import { Ref, Space, Status } from '@hcengineering/core'
   import { IntlString, translate } from '@hcengineering/platform'
   import { createQuery } from '@hcengineering/presentation'
-  import task, { getStates, Project } from '@hcengineering/task'
   import { typeStore } from '@hcengineering/task-resources'
   import { DropdownLabels, DropdownTextItem, Label, themeStore } from '@hcengineering/ui'
   import { statusStore } from '@hcengineering/view-resources'
   import board from '../../plugin'
+  import { boardListsLoaded, getBoardLists } from '../../utils/ListUtils'
 
   export let object: Card
   export let label: IntlString
@@ -15,11 +15,11 @@
   export let space: Ref<Space>
   export let kind: Card['kind'] | undefined = undefined
 
-  let project: Project | undefined
+  let project: Board | undefined
   let loaded = false
   let states: DropdownTextItem[] = []
   const spaceQuery = createQuery()
-  $: spaceQuery.query(task.class.Project, { _id: space as Ref<Project> }, (result) => {
+  $: spaceQuery.query(board.class.Board, { _id: space as Ref<Board> }, (result) => {
     project = result[0]
     loaded = true
   })
@@ -42,10 +42,11 @@
 
   $: workflow = project === undefined ? undefined : $typeStore.get(project.type)
   $: destinations = workflow?.statuses?.filter(({ taskType }) => workflow?.tasks?.includes(taskType) === true) ?? []
-  $: options = getStates(project, $typeStore, $statusStore.byId).filter(({ _id }) =>
+  $: options = getBoardLists(project, $typeStore, $statusStore.byId).filter(({ _id }) =>
     destinations.some((destination) => destination._id === _id)
   )
-  $: if (loaded) setOptions(options, $themeStore.language)
+  $: ready = loaded && (project === undefined || boardListsLoaded(project, $typeStore, $statusStore.byId))
+  $: if (ready) setOptions(options, $themeStore.language)
   $: kind = options.some(({ _id }) => _id === selected)
     ? (destinations.find(({ _id, taskType }) => _id === selected && taskType === object.kind)?.taskType ??
       destinations.find(({ _id }) => _id === selected)?.taskType)
@@ -53,6 +54,8 @@
 </script>
 
 <DropdownLabels items={states} {label} bind:selected />
-{#if loaded && options.length === 0}
-  <p role="status"><Label label={board.string.NoDestinationCardType} /></p>
+{#if ready && options.length === 0}
+  <p role="status">
+    <Label label={destinations.length === 0 ? board.string.NoDestinationCardType : board.string.NoOpenList} />
+  </p>
 {/if}

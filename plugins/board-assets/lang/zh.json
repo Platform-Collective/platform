@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "删除清单是永久性的，无法恢复。",
     "ConvertToCard": "转换为卡片",
     "ConfigLabel": "看板",
-    "ConfigDescription": "用于管理看板的扩展。"
+    "ConfigDescription": "用于管理看板的扩展。",
+    "ListChangeFailed": "无法更改列表。您可能没有编辑列表的权限。",
+    "ArchivedLists": "已归档的列表",
+    "ConfirmArchiveList": "此列表中有 {count} 张卡片。归档后，仍可从已归档的列表中打开这些卡片。",
+    "ListCardCount": "卡片数：{count}",
+    "ListCardsLoadFailed": "无法加载卡片。",
+    "CardsInArchivedLists": "已归档列表中的卡片数：{count}",
+    "NoOpenList": "此操作没有可用的列表。请恢复一个列表或选择其他目标。",
+    "ArchivedDestination": "此列表不可用。请恢复该列表或选择未归档的列表。",
+    "ShowCards": "显示卡片",
+    "HideCards": "隐藏卡片"
   }
 }

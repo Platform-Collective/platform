@@ -10,6 +10,7 @@
   import SpaceSelect from '../selectors/SpaceSelect.svelte'
   import StateSelect from '../selectors/StateSelect.svelte'
   import RankSelect from '../selectors/RankSelect.svelte'
+  import { ensureOpenDestination } from '../../utils/ListActionUtils'
 
   export let value: Card
 
@@ -27,16 +28,21 @@
   async function move(): Promise<void> {
     if (selectedStatus === undefined || selectedKind === undefined) return
 
+    const { space, rank } = selected
+    const targetStatus = selectedStatus
+    const kind = selectedKind
+    if (!(await ensureOpenDestination(client, space, targetStatus, board.string.MoveCard))) return
+
     const update: DocumentUpdate<Card> = {}
 
-    if (selected.space !== value.space) {
-      update.space = selected.space
-      update.attachedTo = selected.space
+    if (space !== value.space) {
+      update.space = space
+      update.attachedTo = space
     }
 
-    if (selectedKind !== value.kind) update.kind = selectedKind
-    if (selectedStatus !== value.status) update.status = selectedStatus
-    if (selected.rank !== value.rank) update.rank = selected.rank
+    if (kind !== value.kind) update.kind = kind
+    if (targetStatus !== value.status) update.status = targetStatus
+    if (rank !== value.rank) update.rank = rank
     await client.update(value, update)
     dispatch('close')
   }

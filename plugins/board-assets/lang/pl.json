@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Usuwanie listy kontrolnej jest trwałe i nie ma możliwości jej przywrócenia.",
     "ConvertToCard": "Konwertuj na kartę",
     "ConfigLabel": "Tablica",
-    "ConfigDescription": "Rozszerzenie do zarządzania tablicami Kanbanowymi."
+    "ConfigDescription": "Rozszerzenie do zarządzania tablicami Kanbanowymi.",
+    "ListChangeFailed": "Nie udało się zmienić listy. Może nie masz uprawnień do edytowania list.",
+    "ArchivedLists": "Zarchiwizowane listy",
+    "ConfirmArchiveList": "Liczba kart na tej liście: {count}. Po zarchiwizowaniu listy możesz je otworzyć w archiwum list.",
+    "ListCardCount": "Karty: {count}",
+    "ListCardsLoadFailed": "Nie udało się wczytać kart.",
+    "CardsInArchivedLists": "Karty na zarchiwizowanych listach: {count}",
+    "NoOpenList": "Brak otwartej listy do wykonania tej akcji. Przywróć listę lub wybierz inne miejsce docelowe.",
+    "ArchivedDestination": "Ta lista jest niedostępna. Przywróć ją lub wybierz otwartą listę.",
+    "ShowCards": "Pokaż karty",
+    "HideCards": "Ukryj karty"
   }
 }

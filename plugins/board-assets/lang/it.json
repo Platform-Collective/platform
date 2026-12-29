@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "L'eliminazione di una lista di checkbox è permanente e non c'è modo di recuperarla.",
     "ConvertToCard": "Converti in scheda",
     "ConfigLabel": "Bacheca",
-    "ConfigDescription": "Estensione per gestire bacheche Kanban."
+    "ConfigDescription": "Estensione per gestire bacheche Kanban.",
+    "ListChangeFailed": "Impossibile modificare la lista. Potresti non avere il permesso di modificare le liste.",
+    "ArchivedLists": "Liste archiviate",
+    "ConfirmArchiveList": "Schede in questa lista: {count}. Dopo l’archiviazione potrai aprirle dalle liste archiviate.",
+    "ListCardCount": "Schede: {count}",
+    "ListCardsLoadFailed": "Impossibile caricare le schede.",
+    "CardsInArchivedLists": "Schede nelle liste archiviate: {count}",
+    "NoOpenList": "Nessuna lista aperta è disponibile per questa azione. Ripristina una lista o scegli un’altra destinazione.",
+    "ArchivedDestination": "Questa lista non è disponibile. Ripristinala o scegli una lista aperta.",
+    "ShowCards": "Mostra schede",
+    "HideCards": "Nascondi schede"
   }
 }

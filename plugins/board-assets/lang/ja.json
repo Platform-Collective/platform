@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "チェックリストの削除は元に戻せません。",
     "ConvertToCard": "カードに変換",
     "ConfigLabel": "ボード",
-    "ConfigDescription": "カンバンボードを管理する拡張機能"
+    "ConfigDescription": "カンバンボードを管理する拡張機能",
+    "ListChangeFailed": "リストを変更できませんでした。リストを編集する権限がない可能性があります。",
+    "ArchivedLists": "アーカイブ済みリスト",
+    "ConfirmArchiveList": "このリストにはカードが {count} 件あります。アーカイブ後はアーカイブ済みリストから開けます。",
+    "ListCardCount": "カード数: {count}",
+    "ListCardsLoadFailed": "カードを読み込めませんでした。",
+    "CardsInArchivedLists": "アーカイブ済みリスト内のカード: {count} 件",
+    "NoOpenList": "この操作に使えるリストがありません。リストを復元するか、別の移動先を選択してください。",
+    "ArchivedDestination": "このリストは利用できません。復元するか、アーカイブされていないリストを選択してください。",
+    "ShowCards": "カードを表示",
+    "HideCards": "カードを非表示"
   }
 }

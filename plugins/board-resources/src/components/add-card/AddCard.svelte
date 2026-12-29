@@ -19,6 +19,7 @@
   import { IconAdd, Button, showPopup } from '@hcengineering/ui'
   import { TaskType } from '@hcengineering/task'
   import { getClient } from '@hcengineering/presentation'
+  import { ensureOpenDestination } from '../../utils/ListActionUtils'
   import AddCardEditor from './AddCardEditor.svelte'
   import AddMultipleCardsPopup from './AddMultipleCardsPopup.svelte'
 
@@ -60,6 +61,7 @@
 
   async function addCards(title: string, checkNewLine: boolean = false) {
     onClose()
+    if (!(await ensureOpenDestination(client, space, state._id, board.string.AddACard))) return
     if (!checkNewLine) {
       return await addCard(title.replace('\n', ' '))
     }
@@ -90,7 +92,8 @@
       const popup = showPopup(AddMultipleCardsPopup, popupOpts, anchorRef, () => {
         resolve('close')
       })
-    }).then((value) => {
+    }).then(async (value) => {
+      if (!(await ensureOpenDestination(client, space, state._id, board.string.AddACard))) return
       if (value === 'single' || value === 'close') {
         return addCard(title.replace('\n', ' ')).then((res) => {
           if (value === 'close') {

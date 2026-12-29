@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Deleting a checklist is permanent and there is no way to get it back.",
     "ConvertToCard": "Convert to card",
     "ConfigLabel": "Board",
-    "ConfigDescription": "Extension to manage Kanban boards."
+    "ConfigDescription": "Extension to manage Kanban boards.",
+    "ListChangeFailed": "The list could not be changed. You may not have the permission to edit lists.",
+    "ArchivedLists": "Archived lists",
+    "ConfirmArchiveList": "This list contains {count, plural, one {# card} other {# cards}}. You can open them from Archived lists after archiving.",
+    "ListCardCount": "Cards: {count}",
+    "ListCardsLoadFailed": "Could not load cards.",
+    "CardsInArchivedLists": "{count, plural, one {# card in archived lists} other {# cards in archived lists}}",
+    "NoOpenList": "No open list is available for this action. Restore a list or choose another destination.",
+    "ArchivedDestination": "This list is unavailable. Restore it or choose an open list.",
+    "ShowCards": "Show cards",
+    "HideCards": "Hide cards"
   }
 }

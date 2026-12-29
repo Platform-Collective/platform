@@ -103,6 +103,16 @@
     "DeleteChecklistConfirm": "Smazání kontrolního seznamu je nevratné.",
     "ConvertToCard": "Převést na kartu",
     "ConfigLabel": "Nástěnka",
-    "ConfigDescription": "Rozšíření pro správu Kanban nástěnek."
+    "ConfigDescription": "Rozšíření pro správu Kanban nástěnek.",
+    "ListChangeFailed": "Seznam se nepodařilo změnit. Možná nemáte oprávnění upravovat seznamy.",
+    "ArchivedLists": "Archivované seznamy",
+    "ConfirmArchiveList": "Počet karet v tomto seznamu: {count}. Po archivaci je můžete otevřít v archivovaných seznamech.",
+    "ListCardCount": "Karty: {count}",
+    "ListCardsLoadFailed": "Karty se nepodařilo načíst.",
+    "CardsInArchivedLists": "Karty v archivovaných seznamech: {count}",
+    "NoOpenList": "Pro tuto akci není k dispozici žádný otevřený seznam. Obnovte seznam nebo zvolte jiný cíl.",
+    "ArchivedDestination": "Tento seznam není dostupný. Obnovte jej nebo zvolte otevřený seznam.",
+    "ShowCards": "Zobrazit karty",
+    "HideCards": "Skrýt karty"
   }
 }

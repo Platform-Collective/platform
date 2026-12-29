@@ -7,7 +7,9 @@
 
   export let space: Ref<Space>
 
-  let isCardArchive = true
+  export let showLists = false
+
+  let isCardArchive = !showLists
   let search: string = ''
   $: searchPattern = { $like: '%' + search + '%' }
   $: label = isCardArchive ? board.string.SwitchToLists : board.string.SwitchToCards
@@ -28,5 +30,5 @@
 {#if isCardArchive}
   <CardsArchive query={{ space, title: searchPattern }} />
 {:else}
-  <ListArchive query={{ space, name: searchPattern }} />
+  <ListArchive {space} {search} />
 {/if}
