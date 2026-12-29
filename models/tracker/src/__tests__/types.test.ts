@@ -50,6 +50,7 @@ describe('Milestone status type', () => {
 describe('create issue from a message registration', () => {
   it('registers the context menu and communication actions with their resource IDs', () => {
     const builder = new Builder()
+    builder.createModel(TMilestone)
     createActions(builder, 'issues', 'components', 'myIssues')
     const docs = builder
       .getTxes()
