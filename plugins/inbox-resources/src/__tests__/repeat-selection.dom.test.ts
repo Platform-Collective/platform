@@ -158,6 +158,8 @@ jest.mock(
     const empty = jest.requireActual('./mocks/EmptyMock.svelte').default
     const slot = jest.requireActual('./mocks/SlotMock.svelte').default
     return {
+      default: { string: { Back: 'Back' } },
+      Button: empty,
       deviceOptionsStore: writable({ navigator: { visible: true, direction: 'vertical', float: false } }),
       get location () {
         return mockLocation
