@@ -111,8 +111,8 @@
     ;(document.activeElement as HTMLElement)?.blur()
   })
 
-  const showContextMenu = async (ev: MouseEvent, items: Doc[]): Promise<void> => {
-    showMenu(ev, { object: items, baseMenuClass })
+  const showContextMenu = (ev: MouseEvent, object: Doc | Doc[]): void => {
+    showMenu(ev, { object, baseMenuClass })
   }
   // Category information only
   let tasks: DocWithRank[] = []

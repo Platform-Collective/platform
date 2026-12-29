@@ -20,16 +20,15 @@
     DocumentQuery,
     DocumentUpdate,
     FindOptions,
-    type Rank,
     RateLimiter,
     Ref,
     Space
   } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
-  import { makeRank } from '@hcengineering/rank'
   import { ScrollBox, Scroller } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import { CardDragEvent, DocWithRank, Item } from '../types'
+  import { getDropRank, hasDropPositionChanged } from '../utils'
   import KanbanRow from './KanbanRow.svelte'
 
   export let categories: CategoryType[] = []
@@ -56,68 +55,34 @@
   export let getUpdateProps: (doc: Doc, state: CategoryType) => DocumentUpdate<Item> | undefined
   export let getAvailableCategories: ((doc: Doc) => Promise<CategoryType[]>) | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{
+    'obj-focus': Item
+    check: {
+      docs: Doc[]
+      value: boolean
+    }
+    contextmenu: {
+      evt: MouseEvent
+      objects: Doc[] | Item
+    }
+  }>()
 
   const limiter = new RateLimiter(10)
-
-  async function move(state: CategoryType): Promise<void> {
-    if (dragCard === undefined) {
-      return
-    }
-
-    const canDrop = !dragCardAvailableCategories || dragCardAvailableCategories.includes(state)
-
-    if (!canDrop) {
-      dragCard = undefined
-      dragCardAvailableCategories = undefined
-      return
-    }
-
-    let updates = getUpdateProps(dragCard, state)
-
-    if (updates === undefined) {
-      panelDragLeave(undefined, dragCardState)
-      dragCard = undefined
-      dragCardAvailableCategories = undefined
-      return
-    }
-
-    if (!dontUpdateRank && dragCardInitialRank !== dragCard.rank && dragCardInitialRank !== undefined) {
-      const dragCardRank = dragCard.rank
-      updates = {
-        ...updates,
-        rank: dragCardRank
-      }
-      dragCard.rank = dragCardInitialRank
-    }
-    if (Object.keys(updates).length > 0) {
-      await client.diffUpdate(dragCard, updates)
-    }
-    dragCard = undefined
-    dragCardAvailableCategories = undefined
-  }
 
   const client = getClient()
 
   let dragCard: Item | undefined
-  let dragCardInitialRank: Rank | undefined
   let dragCardInitialState: CategoryType
   let dragCardInitialPosition: number | undefined
   let dragCardState: CategoryType | undefined
   let dragCardAvailableCategories: CategoryType[] | undefined
+  let columnEntryTarget: ColumnEntryTarget | undefined
+  let cardOverPos: DragCardOverPos | undefined
 
   let isDragging = false
 
-  async function updateDone(updateValue: DocumentUpdate<Item>): Promise<void> {
-    isDragging = false
-    if (dragCard === undefined) {
-      return
-    }
-    await client.update(dragCard, updateValue)
-  }
-
-  function panelDragOver(event: Event | undefined, state: CategoryType): void {
-    event?.preventDefault()
+  function panelDragOver(event: DragEvent, state: CategoryType): void {
+    event.preventDefault()
     if (dragCard !== undefined && dragCardState !== state) {
       const canDrop = !dragCardAvailableCategories || dragCardAvailableCategories.includes(state)
 
@@ -140,30 +105,93 @@
       dragCardState = state
       const arr = getGroupByValues(groupByDocs, state) ?? []
       arr.push(dragCard)
+      columnEntryTarget = undefined
+      cardOverPos = undefined
       setGroupByValues(groupByDocs, state, arr)
 
       groupByDocs = groupByDocs
     }
   }
-  function panelDragLeave(event: Event | undefined, state: CategoryType): void {
-    event?.preventDefault()
-    if (dragCard !== undefined && state !== dragCardInitialState) {
-      // We need to restore original position
-      const oldArr = getGroupByValues(groupByDocs, state)
-      const index = oldArr.findIndex((p) => p._id === dragCard?._id)
-      if (index !== -1) {
-        oldArr.splice(index, 1)
-        setGroupByValues(groupByDocs, state, oldArr)
-      }
+  function clearDrag(): void {
+    isDragging = false
+    dragCard = undefined
+    dragCardAvailableCategories = undefined
+    columnEntryTarget = undefined
+    cardOverPos = undefined
+  }
 
-      if (dragCardInitialPosition !== undefined) {
-        const newArr = getGroupByValues(groupByDocs, dragCardInitialState)
-        newArr.splice(dragCardInitialPosition, 0, dragCard)
-        setGroupByValues(groupByDocs, dragCardInitialPosition, newArr)
-      }
-
+  function cancelDrag(): void {
+    if (dragCard === undefined) return
+    const items = getGroupByValues(groupByDocs, dragCardState)
+    const index = items.findIndex((item) => item._id === dragCard?._id)
+    if (index !== -1 && (dragCardState !== dragCardInitialState || index !== dragCardInitialPosition)) {
+      items.splice(index, 1)
+      setGroupByValues(groupByDocs, dragCardState, items)
+      const originalItems = getGroupByValues(groupByDocs, dragCardInitialState)
+      originalItems.splice(dragCardInitialPosition ?? originalItems.length, 0, dragCard)
+      setGroupByValues(groupByDocs, dragCardInitialState, originalItems)
       groupByDocs = groupByDocs
     }
+    clearDrag()
+  }
+
+  async function move(state: CategoryType): Promise<void> {
+    if (dragCard === undefined) {
+      return
+    }
+
+    const canDrop = !dragCardAvailableCategories || dragCardAvailableCategories.includes(state)
+
+    if (!canDrop) {
+      cancelDrag()
+      return
+    }
+
+    let updates = getUpdateProps(dragCard, state)
+
+    if (updates === undefined) {
+      cancelDrag()
+      return
+    }
+
+    if (!dontUpdateRank) {
+      const items = getGroupByValues(groupByDocs, state) ?? []
+      let position = items.findIndex((item) => item._id === dragCard?._id)
+      if (columnEntryTarget !== undefined && position !== -1) {
+        const { id, before } = columnEntryTarget
+        const target = items.findIndex((item) => item._id === id)
+        if (target !== -1) {
+          items.splice(position, 1)
+          position = target - (position < target ? 1 : 0) + (before ? 0 : 1)
+          items.splice(position, 0, dragCard)
+          setGroupByValues(groupByDocs, state, items)
+          groupByDocs = groupByDocs
+        }
+      }
+      if (hasDropPositionChanged(dragCardInitialState, state, dragCardInitialPosition, position)) {
+        const rank = getDropRank(items, dragCard._id)
+        if (rank !== undefined) {
+          updates = {
+            ...updates,
+            rank
+          }
+        }
+      }
+    }
+    const card = dragCard
+    clearDrag()
+    if (Object.keys(updates).length > 0) {
+      await client.diffUpdate(card, updates)
+    }
+  }
+
+  async function updateDone(updateValue: DocumentUpdate<Item>): Promise<void> {
+    if (dragCard === undefined) {
+      return
+    }
+    const card = dragCard
+    clearDrag()
+    await client.update(card, updateValue)
   }
 
   function dragswap(ev: MouseEvent, i: number, s: number): boolean {
@@ -176,6 +204,11 @@
     return false
   }
 
+  interface ColumnEntryTarget {
+    id: Ref<Doc>
+    before: boolean
+  }
+
   interface DragCardOverPos {
     dragCardId: Ref<Doc>
     dragCardPos: number
@@ -183,15 +216,25 @@
     overCardPos: number
   }
 
-  let cardOverPos: DragCardOverPos | undefined
-
   function cardDragOver(evt: CardDragEvent, object: Item, state: CategoryType): void {
     if (dragCard !== undefined && !dontUpdateRank) {
+      const enteredColumn = dragCardState !== state
+      if (enteredColumn) panelDragOver(evt, state)
+      if (dragCardState !== state) return
+
       const updates = getUpdateProps(dragCard, state)
       if (updates === undefined) {
         return
       }
       if (object._id !== dragCard._id) {
+        if (enteredColumn || columnEntryTarget?.id === object._id) {
+          // Keep the hovered card in place until the browser delivers the drop.
+          const { top, height } = evt.currentTarget.getBoundingClientRect()
+          columnEntryTarget = { id: object._id, before: evt.clientY < top + height / 2 }
+          return
+        }
+        columnEntryTarget = undefined
+
         let arr = getGroupByValues(groupByDocs, state) ?? []
         let dragCardIndex = -1
         let targetIndex = -1
@@ -230,31 +273,17 @@
     }
   }
 
-  async function cardDrop(evt: CardDragEvent, object: Item, state: CategoryType): Promise<void> {
-    if (!dontUpdateRank && dragCard !== undefined) {
-      const arr = getGroupByValues(groupByDocs, state) ?? []
-      const s = arr.findIndex((p) => p._id === dragCard?._id)
-      if (s !== -1) {
-        dragCard.rank = makeRank(arr[s - 1]?.rank, arr[s + 1]?.rank)
-        const updates = getUpdateProps(dragCard, state)
-
-        if (updates === undefined) {
-          await client.update(dragCard, { rank: dragCard.rank })
-        }
-      }
-    }
-    isDragging = false
-  }
-
-  async function onDragStart(object: Item, state: CategoryType): Promise<void> {
+  async function onDragStart(object: Item, state: CategoryType, event: DragEvent): Promise<void> {
+    // The source card can leave the DOM during a cross-column preview.
+    event.currentTarget?.addEventListener('dragend', cancelDrag, { once: true })
     dragCardInitialState = state
     dragCardState = state
-    dragCardInitialRank = object.rank
     const items = getGroupByValues(groupByDocs, state) ?? []
     dragCardInitialPosition = items.findIndex((p) => p._id === object._id)
     dragCard = object
     isDragging = true
-    dragCardAvailableCategories = await getAvailableCategories?.(object)
+    const availableCategories = await getAvailableCategories?.(object)
+    if (dragCard === object) dragCardAvailableCategories = availableCategories
     dispatch('obj-focus', object)
   }
   // eslint-disable-next-line
@@ -393,10 +422,8 @@
           on:dragover={(event) => {
             panelDragOver(event, state)
           }}
-          on:drop={() => {
-            void move(state).then(() => {
-              isDragging = false
-            })
+          on:drop|preventDefault={() => {
+            void move(state)
           }}
         >
           {#if $$slots.header !== undefined}
@@ -404,7 +431,7 @@
               <slot name="header" state={toAny(state)} count={stateObjects.length} index={si} />
             {/key}
           {/if}
-          <Scroller padding={'.25rem .5rem'} on:dragover on:drop>
+          <Scroller padding=".25rem .5rem" on:dragover on:drop>
             <slot name="beforeCard" {state} />
             <KanbanRow
               bind:this={stateRows[si]}
@@ -419,9 +446,6 @@
               {limiter}
               cardDragOver={(evt, obj) => {
                 cardDragOver(evt, obj, state)
-              }}
-              cardDrop={(evt, obj) => {
-                void cardDrop(evt, obj, state)
               }}
               {onDragStart}
               {showMenu}
