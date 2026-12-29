@@ -2,6 +2,11 @@ module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
   testMatch: ['**/?(*.)+(spec|test).[jt]s?(x)'],
+  transform: {
+    '^.+\\.ts$': 'ts-jest',
+    '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
+  },
+  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)'],
   // stores.ts (exercised by the result-count owner-token test) imports
   // `svelte/store`, which ships as ESM and cannot be required under the ts-jest
   // CommonJS runtime with the repo's pnpm layout. Map it to a faithful local
