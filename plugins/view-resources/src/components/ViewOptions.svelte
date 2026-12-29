@@ -224,12 +224,22 @@
 </div>
 
 <style>
-  .view-options-scroll {
+  .antiCard.dialog.menu.view-options-scroll {
+    max-width: calc(100vw - 2rem);
+    max-width: calc(100dvw - 2rem);
     max-height: calc(100vh - 2rem);
     max-height: calc(100dvh - 2rem);
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--scrollbar-bar-color) transparent;
+  }
+  .view-options-scroll .antiCard-menu__item > :global(div) {
+    flex-shrink: 0;
+  }
+  .view-options-scroll .antiCard-menu__item > .overflow-label {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
   }
   .view-options-scroll::-webkit-scrollbar {
     width: 6px;
