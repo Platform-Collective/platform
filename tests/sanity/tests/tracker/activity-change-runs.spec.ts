@@ -18,6 +18,10 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   const navigator = new TrackerNavigationMenuPage(page)
   const issues = new IssuesPage(page)
   const details = new IssuesDetailsPage(page)
+  const projectLinks = page.locator('a[href$="/components"]')
+  await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/issues`)
+  await expect(projectLinks.first()).toBeVisible()
+  const originalProjects = await projectLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
   await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/all-projects`)
   await navigator.pressCreateProjectButton()
   const newProject = new NewProjectPage(page)
@@ -79,4 +83,8 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   } finally {
     await mobile.close()
   }
+
+  await expect
+    .poll(async () => await projectLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
+    .toEqual(originalProjects)
 })
