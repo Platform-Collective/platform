@@ -24,7 +24,7 @@ import {
   type Space,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { setMetadata } from '@hcengineering/platform'
+import { getMetadata, setMetadata } from '@hcengineering/platform'
 import serverCore, { type FullTextAdapter, type IndexedDoc } from '@hcengineering/server-core'
 
 import { createElasticAdapter } from '../adapter'
@@ -50,10 +50,11 @@ function makeDoc (id: Ref<Doc>, fulltextSummary: string): IndexedDoc {
 
 describe('Elastic word delimiter analyzer', () => {
   const ctx = new MeasureMetricsContext('-', {})
-  // A dedicated index base name: initMapping drops other versions of the same
-  // base name only, so this test never touches indexes used by other tests.
+  // Both analyzers use the same test-only base name for isolated cleanup.
   const indexBaseName = `test_word_delimiter_${generateId()}`.toLowerCase()
   const workspace = `ws-${generateId()}` as WorkspaceUuid
+  const originalAnalyzer = process.env.ELASTIC_ANALYZER
+  const originalIndexName = getMetadata(serverCore.metadata.ElasticIndexName)
   let adapter: FullTextAdapter
 
   async function find (query: string): Promise<Array<Ref<Doc>>> {
@@ -62,6 +63,7 @@ describe('Elastic word delimiter analyzer', () => {
   }
 
   beforeAll(async () => {
+    delete process.env.ELASTIC_ANALYZER
     setMetadata(serverCore.metadata.ElasticIndexName, indexBaseName)
     adapter = await createElasticAdapter(elasticUrl)
     expect(await adapter.initMapping(ctx)).toBe(true)
@@ -81,7 +83,12 @@ describe('Elastic word delimiter analyzer', () => {
       await client.indices.delete({ index: `${indexBaseName}_*` })
     } finally {
       await client.close()
-      setMetadata(serverCore.metadata.ElasticIndexName, undefined as unknown as string)
+      setMetadata(serverCore.metadata.ElasticIndexName, originalIndexName)
+      if (originalAnalyzer === undefined) {
+        delete process.env.ELASTIC_ANALYZER
+      } else {
+        process.env.ELASTIC_ANALYZER = originalAnalyzer
+      }
     }
   }, 60000)
 
@@ -139,4 +146,23 @@ describe('Elastic word delimiter analyzer', () => {
   it('still finds ordinary words', async () => {
     expect(await find('plain')).toEqual([plainDoc])
   })
+
+  it('uses the configured language for stemming and keeps compound and prefix search', async () => {
+    process.env.ELASTIC_ANALYZER = 'german'
+    const germanAdapter = await createElasticAdapter(elasticUrl)
+    const germanDoc = 'german-doc' as Ref<Doc>
+    try {
+      expect(await germanAdapter.initMapping(ctx)).toBe(true)
+      await germanAdapter.updateMany(ctx, workspace, [makeDoc(germanDoc, 'Häuser ABC_DEFGH-12')])
+
+      for (const query of ['haus', 'häuse*', 'defgh']) {
+        const hits = await germanAdapter.search(ctx, workspace, [testClass], { $search: query }, 50)
+        expect(hits.map((hit) => hit.id)).toEqual([germanDoc])
+      }
+      expect(await find('requirements')).toEqual([codeDoc])
+    } finally {
+      await germanAdapter.close()
+      delete process.env.ELASTIC_ANALYZER
+    }
+  }, 60000)
 })
