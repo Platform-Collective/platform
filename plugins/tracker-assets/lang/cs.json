@@ -365,6 +365,12 @@
     "SourceMessage": "Původní zpráva",
     "CopyingAttachments": "Kopírování příloh… {current}/{total}",
     "MessageAttachmentsTooLarge": "Přílohy větší než {limit} MB nebyly zahrnuty.",
+    "CopySelectedMessage": "Pouze tato zpráva",
+    "CopyMessageWithReplies": "Včetně odpovědí",
+    "MessageRepliesUnavailable": "Odpovědi nelze zahrnout, protože se nepodařilo ověřit přístup nebo je načíst.",
+    "MessageRepliesIncomplete": "Některé odpovědi byly vynechány. Načítá se nejvýše 50 zpráv z až 10 vláken.",
+    "MessageIssueFilesOmitted": "Některé přílohy ze zdroje nebylo možné zahrnout.",
+    "MessageIssueReplyVisibility": "Zkopírované odpovědi a přílohy uvidí každý, kdo má přístup ke čtení vybraného projektu.",
     "MessageAttachmentsNotCopied": "Některé přílohy se nepodařilo zkopírovat a nebyly zahrnuty: {names}."
   },
   "status": {}

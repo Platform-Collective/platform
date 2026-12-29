@@ -21,6 +21,7 @@
   import core, {
     AccountRole,
     type AttachedData,
+    type Blob,
     Class,
     Doc,
     DocData,
@@ -34,7 +35,14 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
+  import {
+    getResource,
+    PlatformError,
+    setPlatformStatus,
+    UNAUTHORIZED,
+    translate,
+    unknownError
+  } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
@@ -78,11 +86,13 @@
     FocusHandler,
     IconAttachment,
     Label,
+    Loading,
+    ModernRadioButton,
     showPopup,
     themeStore
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { ObjectBox } from '@hcengineering/view-resources'
+  import { MarkupPresenter, ObjectBox } from '@hcengineering/view-resources'
   import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { fillIssueDefaults } from '../issue-defaults'
@@ -94,7 +104,15 @@
   } from '../issue-field-requirements'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
-  import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
+  import {
+    appendMessageIssueReplies,
+    copyMessageAttachments,
+    getCopyableMessageAttachments,
+    removeMessageAttachmentReferences,
+    type MessageIssueData,
+    type MessageIssueReplies,
+    type MessageIssueSource
+  } from '../message-issue'
   import tracker from '../plugin'
   import { createIssueTypeMixinDefaults } from '../utils'
   import SetParentIssueActionPopup from './SetParentIssueActionPopup.svelte'
@@ -123,8 +141,41 @@
   export let initialData:
     | (Pick<IssueDraft, 'title' | 'description'> & Partial<Pick<MessageIssueData, 'sourceAttachments'>>)
     | undefined = undefined
-  const sourceMessageAttachments = initialData?.sourceAttachments ?? []
-  let messageAttachments = getCopyableMessageAttachments(sourceMessageAttachments)
+  export let messageSource: MessageIssueSource | undefined = undefined
+
+  const rootMessageAttachments = initialData?.sourceAttachments ?? []
+  let excludedFiles = new Set<Ref<Blob>>()
+  let replies: MessageIssueReplies | undefined
+  let withReplies = false
+  let replyLoad: AbortController | undefined
+  let savingSpace: Ref<Project> | undefined
+
+  $: sourceMessageAttachments = [...rootMessageAttachments, ...(replies?.sourceAttachments ?? [])]
+  $: messageAttachments = getCopyableMessageAttachments(sourceMessageAttachments).filter(
+    ({ file }) => !excludedFiles.has(file)
+  )
+
+  onDestroy(() => replyLoad?.abort())
+
+  async function selectMessageScope(includeReplies: boolean): Promise<void> {
+    if (savingSpace !== undefined) return
+    replyLoad?.abort()
+    replyLoad = undefined
+    replies = undefined
+    withReplies = includeReplies
+    if (!includeReplies || messageSource === undefined) return
+
+    const controller = new AbortController()
+    replyLoad = controller
+    try {
+      const result = await messageSource.loadReplies($themeStore.language, controller.signal)
+      if (!controller.signal.aborted) replies = result
+    } catch (err: unknown) {
+      if (!controller.signal.aborted) await setPlatformStatus(unknownError(err))
+    } finally {
+      if (replyLoad === controller) replyLoad = undefined
+    }
+  }
 
   const mDraftController = new MultipleDraftController(tracker.ids.IssueDraft)
   // Stored across the function/dispatch boundary so the success-path close
@@ -206,7 +257,7 @@
     const base: IssueDraft = {
       _id: id ?? generateId(),
       title: initialData?.title ?? '',
-      description: initialData?.description ?? EmptyMarkup,
+      description: removeMessageAttachmentReferences(initialData?.description ?? EmptyMarkup, excludedFiles),
       kind: '' as Ref<TaskType>,
       priority: priority ?? IssuePriority.NoPriority,
       space: _space as Ref<Project>,
@@ -269,7 +320,9 @@
     kind !== undefined &&
     currentProject !== undefined &&
     !missingChildAssignee &&
-    (!assigneeRequired || hasIssueAssignee(object.assignee))
+    (!assigneeRequired || hasIssueAssignee(object.assignee)) &&
+    (messageSource === undefined ||
+      (currentProject._id === _space && replyLoad === undefined && savingSpace === undefined))
 
   $: empty = {
     assignee: assignee ?? currentProject?.defaultAssignee,
@@ -500,6 +553,8 @@
     let committed = false
     if (
       !canSave ||
+      savingSpace !== undefined ||
+      replyLoad !== undefined ||
       object.status === undefined ||
       _space === undefined ||
       kind === undefined ||
@@ -508,18 +563,32 @@
       return
     }
 
-    // TODO: We need a measure client and mark all operations with it as measure under one root,
-    // to prevent other operations to infer our measurement.
+    const targetSpace = _space
+    let targetProject = currentProject
+    const selectedReplies = (replies?.count ?? 0) > 0 ? replies : undefined
+    if (messageSource !== undefined) savingSpace = targetSpace
+
     try {
+      if (messageSource !== undefined) {
+        const [freshProject, canReadReplies] = await Promise.all([
+          client.findOne(tracker.class.Project, { _id: targetSpace, members: me.uuid, archived: false }),
+          selectedReplies?.verifyAccess?.().catch(() => false) ?? true
+        ])
+        if (_space !== targetSpace || freshProject === undefined || !canReadReplies) {
+          throw new PlatformError(UNAUTHORIZED)
+        }
+        targetProject = freshProject
+      }
       const targetAssignee = object.assignee
-      validateIssueDraftAssignees(currentProject, object)
+      validateIssueDraftAssignees(targetProject, object)
       const copied = await copyMessageAttachments(
         sourceMessageAttachments,
         messageAttachments,
-        object.description,
+        appendMessageIssueReplies(object.description, selectedReplies),
         (current, total) => {
           copyingAttachments = { current, total }
-        }
+        },
+        excludedFiles
       ).finally(() => {
         copyingAttachments = undefined
       })
@@ -529,7 +598,7 @@
       const incResult = await client.updateDoc(
         tracker.class.Project,
         core.space.Space,
-        _space,
+        targetSpace,
         {
           $inc: { sequence: 1 }
         },
@@ -538,7 +607,7 @@
 
       const number = (incResult as any).object.sequence
 
-      const identifier = `${currentProject?.identifier}-${number}`
+      const identifier = `${targetProject?.identifier}-${number}`
       const customFields = getDuplicateIssueCustomFields(hierarchy, duplicateSource, kind)
 
       const value: DocData<Issue> = {
@@ -579,17 +648,17 @@
       }
       fillIssueDefaults(hierarchy, object, value)
 
-      if (!isEmptyMarkup(object.description)) {
+      if (!isEmptyMarkup(copied.description)) {
         const collabId = makeCollabId(tracker.class.Issue, _id, 'description')
         value.description = await createMarkup(collabId, copied.description)
       }
 
-      await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
+      await docCreateManager.commit(operations, _id, targetProject, value, 'pre')
       fillDefaults(hierarchy, value, tracker.class.Issue)
 
       await operations.addCollection(
         tracker.class.Issue,
-        _space,
+        targetSpace,
         parentIssue?._id ?? tracker.ids.NoParent,
         parentIssue?._class ?? tracker.class.Issue,
         'subIssues',
@@ -600,14 +669,15 @@
       await createIssueTypeMixinDefaults(
         operations,
         _id,
-        _space,
+        targetSpace,
         kind,
         taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
       )
       for (const [mixin, attributes] of customFields.mixins) {
-        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
+        if (mixin !== taskTypeMixin)
+          await operations.createMixin(_id, tracker.class.Issue, targetSpace, mixin, attributes)
       }
-      await docCreateManager.commit(operations, _id, currentProject, value, 'post')
+      await docCreateManager.commit(operations, _id, targetProject, value, 'post')
       for (const label of object.labels) {
         await operations.addCollection(label._class, label.space, _id, tracker.class.Issue, 'labels', {
           title: label.title,
@@ -628,11 +698,12 @@
         }
       }
 
+      if (savingSpace !== undefined && _space !== targetSpace) throw new PlatformError(UNAUTHORIZED)
       await descriptionBox?.createAttachments(_id, operations)
       for (const file of copiedAttachments) {
         await operations.addCollection(
           attachment.class.Attachment,
-          _space,
+          targetSpace,
           _id,
           tracker.class.Issue,
           'attachments',
@@ -654,7 +725,7 @@
               },
               ...parentIssue.parents
             ]
-          : [{ parentId: _id, parentTitle: value.title, space: _space, identifier }]
+          : [{ parentId: _id, parentTitle: value.title, space: targetSpace, identifier }]
       await subIssuesComponent.save(parents, _id)
       addNotification(
         await translate(tracker.string.IssueCreated, {}, $themeStore.language),
@@ -663,7 +734,7 @@
         {
           issueId: _id,
           subTitlePostfix: (await translate(tracker.string.CreatedOne, {}, $themeStore.language)).toLowerCase(),
-          issueUrl: currentProject != null && generateIssueShortLink(value.identifier)
+          issueUrl: targetProject != null && generateIssueShortLink(value.identifier)
         }
       )
 
@@ -671,11 +742,11 @@
       descriptionBox?.removeDraft(false)
       isAssigneeTouched = false
       const d1 = Date.now()
-      const analyticsProps = await docCreateManager.getAnalyticsProps(currentProject, value)
+      const analyticsProps = await docCreateManager.getAnalyticsProps(targetProject, value)
       Analytics.handleEvent(TrackerEvents.IssueCreated, {
         ok: true,
         id: value.identifier,
-        project: currentProject.identifier,
+        project: targetProject.identifier,
         ...analyticsProps
       })
       console.log('createIssue measure', result, Date.now() - d1)
@@ -690,7 +761,7 @@
         await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
       }
       console.error(err)
-      Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: currentProject.identifier })
+      Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: targetProject.identifier })
       Analytics.handleError(err)
       if (committed) {
         // The issue exists already, so the form is no longer needed.
@@ -702,6 +773,8 @@
       await setPlatformStatus(unknownError(err))
       // Keep the form and any draft untouched and let the dialog stay open with the user's input.
       throw err
+    } finally {
+      savingSpace = undefined
     }
   }
 
@@ -895,6 +968,8 @@
       }}
       label={tracker.string.Project}
       bind:space={_space}
+      readonly={savingSpace !== undefined}
+      autoSelect={savingSpace === undefined}
       on:object={(evt) => {
         currentProject = evt.detail ?? undefined
       }}
@@ -902,7 +977,7 @@
       size={'small'}
       component={ProjectPresenter}
       defaultIcon={tracker.icon.Home}
-      clearInvalidValue={true}
+      clearInvalidValue={savingSpace === undefined}
       {findDefaultSpace}
     />
     <ObjectBox
@@ -978,7 +1053,42 @@
       fullSize
     />
   </div>
-  <div id="issue-description">
+  {#if messageSource !== undefined}
+    <div class="mx-3 mb-2 flex-col gap-2">
+      <ModernRadioButton
+        group={withReplies}
+        value={false}
+        checked={!withReplies}
+        disabled={savingSpace !== undefined}
+        labelIntl={tracker.string.CopySelectedMessage}
+        on:change={() => selectMessageScope(false)}
+      />
+      <ModernRadioButton
+        group={withReplies}
+        value={true}
+        checked={withReplies}
+        disabled={savingSpace !== undefined}
+        labelIntl={tracker.string.CopyMessageWithReplies}
+        on:change={() => selectMessageScope(true)}
+      />
+      {#if withReplies && replyLoad === undefined && replies === undefined}
+        <div role="status"><Label label={tracker.string.MessageRepliesUnavailable} /></div>
+      {/if}
+      {#if replyLoad !== undefined}
+        <Loading shrink size="small" />
+      {/if}
+      {#if replies?.incomplete === true}
+        <div role="status"><Label label={tracker.string.MessageRepliesIncomplete} /></div>
+      {/if}
+      {#if messageSource.omittedFiles === true || replies?.omittedFiles === true || rootMessageAttachments.some(({ omission }) => omission !== undefined)}
+        <div role="status"><Label label={tracker.string.MessageIssueFilesOmitted} /></div>
+      {/if}
+      {#if withReplies}
+        <div role="status"><Label label={tracker.string.MessageIssueReplyVisibility} /></div>
+      {/if}
+    </div>
+  {/if}
+  <div id="issue-description" inert={savingSpace !== undefined}>
     {#key [objectId, appliedTemplateId]}
       <AttachmentStyledBox
         bind:this={descriptionBox}
@@ -986,7 +1096,7 @@
         objectId={object._id}
         {shouldSaveDraft}
         _class={tracker.class.Issue}
-        space={_space}
+        space={savingSpace ?? _space}
         alwaysEdit
         showButtons={false}
         kind={'indented'}
@@ -1017,6 +1127,11 @@
       />
     {/key}
   </div>
+  {#if replies !== undefined && replies.count > 0}
+    <div class="mx-3 mb-2">
+      <MarkupPresenter value={removeMessageAttachmentReferences(replies.markup, excludedFiles)} />
+    </div>
+  {/if}
   {#if _space}
     <SubIssues
       bind:this={subIssuesComponent}
@@ -1145,13 +1260,15 @@
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
   </svelte:fragment>
   <svelte:fragment slot="attachments">
-    {#each messageAttachments as file}
+    {#each messageAttachments as file (file.file)}
       <AttachmentPresenter
         value={file}
         showPreview
-        removable
+        removable={savingSpace === undefined}
         on:remove={() => {
-          messageAttachments = messageAttachments.filter((it) => it !== file)
+          if (savingSpace !== undefined) return
+          excludedFiles = new Set([...excludedFiles, file.file])
+          object.description = removeMessageAttachmentReferences(object.description, excludedFiles)
         }}
       />
     {/each}
@@ -1160,9 +1277,10 @@
         <AttachmentPresenter
           value={attachment}
           showPreview
-          removable
+          removable={savingSpace === undefined}
           on:remove={(result) => {
-            if (result.detail !== undefined) descriptionBox?.removeAttachmentById(result.detail._id)
+            if (savingSpace === undefined && result.detail !== undefined)
+              descriptionBox?.removeAttachmentById(result.detail._id)
           }}
         />
       {/each}
@@ -1171,6 +1289,7 @@
   <svelte:fragment slot="footer">
     <Button
       focusIndex={12}
+      disabled={savingSpace !== undefined}
       icon={IconAttachment}
       iconProps={{ fill: 'var(--theme-dark-color)' }}
       size={'large'}

@@ -612,6 +612,12 @@
     "SourceMessage": "Исходное сообщение",
     "CopyingAttachments": "Копирование вложений… {current}/{total}",
     "MessageAttachmentsTooLarge": "Вложения размером более {limit} МБ не были добавлены.",
+    "CopySelectedMessage": "Только это сообщение",
+    "CopyMessageWithReplies": "С ответами",
+    "MessageRepliesUnavailable": "Ответы не добавлены, поскольку не удалось проверить доступ или загрузить их.",
+    "MessageRepliesIncomplete": "Некоторые ответы пропущены. Загружается не более 50 сообщений из 10 веток обсуждения.",
+    "MessageIssueFilesOmitted": "Некоторые вложения из источника не удалось добавить.",
+    "MessageIssueReplyVisibility": "Скопированные ответы и вложения будут доступны всем, у кого есть доступ на чтение выбранного проекта.",
     "MessageAttachmentsNotCopied": "Некоторые вложения не удалось скопировать, и они не были добавлены: {names}."
   },
   "status": {}

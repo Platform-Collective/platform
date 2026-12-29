@@ -358,6 +358,12 @@
     "SourceMessage": "Message d’origine",
     "CopyingAttachments": "Copie des pièces jointes… {current}/{total}",
     "MessageAttachmentsTooLarge": "Les pièces jointes de plus de {limit} Mo n’ont pas été incluses.",
+    "CopySelectedMessage": "Ce message uniquement",
+    "CopyMessageWithReplies": "Avec les réponses",
+    "MessageRepliesUnavailable": "Les réponses ont été écartées car leur accès n’a pas pu être vérifié ou leur chargement a échoué.",
+    "MessageRepliesIncomplete": "Certaines réponses ont été écartées. Au maximum 50 messages sont lus dans 10 fils de discussion.",
+    "MessageIssueFilesOmitted": "Certaines pièces jointes de la source n’ont pas pu être incluses.",
+    "MessageIssueReplyVisibility": "Toute personne pouvant consulter le projet sélectionné pourra voir les réponses et les pièces jointes copiées.",
     "MessageAttachmentsNotCopied": "Certaines pièces jointes n’ont pas pu être copiées et n’ont pas été incluses : {names}."
   },
   "status": {}

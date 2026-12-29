@@ -358,6 +358,12 @@
     "SourceMessage": "Mensaje original",
     "CopyingAttachments": "Copiando archivos adjuntos… {current}/{total}",
     "MessageAttachmentsTooLarge": "No se incluyeron los archivos adjuntos de más de {limit} MB.",
+    "CopySelectedMessage": "Solo este mensaje",
+    "CopyMessageWithReplies": "Con respuestas",
+    "MessageRepliesUnavailable": "No se pudieron incluir las respuestas porque no se pudo verificar el acceso o cargarlas.",
+    "MessageRepliesIncomplete": "Se omitieron algunas respuestas. Se leen hasta 50 mensajes de un máximo de 10 hilos.",
+    "MessageIssueFilesOmitted": "No se pudieron incluir algunos archivos adjuntos del origen.",
+    "MessageIssueReplyVisibility": "Cualquier persona con acceso de lectura al proyecto seleccionado podrá ver las respuestas y los archivos adjuntos copiados.",
     "MessageAttachmentsNotCopied": "Algunos archivos adjuntos no se pudieron copiar y no se incluyeron: {names}."
   },
   "status": {}

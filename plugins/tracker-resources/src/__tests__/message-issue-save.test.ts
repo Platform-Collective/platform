@@ -12,7 +12,14 @@ import {
 } from '@hcengineering/platform'
 import presentation, { createFileStorage } from '@hcengineering/presentation'
 
-import { copyMessageAttachments, getMessageIssueData, getCopyableMessageAttachments } from '../message-issue'
+import {
+  appendMessageIssueReplies,
+  copyMessageAttachments,
+  getMessageIssueData,
+  getCopyableMessageAttachments,
+  getMessageIssueReplies,
+  removeMessageAttachmentReferences
+} from '../message-issue'
 import tracker from '../plugin'
 
 // Load the actual file API without loading the Svelte components in the package entry point.
@@ -75,6 +82,32 @@ describe('saving attachments from a message', () => {
     setMetadata(presentation.metadata.DatalakeUrl, undefined)
     setMetadata(presentation.metadata.HulylakeUrl, undefined)
     setMetadata(presentation.metadata.WorkspaceUuid, undefined)
+  })
+
+  it('removes a deleted image from the reply preview and saved quote', async () => {
+    const source = issueData([downloaded])
+    const reply = getMessageIssueReplies(
+      [{ message: source.description, author: 'Alex' }],
+      [downloaded],
+      'en',
+      false,
+      false
+    )
+    expect(reply.markup).toContain('file-id')
+    const excluded = new Set([downloaded.file])
+    const preview = removeMessageAttachmentReferences(reply.markup, excluded)
+    const saved = await copyMessageAttachments(
+      reply.sourceAttachments,
+      [],
+      appendMessageIssueReplies(issueData([]).description, reply),
+      undefined,
+      excluded
+    )
+    expect(preview).toContain('Alex')
+    expect(preview).not.toContain('file-id')
+    expect(saved.description).toContain('Alex')
+    expect(saved.description).not.toContain('file-id')
+    expect(saved.attachments).toEqual([])
   })
 
   it.each([
