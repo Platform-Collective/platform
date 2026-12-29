@@ -20,6 +20,9 @@ Changelog.
   port are explicitly allowed. Inline `data:` and `blob:` images remain supported.
 - File preview availability checkers must resolve to `true`; `undefined`, `false`, missing resources, and failures
   make that viewer unavailable and allow the next matching viewer to be selected.
+- The "This week" and "Next week" date filters follow the user's first day of the week in every application; until
+  now they always started on Monday. They also end on the last day of that week and no longer include the first day
+  of the week after it. Saved views with these filters can therefore show different items.
 
 ## [0.7.423] - 2026-05-10
 
