@@ -29,9 +29,6 @@
   export let spaceId: Ref<DirectMessage> | undefined
   export let withSearch: boolean = true
 
-  let userSearch_: string = ''
-  userSearch.subscribe((v) => (userSearch_ = v))
-
   const client = getClient()
   const query = createQuery()
   const me = getCurrentEmployee()
@@ -64,7 +61,7 @@
   {/if}
   {#if withSearch}
     <SearchEdit
-      value={userSearch_}
+      value={$userSearch}
       on:change={(ev) => {
         userSearch.set(ev.detail)
 

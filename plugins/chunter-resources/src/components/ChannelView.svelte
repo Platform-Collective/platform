@@ -49,12 +49,9 @@
   const hierarchy = client.getHierarchy()
   const acc = getCurrentAccount()
 
-  let isThreadOpened = false
   let isAsideShown = false
 
-  locationStore.subscribe((newLocation) => {
-    isThreadOpened = newLocation.path[4] != null
-  })
+  $: isThreadOpened = $locationStore.path[4] != null
 
   $: readonly = hierarchy.isDerived(object._class, core.class.Space) ? readonly || (object as Space).archived : readonly
   $: showJoinOverlay = shouldShowJoinOverlay(object)

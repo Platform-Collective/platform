@@ -30,9 +30,6 @@
   import plugin from '../../../plugin'
   import Header from '../../Header.svelte'
 
-  let userSearch_: string = ''
-  userSearch.subscribe((v) => (userSearch_ = v))
-
   const saved = localStorage.getItem('chunter-browser-st')
   let searchType: SearchType = saved ? parseInt(saved, 10) : SearchType.Messages
   $: localStorage.setItem('chunter-browser-st', searchType.toString())
@@ -111,7 +108,7 @@
     <svelte:component
       this={components[searchType].component}
       withHeader={false}
-      search={userSearch_}
+      search={$userSearch}
       {...components[searchType].props}
     />
   </Scroller>
