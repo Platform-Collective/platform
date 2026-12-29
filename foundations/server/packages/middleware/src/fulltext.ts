@@ -287,35 +287,36 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
     // Fetch ranked candidates through storage before limiting, so inaccessible hits cannot consume a page.
     const sort = { ...options?.sort }
     delete sort['#score']
-    const indexed = indexedIds.length === 0
-      ? toFindResult<T>([])
-      : await this.provideFindAll(
-        ctx,
-        _class,
-        { ...query, _id: { $in: indexedIds } },
-        { ...options, sort, limit: undefined }
-      )
+    const indexed =
+      indexedIds.length === 0
+        ? toFindResult<T>([])
+        : await this.provideFindAll(
+            ctx,
+            _class,
+            { ...query, _id: { $in: indexedIds } },
+            { ...options, sort, limit: undefined }
+          )
     for (const doc of indexed) doc.$source = { $score: score(doc._id) }
     indexed.sort((left, right) => direction * (score(left._id) - score(right._id)))
 
     const limit = options?.limit
     const nameLimit = limit === undefined ? undefined : direction > 0 ? limit : Math.max(0, limit - indexed.length)
-    const stored = nameLimit === 0 && options?.total !== true
-      ? toFindResult<T>([])
-      : await this.provideFindAll(
-        ctx,
-        _class,
-        { ...query, $personName: { terms: filter.terms, excludeIds: indexed.map(({ _id }) => _id) } },
-        { ...options, sort, limit: nameLimit === 0 ? 1 : nameLimit }
-      )
+    const stored =
+      nameLimit === 0 && options?.total !== true
+        ? toFindResult<T>([])
+        : await this.provideFindAll(
+            ctx,
+            _class,
+            { ...query, $personName: { terms: filter.terms, excludeIds: indexed.map(({ _id }) => _id) } },
+            { ...options, sort, limit: nameLimit === 0 ? 1 : nameLimit }
+          )
     for (const doc of stored) doc.$source = { $score: 0 }
     const combined = direction > 0 ? [...stored, ...indexed] : [...indexed, ...stored]
     const docs = limit === undefined ? combined : combined.slice(0, limit)
-    return toFindResult(
-      docs,
-      options?.total === true ? stored.total + indexed.total : docs.length,
-      { ...indexed.lookupMap, ...stored.lookupMap }
-    )
+    return toFindResult(docs, options?.total === true ? stored.total + indexed.total : docs.length, {
+      ...indexed.lookupMap,
+      ...stored.lookupMap
+    })
   }
 
   private async findDocuments<T extends Doc> (

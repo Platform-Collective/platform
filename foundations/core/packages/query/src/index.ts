@@ -1196,11 +1196,7 @@ export class LiveQuery implements WithTx, Client {
     if (needPush) {
       // If query contains search we must check use fulltext
       if (q.query.$search != null && q.query.$search.length > 0) {
-        const match = await this.client.findOne(
-          q._class,
-          { ...q.query, _id: doc._id },
-          q.options
-        )
+        const match = await this.client.findOne(q._class, { ...q.query, _id: doc._id }, q.options)
         if (match === undefined) return
         // Copy: the tx doc is shared between queries
         const source = match.$source
