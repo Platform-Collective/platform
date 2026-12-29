@@ -52,6 +52,7 @@ import core, {
   type ReverseLookups,
   type SortingQuery,
   type SortingRules,
+  type Space,
   type StorageIterator,
   type Tx,
   type TxCUD,
@@ -71,6 +72,7 @@ import {
   type DomainHelperOperations,
   type RawFindIterator,
   type ServerFindOptions,
+  type SpaceSummary,
   type StorageAdapter,
   type TxAdapter
 } from '@hcengineering/server-core'
@@ -939,12 +941,51 @@ abstract class MongoAdapterBase implements DbAdapter {
     })
   }
 
+  private summarizeSpaces<T extends Doc> (
+    ctx: MeasureContext,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    options: ServerFindOptions<T>
+  ): Promise<FindResult<T>> {
+    return ctx.with('summarize-spaces', {}, async () => {
+      const domain = this.hierarchy.getDomain(_class)
+      const translated = this.translateQuery(_class, query, options)
+      const collection = this.collection(domain)
+      const pipeline: Document[] = [
+        { $match: { ...translated.base, ...translated.lookup } },
+        { $group: { _id: '$space', count: { $sum: 1 }, modifiedOn: { $max: '$modifiedOn' } } }
+      ]
+      const read = getDatabaseReadControl()
+      const rows =
+        read === undefined
+          ? await collection.aggregate(pipeline).toArray()
+          : await readBoundedCursor(
+              this.db,
+              collection.collectionName,
+              {
+                aggregate: collection.collectionName,
+                pipeline,
+                cursor: {},
+                readConcern: this.db.readConcern
+              },
+              read
+            )
+      const summaries: SpaceSummary[] = rows.map((row) => ({
+        space: row._id as Ref<Space>,
+        count: Number(row.count),
+        modifiedOn: row.modifiedOn == null ? undefined : Number(row.modifiedOn)
+      }))
+      return toFindResult(summaries as unknown as T[])
+    })
+  }
+
   findAll<T extends Doc> (
     ctx: MeasureContext,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    if (options?.summarizeSpaces !== undefined) return this.summarizeSpaces(ctx, _class, query, options)
     const stTime = platformNow()
     const mongoQuery = this.translateQuery(_class, query, options)
     const fQuery = { ...mongoQuery.base, ...mongoQuery.lookup }

@@ -55,6 +55,7 @@ import {
   type Middleware,
   type PipelineContext,
   type ServerFindOptions,
+  type SpaceSummary,
   type TxMiddlewareResult
 } from '@hcengineering/server-core'
 import { isOwner, isSystem } from './utils'
@@ -715,6 +716,16 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
     }
 
     let findResult = await this.provideFindAll(ctx, _class, !this.skipFindCheck ? newQuery : query, options)
+    if (options?.summarizeSpaces !== undefined) {
+      const requested = query[field]?.$in ?? []
+      return this.includeEmptyReadableSpaces(
+        ctx,
+        findResult,
+        requested,
+        options.summarizeSpaces.spaceClass,
+        showArchived
+      )
+    }
     if (clientFilterSpaces !== undefined) {
       const cfs = clientFilterSpaces
       findResult = toFindResult(
@@ -733,6 +744,34 @@ export class SpaceSecurityMiddleware extends BaseMiddleware implements Middlewar
       }
     }
     return findResult
+  }
+
+  private includeEmptyReadableSpaces<T extends Doc> (
+    ctx: MeasureContext<SessionData>,
+    found: FindResult<T>,
+    requested: Ref<Space>[],
+    spaceClass: Ref<Class<Space>>,
+    showArchived: boolean
+  ): FindResult<T> {
+    const account = ctx.contextData.account
+    const allowed = new Set(
+      isSystem(account, ctx) ? this.spacesMap.keys() : this.getAllAllowedSpaces(account, true, showArchived)
+    )
+    const requestedIds = new Set(requested)
+    const isProject = (id: Ref<Space>): boolean => {
+      const currentClass = this.spacesMap.get(id)?._class
+      return currentClass !== undefined && this.context.hierarchy.isDerived(currentClass, spaceClass)
+    }
+    const rows = (found as unknown as SpaceSummary[]).filter(
+      (row) => requestedIds.has(row.space) && isProject(row.space)
+    )
+    const reported = new Set(rows.map((row) => row.space))
+    for (const id of requestedIds) {
+      if (reported.has(id) || !allowed.has(id)) continue
+      if (!isProject(id)) continue
+      rows.push({ space: id, count: 0 })
+    }
+    return toFindResult(rows as unknown as T[])
   }
 
   override async searchFulltext (

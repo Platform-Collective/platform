@@ -18,7 +18,6 @@
     Association,
     AssociationQuery,
     Class,
-    Client,
     Doc,
     Ref,
     TxOperations,
@@ -33,12 +32,16 @@
   import view from '../plugin'
   import { isDefaultHidden, withoutDefaultHidden } from '../defaultHidden'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
+  import { applyColumnSettings, serializeColumnSettings, type ColumnPreferencePolicy } from '../column-settings'
   import ViewletClassSettings from './ViewletClassSettings.svelte'
 
   export let viewlet: Viewlet
+  export let columnPreferencePolicy: ColumnPreferencePolicy | undefined = undefined
   export let defaultConfig: (BuildModelKey | string)[] | undefined = undefined
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ changeContent: undefined }>()
+  const client = getClient()
+  const hierarchy = client.getHierarchy()
 
   let preferences: ViewletPreference[] = []
   const preferenceQuery = createQuery()
@@ -46,21 +49,26 @@
   let selected = viewlet._id
 
   let viewlets: Viewlet[] = []
+  let loading = true
 
-  $: client
-    .findAll(view.class.Viewlet, {
-      attachTo: {
-        $in: client
-          .getHierarchy()
-          .getDescendants(viewlet.attachTo)
-          .filter((it) => !client.getHierarchy().isMixin(it) || it === viewlet.attachTo)
-      },
-      variant: viewlet.variant ? viewlet.variant : { $exists: false },
-      descriptor: viewlet.descriptor
-    })
-    .then((res) => {
-      viewlets = res
-    })
+  $: void loadViewlets(viewlet)
+
+  async function loadViewlets(selectedViewlet: Viewlet): Promise<void> {
+    try {
+      const result = await client.findAll(view.class.Viewlet, {
+        attachTo: {
+          $in: hierarchy
+            .getDescendants(selectedViewlet.attachTo)
+            .filter((it) => !hierarchy.isMixin(it) || it === selectedViewlet.attachTo)
+        },
+        variant: selectedViewlet.variant ? selectedViewlet.variant : { $exists: false },
+        descriptor: selectedViewlet.descriptor
+      })
+      if (viewlet._id === selectedViewlet._id) viewlets = result
+    } catch {
+      if (viewlet._id === selectedViewlet._id) loading = false
+    }
+  }
 
   $: if (viewlet && viewlets.length > 0) {
     preferenceQuery.query(
@@ -77,10 +85,6 @@
   } else {
     preferenceQuery.unsubscribe()
   }
-
-  const client = getClient()
-  const hierarchy = client.getHierarchy()
-  let loading = true
 
   interface Config {
     value: string | BuildModelKey | undefined
@@ -272,11 +276,14 @@
     sourceConfig: Array<BuildModelKey | string>,
     targetConfig: Array<BuildModelKey | string>
   ): Array<BuildModelKey | string> {
-    const sourceKeys = new Set(sourceConfig.map(getKey).filter((it): it is string => it !== undefined))
-    const previousSourceKeys = new Set(previousSourceConfig.map(getKey).filter((it): it is string => it !== undefined))
+    const getOrderKey = columnPreferencePolicy?.getId ?? getKey
+    const sourceKeys = new Set(sourceConfig.map(getOrderKey).filter((it): it is string => it !== undefined))
+    const previousSourceKeys = new Set(
+      previousSourceConfig.map(getOrderKey).filter((it): it is string => it !== undefined)
+    )
     const targetByKey = new Map<string, Array<{ item: BuildModelKey | string, index: number }>>()
     for (const [index, item] of targetConfig.entries()) {
-      const key = getKey(item)
+      const key = getOrderKey(item)
       if (key === undefined) continue
       const items = targetByKey.get(key) ?? []
       items.push({ item, index })
@@ -286,7 +293,7 @@
     const sourceItems: Array<BuildModelKey | string> = []
     const usedIndexes = new Set<number>()
     for (const sourceItem of sourceConfig) {
-      const key = getKey(sourceItem)
+      const key = getOrderKey(sourceItem)
       if (key === undefined) continue
 
       const targetItem = targetByKey.get(key)?.shift()
@@ -300,7 +307,7 @@
     for (const [index, targetItem] of targetConfig.entries()) {
       if (usedIndexes.has(index)) continue
 
-      const key = getKey(targetItem)
+      const key = getOrderKey(targetItem)
       if (
         key !== undefined &&
         !sourceKeys.has(key) &&
@@ -451,7 +458,9 @@
       await addAssociations(result, viewlet.attachTo, preference)
     }
 
-    return preference === undefined ? result : setStatus(result, preference)
+    if (preference === undefined) return result
+    const config = columnPreferencePolicy?.normalize(preference.config, viewlet.config) ?? preference.config
+    return applyColumnSettings(result, config, viewlet.configOptions?.sortable === true, columnPreferencePolicy?.getId)
   }
 
   async function upsertViewletPreference(
@@ -526,20 +535,10 @@
   }
 
   async function save(viewletId: Ref<Viewlet>, items: Array<Config | AttributeConfig>): Promise<void> {
-    const configValues = items.filter(
-      (p) =>
-        p.value !== undefined &&
-        ((p.type === 'divider' && typeof p.value === 'object' && p.value.displayProps?.grow) ||
-          (p.type === 'attribute' && (p as AttributeConfig).enabled))
-    )
-    const config = configValues.map((p) => {
-      const value = p.value as string | BuildModelKey
-      if (typeof value === 'string' && value.startsWith('custom')) {
-        return { key: value, displayProps: { optional: true } }
-      }
-      return value
-    })
     const selectedViewlet = viewlets.find((it) => it._id === viewletId)
+    const serialized = serializeColumnSettings(items)
+    const defaults = defaultConfig ?? selectedViewlet?.config ?? viewlet.config
+    const config = columnPreferencePolicy?.serialize?.(serialized, defaults) ?? serialized
     const previousSourceConfig =
       preferences.find((p) => p.attachedTo === viewletId)?.config ?? selectedViewlet?.config ?? []
 
@@ -556,25 +555,6 @@
       await client.remove(preference)
     }
   }
-
-  function setStatus(result: Config[], preference: ViewletPreference): Config[] {
-    for (const key of result) {
-      if (!isAttribute(key)) continue
-      const index = preference.config.findIndex((p) => deepEqual(p, key.value))
-      key.enabled = index !== -1
-      key.order = index !== -1 ? index : undefined
-    }
-    if (viewlet.configOptions?.sortable) {
-      result.sort((a, b) => {
-        if (!isAttribute(a) || !isAttribute(b)) return 0
-        if (a.order === undefined && b.order === undefined) return 0
-        if (a.order === undefined) return 1
-        if (b.order === undefined) return -1
-        return a.order - b.order
-      })
-    }
-    return result
-  }
 </script>
 
 <div class="selectPopup viewlet-settings" use:resizeObserver={() => dispatch('changeContent')}>
@@ -587,13 +567,13 @@
         {#if viewlets.length > 1}
           <div class="p-1">
             <DropdownLabelsIntl
-              kind={'ghost'}
+              kind="ghost"
               items={viewlets.map((it) => ({ id: it._id, label: hierarchy.getClass(it.attachTo).label }))}
               {selected}
               on:selected={(evt) => {
                 selected = evt.detail
               }}
-              width={'100%'}
+              width="100%"
             />
           </div>
         {/if}

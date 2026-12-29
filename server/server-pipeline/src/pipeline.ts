@@ -54,6 +54,7 @@ import {
   TxValidatorMiddleware
 } from '@hcengineering/middleware'
 import { GifMiddleware } from '@hcengineering/server-gif'
+import { ProjectIssueSummariesMiddleware } from '@hcengineering/server-tracker-resources'
 import { WorkspaceNotificationDefaultsMiddleware } from '@hcengineering/server-notification-resources'
 import {
   createBenchmarkAdapter,
@@ -148,6 +149,7 @@ export function createServerPipeline (
       ModifiedMiddleware.create,
       RankMiddleware.create,
       FindSecurityMiddleware.create,
+      ProjectIssueSummariesMiddleware.create,
       PluginConfigurationMiddleware.create,
       PrivateMiddleware.create,
       (ctx: MeasureContext, context: PipelineContext, next?: Middleware) =>

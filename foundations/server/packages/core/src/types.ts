@@ -81,6 +81,16 @@ export interface ServerFindOptions<T extends Doc> extends FindOptions<T> {
 
   // A validated keyset position used by database adapters.
   pagination?: FindPagination
+
+  /** Group a server initiated findAll by space after applying the usual read rules. */
+  summarizeSpaces?: { spaceClass: Ref<Class<Space>>, account: AccountUuid }
+}
+
+/** A count and the latest modification in one readable space. */
+export interface SpaceSummary {
+  space: Ref<Space>
+  count: number
+  modifiedOn?: number
 }
 
 export interface FindPaginationField {

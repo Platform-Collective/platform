@@ -83,6 +83,7 @@ import {
   getDatabaseReadControl,
   type RawFindIterator,
   type ServerFindOptions,
+  type SpaceSummary,
   type TxAdapter
 } from '@hcengineering/server-core'
 import type postgres from 'postgres'
@@ -471,12 +472,41 @@ abstract class PostgresAdapterBase implements DbAdapter {
     })
   }
 
+  private summarizeSpaces<T extends Doc> (
+    ctx: MeasureContext<SessionData>,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    options: ServerFindOptions<T>
+  ): Promise<FindResult<T>> {
+    return ctx.with('summarize-spaces', {}, async () => {
+      const domain = translateDomain(this.hierarchy.getDomain(_class))
+      const variables = new ValuesVariables()
+      const predicate = this.buildQuery(variables, _class, domain, query, [], options)
+      const security =
+        this.addSecurity(_class, variables, query, shouldShowArchived(query, options), domain, ctx.contextData) ?? ''
+      const sql = `SELECT ${domain}.space AS space, COUNT(*) AS count, MAX(${domain}."modifiedOn") AS "modifiedOn" FROM ${domain} WHERE ${predicate} ${security} GROUP BY ${domain}.space`
+      const read = getDatabaseReadControl()
+      const rows: DBResult = await this.retryRead(
+        ctx.id,
+        read?.signal,
+        async (connection) => await connection.execute(sql, variables.getValues(), read)
+      )
+      const summaries: SpaceSummary[] = rows.map((row) => ({
+        space: row.space,
+        count: Number(row.count),
+        modifiedOn: row.modifiedOn == null ? undefined : Number(row.modifiedOn)
+      }))
+      return toFindResult(summaries as unknown as T[])
+    })
+  }
+
   findAll<T extends Doc> (
     ctx: MeasureContext<SessionData>,
     _class: Ref<Class<T>>,
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
+    if (options?.summarizeSpaces !== undefined) return this.summarizeSpaces(ctx, _class, query, options)
     const read = getDatabaseReadControl()
     if (read !== undefined && options?.memoryLimit !== undefined) {
       throw new Error('Cursor reads are outside the bounded read profile')
