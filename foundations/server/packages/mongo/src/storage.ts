@@ -213,7 +213,6 @@ abstract class MongoAdapterBase implements DbAdapter {
   private translateRawQuery<T extends Doc> (query: DocumentQuery<T>): Filter<Document> {
     const translated: any = {}
     for (const key in query) {
-      if (key === '$personName') continue
       const value = (query as any)[key]
       if (value !== null && typeof value === 'object') {
         const keys = Object.keys(value)
@@ -306,6 +305,7 @@ abstract class MongoAdapterBase implements DbAdapter {
 
     const mixins = new Set<Ref<Class<Doc>>>()
     for (const key in query) {
+      if (key === '$personName') continue
       const value = (query as any)[key]
 
       const tkey = this.translateKey(key, clazz, mixins)
