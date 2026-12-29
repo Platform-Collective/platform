@@ -66,5 +66,4 @@ test('collapse, expand and expose change groups on desktop and a mobile browser'
   } finally {
     await mobile.close()
   }
-
 })
