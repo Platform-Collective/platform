@@ -55,6 +55,27 @@ export function getMessageFromLoc (loc: Location): Ref<ActivityMessage> | undefi
   return (loc.query?.message ?? undefined) as Ref<ActivityMessage> | undefined
 }
 
+/** Checks whether the query holds exactly the expected entries. */
+function sameQuery (expected: Record<string, string | null>, actual: Record<string, string | null>): boolean {
+  const entries = Object.entries(expected)
+  return entries.length === Object.keys(actual).length && entries.every(([key, value]) => actual[key] === value)
+}
+
+/**
+ * Checks whether the location is the previous one with only its message target removed.
+ * The activity highlight leaves the URL of a message this way while the message is still being read.
+ */
+export function isClearedMessageTarget (previous: Location | undefined, current: Location): boolean {
+  if (previous === undefined || getMessageFromLoc(previous) === undefined) return false
+  const { message, ...rest } = previous.query ?? {}
+  return (
+    current.fragment === previous.fragment &&
+    current.path.length === previous.path.length &&
+    current.path.every((segment, index) => segment === previous.path[index]) &&
+    sameQuery(rest, current.query ?? {})
+  )
+}
+
 interface ActivityMessageActionParams {
   onClose?: () => void
   onOpen?: () => void

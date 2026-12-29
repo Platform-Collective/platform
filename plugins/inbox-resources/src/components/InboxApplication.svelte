@@ -40,7 +40,13 @@
   import cardPlugin from '@hcengineering/card'
 
   import InboxNavigation from './InboxNavigation.svelte'
-  import { closeDoc, getDocInfoFromLocation, getMessageInfoFromLocation, navigateToDoc } from '../location'
+  import {
+    closeDoc,
+    getDocInfoFromLocation,
+    getMessageInfoFromLocation,
+    navigateToDoc,
+    repeatSelection
+  } from '../location'
   import InboxHeader from './InboxHeader.svelte'
   import { NavigationItem } from '../type'
   import { shouldLookupLegacyContext } from './inbox-navigation'
@@ -154,6 +160,7 @@
       loc.path[2] === inboxId &&
       selectedNotificationId === notificationId
     ) {
+      repeatSelection(navItem.context, notification as InboxNotification | undefined)
       return
     }
     closePanel()
