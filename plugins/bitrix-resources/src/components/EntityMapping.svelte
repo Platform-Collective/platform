@@ -8,7 +8,7 @@
     StatusValue,
     toClassRef
   } from '@hcengineering/bitrix'
-  import { Class, Doc, Ref } from '@hcengineering/core'
+  import { Class, Doc, Obj, Ref } from '@hcengineering/core'
   import { getEmbeddedLabel } from '@hcengineering/platform'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { ClassSetting } from '@hcengineering/setting-resources'
