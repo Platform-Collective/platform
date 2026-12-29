@@ -29119,6 +29119,12 @@ importers:
       '@hcengineering/document':
         specifier: workspace:^0.7.0
         version: link:../document
+      '@hcengineering/gantt':
+        specifier: workspace:^0.7.0
+        version: link:../../packages/gantt
+      '@hcengineering/hr':
+        specifier: workspace:^0.7.0
+        version: link:../hr
       '@hcengineering/lead':
         specifier: workspace:^0.7.0
         version: link:../lead

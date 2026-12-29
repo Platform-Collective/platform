@@ -207,7 +207,7 @@ export function createTimeScale (
 }
 
 /** ISO 8601 week number for a UTC date. */
-function isoWeekNumber (d: Date): number {
+export function isoWeekNumber (d: Date): number {
   const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
   const dayNum = (target.getUTCDay() + 6) % 7
   target.setUTCDate(target.getUTCDate() - dayNum + 3)

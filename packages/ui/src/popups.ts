@@ -54,12 +54,8 @@ export const dockStore = derived(modalStore, (modals) => {
 
 export function updatePopup (id: string, props: Partial<CompAndProps>): void {
   modalStore.update((modals) => {
-    const popupIndex = (modals.filter((m) => m.type === 'popup') as CompAndProps[]).findIndex(
-      (p: CompAndProps) => p.id === id
-    )
-    if (popupIndex !== -1) {
-      ;(modals[popupIndex] as CompAndProps).update?.(props.props)
-    }
+    const popup = modals.find((modal): modal is CompAndProps => modal.type === 'popup' && modal.id === id)
+    popup?.update?.(props.props)
     return modals
   })
 }

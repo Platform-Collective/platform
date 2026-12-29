@@ -13,12 +13,12 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { concatLink, Doc, Hierarchy } from '@hcengineering/core'
+  import { Doc, Hierarchy } from '@hcengineering/core'
   import presentation, { NavLink, getClient, createQuery, MessageBox } from '@hcengineering/presentation'
-  import { AnyComponent, getPanelURI, locationToUrl, showPopup } from '@hcengineering/ui'
+  import { AnyComponent, getPanelURI, showPopup } from '@hcengineering/ui'
   import view from '../plugin'
-  import { getObjectLinkFragment, restrictionStore } from '../utils'
-  import { getMetadata } from '@hcengineering/platform'
+  import { restrictionStore } from '../utils'
+  import { getHref } from './DocNavLinkHref'
 
   export let object: Doc | undefined
   export let disabled: boolean = false
@@ -58,22 +58,17 @@
       ? '#' + getPanelURI(component, object._id, Hierarchy.mixinOrClass(object), 'content')
       : undefined
 
-  async function getHref(object: Doc): Promise<void> {
+  async function updateHref(object: Doc): Promise<void> {
     if (_disabled) {
       href = undefined
       return
     }
     const panelComponent = hierarchy.classHierarchyMixin(object._class, view.mixin.ObjectPanel)
     const comp = panelComponent?.component ?? component
-    const loc = await getObjectLinkFragment(hierarchy, object, props, comp)
-    const frontUrl = getMetadata(presentation.metadata.FrontUrl) ?? window.location.origin
-
-    href = query
-      ? `${concatLink(frontUrl, locationToUrl(loc))}?${new URLSearchParams(query).toString()}`
-      : concatLink(frontUrl, locationToUrl(loc))
+    href = await getHref(hierarchy, object, props, comp, query)
   }
 
-  $: if (object !== undefined) getHref(object)
+  $: if (object !== undefined) updateHref(object)
 
   function onBrokenLinkClick(event: MouseEvent): void {
     showPopup(MessageBox, {

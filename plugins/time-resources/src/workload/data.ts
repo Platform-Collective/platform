@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: EPL-2.0
+
+import type { Department, PublicHoliday } from '@hcengineering/hr'
+import hr from '@hcengineering/hr'
+import {
+  type Class,
+  type Doc,
+  type DocumentQuery,
+  type FindOptions,
+  type FindResult,
+  type Ref,
+  type Status
+} from '@hcengineering/core'
+import task from '@hcengineering/task'
+import tracker, { type Issue, type IssueStatus, type Project } from '@hcengineering/tracker'
+import type { WorkloadProjectCalendar } from './calc'
+import { resolveWorkloadProjectCalendar } from './calendar'
+
+/** The part of a Live Query (`createQuery()` of the presentation package) the store uses. */
+export interface WorkloadQuery {
+  query: <T extends Doc>(
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    callback: (result: FindResult<T>) => void | Promise<void>,
+    options?: FindOptions<T>
+  ) => boolean
+  unsubscribe: () => void
+}
+
+/**
+ * What the store has loaded: the selected project with its open issues and calendar, and the shared statuses. Nothing
+ * of it is stored at the server.
+ */
+export interface WorkloadData {
+  /**
+   * `ready` when every query has answered, `loading` until then, and `delayed` when that takes long. A Live Query does
+   * not say that its read failed, so a failed read shows as `delayed` too.
+   */
+  state: 'loading' | 'delayed' | 'ready'
+  /** The selected project when it is active and the account may read it. */
+  project: Project | undefined
+  /** Issues of this project whose status does not close them, as the query delivered them. */
+  issues: readonly Issue[]
+  /** The statuses the account may read, by id. They lie in the model and not in a project. */
+  statuses: ReadonlyMap<Ref<IssueStatus>, Pick<Status, 'category'>>
+  /** Calendar of the selected project; see `resolveWorkloadCalendar`. */
+  calendar: WorkloadProjectCalendar
+}
+
+type QuerySlot = 'issues' | 'departments' | 'holidays'
+type Slot = 'projects' | 'statuses' | QuerySlot
+
+const ALL_SLOTS: readonly Slot[] = ['projects', 'statuses', 'issues', 'departments', 'holidays']
+const QUERY_SLOTS: readonly QuerySlot[] = ['issues', 'departments', 'holidays']
+
+/** Query for the issues of `project` that are not closed by one of `closed`. */
+export function workloadIssuesQuery (
+  project: Ref<Project>,
+  closed: ReadonlyArray<Ref<IssueStatus>>
+): DocumentQuery<Issue> {
+  const query: DocumentQuery<Issue> = { space: project }
+  if (closed.length > 0) query.status = { $nin: [...closed] }
+  return query
+}
+
+const WORKLOAD_ISSUE_PROJECTION: FindOptions<Issue>['projection'] = {
+  _id: 1,
+  _class: 1,
+  space: 1,
+  status: 1,
+  assignee: 1,
+  estimation: 1,
+  reportedTime: 1,
+  startDate: 1,
+  dueDate: 1,
+  parents: 1,
+  identifier: 1,
+  title: 1
+}
+
+/**
+ * Ids of the statuses that close an issue. The rule is the one of `calculateWorkload`: the category is "won" or
+ * "lost". An issue with any other status is asked for; an issue with a status that is not known stays open there.
+ */
+export function closedStatuses (statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>): Array<Ref<IssueStatus>> {
+  return statuses
+    .filter((status) => status.category === task.statusCategory.Won || status.category === task.statusCategory.Lost)
+    .map((status) => status._id as Ref<IssueStatus>)
+}
+
+/** How long the queries may take before the data counts as delayed. */
+export const WORKLOAD_DELAY_MS = 15_000
+
+function record<T> (value: T): Record<Slot, T> {
+  return { projects: value, statuses: value, issues: value, departments: value, holidays: value }
+}
+
+function queryRecord<T> (value: T): Record<QuerySlot, T> {
+  return { issues: value, departments: value, holidays: value }
+}
+
+/**
+ * Loads the workload with three Live Queries: issues, departments and public holidays. The tracker supplies the
+ * active projects and the view supplies the shared statuses. Only projects in that active set become the issue scope;
+ * archived or unreadable selections stay empty. Issue reads wait until the initially empty status store has values,
+ * then leave out statuses of the categories "won" and "lost".
+ *
+ * Everything comes from the ordinary read path, so the account gets nothing it may not read. A sum over the issues
+ * here is a sum over issues the account may read; it does not tell how much work is hidden from the account.
+ *
+ * Framework-free: the queries and shared values are passed in, the result is read from `snapshot` or received in
+ * `onChange`.
+ */
+export class WorkloadDataStore {
+  /** The selected project. */
+  private wanted: Ref<Project> | undefined
+  /** The selected project when the shared active-project store contains it. */
+  private scope: Ref<Project> | undefined
+  private availableProjects: ReadonlyMap<Ref<Project>, Project> = new Map()
+  private project: Project | undefined
+  private statuses: Array<Pick<Status, '_id' | 'category'>> = []
+  private issues: Issue[] = []
+  private departments = new Map<Ref<Department>, Department>()
+  private holidays: PublicHoliday[] = []
+  /** Whether a query has a result. A query asked again has none until it answers. */
+  private answered = record(true)
+  /** Runs while queries are waited for. */
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private delayed = false
+  /** Changes when a slot is asked again or silenced; a callback of an earlier subscription is ignored. */
+  private readonly token = queryRecord(0)
+  private data: WorkloadData
+
+  constructor (
+    private readonly q: Record<QuerySlot, WorkloadQuery>,
+    private readonly hrModelPresent: boolean,
+    private readonly onChange: (data: WorkloadData) => void = () => {}
+  ) {
+    this.answered.projects = false
+    this.answered.statuses = false
+    if (hrModelPresent) {
+      this.answered.departments = false
+      this.answered.holidays = false
+    }
+    this.data = this.compute()
+  }
+
+  get snapshot (): WorkloadData {
+    return this.data
+  }
+
+  /** Asks for the public holidays. Call it once, before or after {@link WorkloadDataStore.setProject}. */
+  start (): void {
+    if (!this.hrModelPresent) return
+    this.listen('departments', hr.class.Department, {}, (res) => {
+      this.departments = new Map(res.map((department) => [department._id, department]))
+    })
+    this.listen('holidays', hr.class.PublicHoliday, {}, (res) => {
+      this.holidays = res
+    })
+    this.publish()
+  }
+
+  /** Ends every query. */
+  stop (): void {
+    for (const slot of QUERY_SLOTS) this.silence(slot)
+    this.endWait()
+  }
+
+  /** Chooses the project. */
+  setProject (project: Ref<Project>): void {
+    if (project === this.wanted) return
+    this.wanted = project
+    // Nothing of the earlier choice stays: a snapshot never mixes two choices, not even while loading.
+    this.silence('issues')
+    this.issues = []
+    this.project = undefined
+    this.scope = undefined
+    this.endWait()
+    this.syncProject()
+    this.publish()
+  }
+
+  /** Uses the active projects shared by the tracker, including updates to their calendars and membership. */
+  setAvailableProjects (projects: ReadonlyMap<Ref<Project>, Project>): void {
+    this.availableProjects = projects
+    this.answered.projects = true
+    this.syncProject()
+    this.publish()
+  }
+
+  /** Uses the shared statuses. The initially empty store is not an answer: issue reads wait for real statuses. */
+  setStatuses (statuses: ReadonlyArray<Pick<Status, '_id' | 'category'>>): void {
+    this.statuses = [...statuses]
+    this.answered.statuses = statuses.length > 0
+    this.listenIssues()
+    this.publish()
+  }
+
+  private syncProject (): void {
+    this.project = this.wanted === undefined ? undefined : this.availableProjects.get(this.wanted)
+    const scope = this.project?._id
+    if (scope === this.scope) return
+    this.scope = scope
+    this.listenIssues()
+  }
+
+  /** Asks for the issues of the selected project that are not closed. They wait for the statuses. */
+  private listenIssues (): void {
+    // The issues of the earlier project or statuses do not stay, not until the new query has answered.
+    this.silence('issues')
+    this.issues = []
+    if (this.scope === undefined || !this.answered.statuses) return
+    this.listen(
+      'issues',
+      tracker.class.Issue,
+      workloadIssuesQuery(this.scope, closedStatuses(this.statuses)),
+      (res) => {
+        this.issues = res
+      },
+      { projection: WORKLOAD_ISSUE_PROJECTION }
+    )
+  }
+
+  private listen<T extends Doc> (
+    slot: QuerySlot,
+    _class: Ref<Class<T>>,
+    query: DocumentQuery<T>,
+    receive: (result: FindResult<T>) => void,
+    options?: FindOptions<T>
+  ): void {
+    const target = this.q[slot]
+    target.unsubscribe()
+    const token = ++this.token[slot]
+    this.answered[slot] = false
+    target.query(
+      _class,
+      query,
+      (result) => {
+        if (token !== this.token[slot]) return
+        this.answered[slot] = true
+        receive(result)
+        this.publish()
+      },
+      options
+    )
+  }
+
+  /** Ends the query of a slot; nothing of it is pending after that. */
+  private silence (slot: QuerySlot): void {
+    this.q[slot].unsubscribe()
+    this.token[slot]++
+    this.answered[slot] = true
+  }
+
+  private isAnswered (): boolean {
+    return ALL_SLOTS.every((slot) => this.answered[slot])
+  }
+
+  private endWait (): void {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.delayed = false
+  }
+
+  /** Watches the time while a query is waited for. A late answer still counts. */
+  private watchWait (): void {
+    if (this.isAnswered()) {
+      this.endWait()
+    } else if (!this.delayed && this.timer === undefined) {
+      this.timer = setTimeout(() => {
+        this.timer = undefined
+        this.delayed = true
+        this.publish()
+      }, WORKLOAD_DELAY_MS)
+    }
+  }
+
+  private compute (): WorkloadData {
+    const holidays = this.hrModelPresent
+      ? { departments: this.departments, holidays: this.holidays, head: hr.ids.Head }
+      : undefined
+    const calendar: WorkloadProjectCalendar =
+      this.project === undefined ? { holidays: [] } : resolveWorkloadProjectCalendar(this.project, holidays)
+    return {
+      state: this.isAnswered() ? 'ready' : this.delayed ? 'delayed' : 'loading',
+      project: this.project,
+      issues: this.issues,
+      statuses: new Map(this.statuses.map((status) => [status._id as Ref<IssueStatus>, { category: status.category }])),
+      calendar
+    }
+  }
+
+  private publish (): void {
+    this.watchWait()
+    this.data = this.compute()
+    this.onChange(this.data)
+  }
+}

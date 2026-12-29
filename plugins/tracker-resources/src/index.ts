@@ -192,6 +192,7 @@ export { default as AssigneeEditor } from './components/issues/AssigneeEditor.sv
 export { default as SubIssueList } from './components/issues/edit/SubIssueList.svelte'
 export { default as IssueStatusIcon } from './components/issues/IssueStatusIcon.svelte'
 export { default as StatusPresenter } from './components/issues/StatusPresenter.svelte'
+export { resolveHolidayScope, resolveHrHolidays } from './components/gantt/lib/hr-holidays'
 
 export { activeProjects, CreateProject, IssuePresenter, PriorityEditor, StatusEditor, TitlePresenter }
 

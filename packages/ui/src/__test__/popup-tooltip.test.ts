@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 import { getEmbeddedLabel } from '@hcengineering/platform'
 import { get } from 'svelte/store'
-import { showPopup } from '../popups'
+import { modalStore } from '../modals'
+import { popupstore, showPopup, updatePopup } from '../popups'
 import { closeTooltip, showTooltip, tooltip, tooltipstore } from '../tooltips'
 import type { AnyComponent } from '../types'
 
@@ -36,6 +37,24 @@ describe('popup trigger tooltips', () => {
     const popup = showPopup(component, {}, trigger)
     try {
       expect(get(tooltipstore)).toMatchObject({ element: parent, kind: 'submenu' })
+    } finally {
+      popup.close()
+    }
+  })
+
+  it('updates the popup by ID with a tooltip before it in the modal store', () => {
+    showTooltip(label, trigger)
+    const popup = showPopup(component, {}, 'center')
+    try {
+      expect(get(modalStore).map(({ type }) => type)).toEqual(['tooltip', 'popup'])
+      const [entry] = get(popupstore)
+      const update = jest.fn()
+      entry.update = update
+
+      updatePopup(popup.id, { props: { value: 'updated' } })
+
+      expect(update).toHaveBeenCalledWith({ value: 'updated' })
+      expect(get(tooltipstore).element).toBe(trigger)
     } finally {
       popup.close()
     }
