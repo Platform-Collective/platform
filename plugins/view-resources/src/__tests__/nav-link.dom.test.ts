@@ -3,8 +3,9 @@
 
 import { navigate } from '@hcengineering/ui'
 import { tick } from 'svelte'
-import { flush } from 'svelte/internal'
 import NavLinkFixture from './fixtures/NavLinkFixture.svelte'
+
+const { flush } = jest.requireActual<{ flush: () => void }>('svelte/internal')
 
 jest.mock('@hcengineering/ui', () => ({
   location: {
