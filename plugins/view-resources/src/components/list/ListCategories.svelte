@@ -27,7 +27,7 @@
   } from '@hcengineering/core'
   import { getResource, IntlString } from '@hcengineering/platform'
   import { getClient, reduceCalls } from '@hcengineering/presentation'
-  import { AnyComponent, AnySvelteComponent } from '@hcengineering/ui'
+  import { AnyComponent, AnySvelteComponent, Loading } from '@hcengineering/ui'
   import {
     AttributeModel,
     BuildModelKey,
@@ -81,6 +81,7 @@
   export let selection: number | undefined
   export let groupPersistKey: string
   export let compactMode: boolean = false
+  export let loading: boolean = false
 
   export let resultQuery: DocumentQuery<Doc>
   export let resultOptions: FindOptions<Doc>
@@ -147,7 +148,6 @@
   let headerComponent: AttributeModel | undefined
   $: void getHeader(_class, groupByKey)
 
-  let configurationsVersion = 0
   const buildModels = reduceCalls(async function (
     _class: Ref<Class<Doc>>,
     config: Array<string | BuildModelKey>,
@@ -178,7 +178,6 @@
         }
       })
     }
-    configurationsVersion = configurationsVersion + 1
   })
 
   $: void buildModels(_class, config, configurations)
@@ -383,6 +382,9 @@
   }
 </script>
 
+{#if loading}
+  <div class="list-loading"><Loading /></div>
+{/if}
 {#each categories as category, i (typeof category === 'object' ? category.name : category)}
   {@const items = groupByKey === noCategory ? docs : getGroupByValues(groupByDocs, category)}
   {@const categoryDocKeys = getGroupByKey(docKeys, category, resultQuery)}
@@ -399,7 +401,6 @@
     {lookup}
     {config}
     {configurations}
-    {configurationsVersion}
     {itemModels}
     {_class}
     {singleCategoryLimit}
@@ -512,3 +513,12 @@
     </svelte:fragment>
   </ListCategory>
 {/each}
+
+<style lang="scss">
+  .list-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 4rem;
+  }
+</style>
