@@ -20,6 +20,7 @@
     type Component,
     type Issue,
     type IssueRelation,
+    issueDependencyCollection,
     type IssueStatus,
     type Milestone,
     type Project,
@@ -2189,7 +2190,7 @@
         src.space,
         src._id,
         tracker.class.Issue,
-        'relations',
+        issueDependencyCollection,
         { target: tgt._id, kind: 'finish-to-start', lag: 0 },
         newRelationId
       )
@@ -2206,7 +2207,7 @@
             space: src.space,
             attachedTo: src._id,
             attachedToClass: tracker.class.Issue,
-            collection: 'relations',
+            collection: issueDependencyCollection,
             target: tgt._id,
             kind: 'finish-to-start',
             lag: 0,

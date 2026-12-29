@@ -63,6 +63,7 @@ import { jsonToMarkup } from '@hcengineering/text'
 import { markdownToMarkup } from '@hcengineering/text-markdown'
 import tracker, {
   type Issue,
+  issueDependencyCollection,
   type IssueParentInfo,
   IssuePriority,
   type IssueStatus,
@@ -559,7 +560,7 @@ export class WorkspaceImporter {
           projectId,
           fromId,
           tracker.class.Issue,
-          'relations',
+          issueDependencyCollection,
           { target: targetId, kind: 'finish-to-start', lag: 0 }
         )
       }
