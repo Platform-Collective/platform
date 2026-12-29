@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "ステータス",
+    "MailIssueCreated": "課題を作成しました",
+    "MailIssueUpdated": "課題を更新しました",
+    "MailIssueCommented": "課題への新しいコメント",
+    "MailChangeModified": "変更済み",
+    "MailEarlierActivity": "以前のアクティビティ",
+    "MailOpenIssue": "課題を開く",
+    "MailPriorityNoPriority": "優先度なし",
+    "MailPriorityUrgent": "緊急",
+    "MailPriorityHigh": "高",
+    "MailPriorityMedium": "中",
+    "MailPriorityLow": "低",
     "Notification": "通知",
     "Notifications": "通知",
     "NoNotifications": "通知はありません",

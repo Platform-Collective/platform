@@ -14,6 +14,7 @@ import { serverConfigFromEnv } from '@hcengineering/server'
 import serverAiBot from '@hcengineering/server-ai-bot'
 import serverCalendar from '@hcengineering/server-calendar'
 import serverCard from '@hcengineering/server-card'
+import serverClient from '@hcengineering/server-client'
 import serverCore, {
   initStatisticsContext,
   loadBrandingMap,
@@ -81,6 +82,7 @@ setMetadata(serverCore.metadata.FrontUrl, config.frontUrl)
 setMetadata(serverCore.metadata.FilesUrl, config.filesUrl)
 setMetadata(serverToken.metadata.Secret, config.serverSecret)
 setMetadata(serverToken.metadata.Service, 'transactor')
+setMetadata(serverClient.metadata.Endpoint, config.accountsUrl)
 setMetadata(serverNotification.metadata.MailUrl, config.mailUrl ?? '')
 setMetadata(serverNotification.metadata.MailAuthToken, config.mailAuthToken)
 setMetadata(serverNotification.metadata.WebPushUrl, config.webPushUrl)

@@ -18,11 +18,12 @@ import '@hcengineering/platform-rig/profiles/ui/svelte'
 import platform, { loadPluginStrings, setMetadata } from '@hcengineering/platform'
 import { derived, get, writable } from 'svelte/store'
 import { ThemeVariant, type ThemeVariantType } from './variants'
-import { DEFAULT_LANGUAGES, getBrowserLanguages, LanguagePreference } from './language'
+import { DEFAULT_LANGUAGES, getBrowserLanguages, LanguagePreference, resolveLanguage } from './language'
 
 export { default as Theme } from './Theme.svelte'
 export { default as InvertedTheme } from './InvertedTheme.svelte'
 export { ThemeVariant, type ThemeVariantType } from './variants'
+export { LanguagePreferenceEvent } from '@hcengineering/platform'
 export { DEFAULT_LANGUAGES } from './language'
 
 const languagePreference = new LanguagePreference(() => localStorage)
@@ -47,20 +48,23 @@ export const setLanguagePreference = (language: string | null): void => {
   languagePreference.set(language)
 }
 
-/** Save an explicit preference before displaying it. @public */
-export async function selectLanguagePreference (language: string | null): Promise<void> {
+/** Save an explicit preference and return its resolved locale after loading translations. @public */
+export async function selectLanguagePreference (language: string | null): Promise<string> {
   languagePreference.set(language)
-  await initializeLanguage()
+  return await loadLanguage(language)
 }
 
 /** Load the locale before rendering login, onboarding or the workbench. @public */
 export async function initializeLanguage (): Promise<void> {
-  const language = getCurrentLanguage()
-  const preference = languagePreference.choice()
+  await loadLanguage(languagePreference.choice())
+}
+
+async function loadLanguage (preference: string | null): Promise<string> {
+  const language = resolvePreferredLanguage(preference)
   const current = languageInitialization
   if (current?.language === language && current.preference === preference) {
     await current.promise
-    return
+    return language
   }
   setMetadata(platform.metadata.locale, language)
   document.documentElement.lang = language
@@ -80,6 +84,7 @@ export async function initializeLanguage (): Promise<void> {
     }
     throw error
   }
+  return language
 }
 
 function getDefaultProps (prop: string, value: string): string {
@@ -108,8 +113,11 @@ export const getCurrentFontSize = (): string =>
 /**
  * @public
  */
-export const getCurrentLanguage = (): string => {
-  const lang = languagePreference.get({
+export const getCurrentLanguage = (): string => resolvePreferredLanguage(languagePreference.choice())
+
+function resolvePreferredLanguage (preference: string | null): string {
+  const lang = resolveLanguage({
+    explicitLanguage: preference,
     defaultLanguage,
     supportedLanguages,
     browserLanguages: getBrowserLanguages(typeof navigator === 'undefined' ? undefined : navigator)

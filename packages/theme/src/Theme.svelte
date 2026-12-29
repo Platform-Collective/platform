@@ -64,11 +64,12 @@
     )
     setOptions(fontsize, getCurrentTheme(), getCurrentLanguage(), getCurrentEmoji())
   }
-  const setLanguage = async (language: string | null) => {
+  const setLanguage = async (language: string | null): Promise<string | undefined> => {
     const request = ++languageRequest
-    await selectLanguagePreference(language)
+    const resolved = await selectLanguagePreference(language)
     if (request !== languageRequest) return
-    setOptions(getCurrentFontSize(), getCurrentTheme(), getCurrentLanguage(), getCurrentEmoji())
+    setOptions(getCurrentFontSize(), getCurrentTheme(), resolved, getCurrentEmoji())
+    return resolved
   }
   const setEmoji = (emoji: string, set = true) => {
     currentEmoji.set(emoji)

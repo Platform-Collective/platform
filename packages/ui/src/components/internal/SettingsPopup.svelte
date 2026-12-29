@@ -15,6 +15,8 @@
 <script lang="ts">
   import {
     type IntlString,
+    LanguagePreferenceEvent,
+    broadcastEvent,
     getEmbeddedLabel,
     getMetadata,
     PlatformError,
@@ -63,7 +65,7 @@
   const { currentLanguage, languagePreference, setLanguage } = getContext<{
     currentLanguage: Readable<string>
     languagePreference: Readable<string | null>
-    setLanguage: (language: string | null) => Promise<void>
+    setLanguage: (language: string | null) => Promise<string | undefined>
   }>('lang')
 
   const { currentEmoji, setEmoji } = getContext<{
@@ -109,8 +111,11 @@
   }
 
   async function selectLanguage(language: string): Promise<void> {
+    const preference = language === 'automatic' ? null : language
+    if ($languagePreference === preference) return
     try {
-      await setLanguage(language === 'automatic' ? null : language)
+      const resolved = await setLanguage(preference)
+      if (resolved !== undefined) await broadcastEvent(LanguagePreferenceEvent, resolved)
     } catch (error) {
       await setPlatformStatus(error instanceof PlatformError ? error.status : unknownError(error))
     }

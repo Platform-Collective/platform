@@ -1,5 +1,17 @@
 {
   "string": {
+    "MailStatus": "Durum",
+    "MailIssueCreated": "Görev oluşturuldu",
+    "MailIssueUpdated": "Görev güncellendi",
+    "MailIssueCommented": "Göreve yeni yorum",
+    "MailChangeModified": "Değiştirildi",
+    "MailEarlierActivity": "Önceki etkinlik",
+    "MailOpenIssue": "Görevi aç",
+    "MailPriorityNoPriority": "Öncelik yok",
+    "MailPriorityUrgent": "Acil",
+    "MailPriorityHigh": "Yüksek",
+    "MailPriorityMedium": "Orta",
+    "MailPriorityLow": "Düşük",
     "Notification": "Bildirim",
     "Notifications": "Bildirimler",
     "NoNotifications": "Bildirim yok",

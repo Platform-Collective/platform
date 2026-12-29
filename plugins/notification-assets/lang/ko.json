@@ -1,5 +1,17 @@
 {
     "string": {
+        "MailStatus": "상태",
+        "MailIssueCreated": "이슈 생성됨",
+        "MailIssueUpdated": "이슈 업데이트됨",
+        "MailIssueCommented": "새 이슈 댓글",
+        "MailChangeModified": "변경됨",
+        "MailEarlierActivity": "이전 활동",
+        "MailOpenIssue": "이슈 열기",
+        "MailPriorityNoPriority": "우선순위 없음",
+        "MailPriorityUrgent": "긴급",
+        "MailPriorityHigh": "높음",
+        "MailPriorityMedium": "보통",
+        "MailPriorityLow": "낮음",
         "Notification": "알림",
         "Notifications": "알림",
         "NoNotifications": "알림 없음",

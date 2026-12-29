@@ -90,6 +90,7 @@
     "@hcengineering/server-telegram": "workspace:^0.7.0",
     "@hcengineering/server-token": "workspace:^0.7.18",
     "@hcengineering/server-card": "workspace:^0.7.0",
+    "@hcengineering/server-client": "workspace:^0.7.16",
     "utf-8-validate": "^6.0.4",
     "bufferutil": "^4.0.8",
     "msgpackr": "^1.11.2",

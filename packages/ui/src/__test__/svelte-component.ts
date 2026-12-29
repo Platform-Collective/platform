@@ -55,6 +55,7 @@ export function componentRuntime (): {
       if (modules.has(id)) return modules.get(id)
       const path = resolve(dirname(filename), id)
       if (modules.has(path)) return modules.get(path)
+      if (id === './' || id === '.') return load(resolve(path, 'index.ts'))
       return load(/\.(svelte|[jt]s)$/.test(path) ? path : `${path}.ts`)
     }
     // eslint-disable-next-line no-new-func, @typescript-eslint/no-implied-eval

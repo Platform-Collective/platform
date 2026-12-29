@@ -49,6 +49,20 @@ describe('account client responses', () => {
     })
   })
 
+  it('saves the selected locale for the authenticated account', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ result: null })))
+
+    await getClient('https://accounts.example.com', 'user-token').setLocale('de')
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://accounts.example.com',
+      expect.objectContaining({
+        body: JSON.stringify({ method: 'setAccountLocale', params: { locale: 'de' } }),
+        headers: expect.objectContaining({ Authorization: 'Bearer user-token' })
+      })
+    )
+  })
+
   it.each([200, 401, 500])('preserves structured RPC errors with HTTP status %s', async (status) => {
     const error = new Status(Severity.ERROR, platform.status.Unauthorized, {})
     jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ error }), { status }))

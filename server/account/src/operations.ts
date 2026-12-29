@@ -2608,6 +2608,33 @@ export async function getWorkspaceMembers (
   return await db.getWorkspaceMembers(workspace)
 }
 
+const MAX_ACCOUNT_LOCALE_LENGTH = 35
+
+export async function setAccountLocale (
+  ctx: MeasureContext,
+  db: AccountDB,
+  branding: Branding | null,
+  token: string,
+  params: { locale: string }
+): Promise<void> {
+  const { account } = decodeTokenVerbose(ctx, token)
+  const { locale } = params
+  assertString(locale)
+  if (locale.length > MAX_ACCOUNT_LOCALE_LENGTH) {
+    throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+  }
+  try {
+    Intl.getCanonicalLocales(locale)
+  } catch (err) {
+    if (err instanceof RangeError) {
+      throw new PlatformError(new Status(Severity.ERROR, platform.status.BadRequest, {}))
+    }
+    throw err
+  }
+
+  await db.account.update({ uuid: account }, { locale })
+}
+
 export async function getAccountInfo (
   ctx: MeasureContext,
   db: AccountDB,
@@ -3722,6 +3749,7 @@ export type AccountMethods =
   | 'getMailboxSecret'
   | 'deleteMailbox'
   | 'getAccountInfo'
+  | 'setAccountLocale'
   | 'isReadOnlyGuest'
   | 'addEmailSocialId'
   | 'addHulyAssistantSocialId'
@@ -3834,6 +3862,7 @@ export function getMethods (hasSignUp: boolean = true): Partial<Record<AccountMe
     getMailboxOptions: wrap(getMailboxOptions),
     getMailboxSecret: wrap(getMailboxSecret),
     getAccountInfo: wrap(getAccountInfo),
+    setAccountLocale: wrap(setAccountLocale),
     isReadOnlyGuest: wrap(isReadOnlyGuest),
 
     /* SERVICE METHODS */
