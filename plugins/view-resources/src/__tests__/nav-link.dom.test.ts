@@ -5,8 +5,6 @@ import { navigate } from '@hcengineering/ui'
 import { tick } from 'svelte'
 import NavLinkFixture from './fixtures/NavLinkFixture.svelte'
 
-const { flush } = jest.requireActual<{ flush: () => void }>('svelte/internal')
-
 jest.mock('@hcengineering/ui', () => ({
   location: {
     subscribe: (run: (location: { path: string[] }) => void) => {
@@ -51,17 +49,17 @@ it('preserves the sidebar button and focus when its app becomes active', async (
   }
 })
 
-it('does not navigate when a disabled link becomes enabled during a click', () => {
+it('cancels link navigation before the button can enable the link', async () => {
   const target = document.createElement('div')
   document.body.appendChild(target)
+  let defaultPrevented: boolean | undefined
   const component = new NavLinkFixture({
     target,
     props: {
       active: true,
-      onActivate: () => {
+      onActivate: (event: MouseEvent) => {
+        defaultPrevented = event.defaultPrevented
         component.$set({ active: false })
-        // A trusted browser click lets Svelte flush between child and ancestor click listeners.
-        flush()
       }
     }
   })
@@ -69,6 +67,8 @@ it('does not navigate when a disabled link becomes enabled during a click', () =
     jest.mocked(navigate).mockClear()
     const button = target.querySelector('button')
     button?.click()
+    expect(defaultPrevented).toBe(true)
+    await tick()
     expect(button?.closest('a')?.hasAttribute('href')).toBe(true)
     expect(navigate).not.toHaveBeenCalled()
   } finally {

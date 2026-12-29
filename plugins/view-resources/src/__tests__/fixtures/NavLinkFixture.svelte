@@ -3,7 +3,7 @@
   import NavLink from '../../components/navigator/NavLink.svelte'
 
   export let active: boolean
-  export let onActivate: () => void
+  export let onActivate: (event: MouseEvent) => void
 </script>
 
 <NavLink app="tracker" shrink={0} disabled={active}>
