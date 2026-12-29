@@ -19,13 +19,14 @@
     "WorkspaceRateLimit": "サーバーが混雑しています。しばらく待ってから再度お試しください",
     "AccountAlreadyConfirmed": "このアカウントはすでに確認済みです",
     "WorkspaceAlreadyExists": "ワークスペースはすでに存在します",
-        "InvalidOtp": "無効なコード",
+    "InvalidOtp": "無効なコード",
     "OtpLocked": "誤ったコードの入力が多すぎます。しばらく待ってから新しいコードをリクエストしてください。",
     "PasswordLoginLocked": "ログイン試行の失敗が多すぎるため、パスワードログインはロックされています。OTPログイン方法を使用してアカウントのロックを解除してください。",
     "InviteNotFound": "メール:{email} の招待が見つかりません。",
     "WorkspaceLimitReached": "作成可能なワークスペースの上限に達しました。お問い合わせください",
     "ReadOnlyAccount": "匿名ゲストデモ",
     "SystemAccount": "システムアカウント",
-    "SocialIdAlreadyExists": "ソーシャルIDは既に存在します"
+    "SocialIdAlreadyExists": "ソーシャルIDは既に存在します",
+    "EmailVerificationUnavailable": "メールドメインに制限された招待にはメールアドレスの確認が必要です。このサーバーでメールサービスを設定するか、ドメイン制限を解除してください。"
   }
 }

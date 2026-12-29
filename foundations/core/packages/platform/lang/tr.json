@@ -19,13 +19,14 @@
     "WorkspaceRateLimit": "Sunucu meşgul, Lütfen biraz bekleyin ve tekrar deneyin",
     "AccountAlreadyConfirmed": "Hesap zaten doğrulandı",
     "WorkspaceAlreadyExists": "Çalışma alanı zaten mevcut",
-        "InvalidOtp": "Geçersiz kod",
+    "InvalidOtp": "Geçersiz kod",
     "OtpLocked": "Çok fazla hatalı kod girildi. Lütfen bir süre bekleyin ve yeni bir kod isteyin.",
     "PasswordLoginLocked": "Çok fazla başarısız deneme nedeniyle parola girişi kilitlendi. Hesabınızın kilidini açmak için OTP giriş yöntemini kullanın.",
     "InviteNotFound": "E-mail:{email} ile ilgili davet bulunamadı.",
     "WorkspaceLimitReached": "Çalışma alanı limitine ulaştınız. Lütfen bizimle iletişime geçin...",
     "ReadOnlyAccount": "Anonim Misafir Demo",
     "SystemAccount": "Sistem hesabı",
-    "SocialIdAlreadyExists": "Sosyal ID zaten mevcut"
+    "SocialIdAlreadyExists": "Sosyal ID zaten mevcut",
+    "EmailVerificationUnavailable": "E-posta alan adlarıyla sınırlı davetler e-posta doğrulaması gerektirir. Bu sunucuda bir posta hizmeti yapılandırın veya alan adı kısıtlamasını kaldırın."
   }
 }
