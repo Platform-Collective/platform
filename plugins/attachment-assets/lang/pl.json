@@ -54,6 +54,9 @@
     "RemovedAttachment": "Usunięty załącznik",
     "ContentType": "Typ zawartości",
     "OpenInWindow": "Otwórz w oknie",
+    "FileAlreadyAttached": "Ten plik jest już tutaj dołączony",
+    "AttachmentComparisonUnavailable": "Nie udało się dokończyć sprawdzania duplikatów załączników przed przesłaniem.",
+    "AttachAnyway": "Dołącz mimo to",
     "Embeddings": "Osadzenia"
   }
 }

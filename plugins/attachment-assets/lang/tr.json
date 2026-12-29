@@ -54,6 +54,9 @@
     "RemovedAttachment": "Ek kaldırıldı",
     "ContentType": "İçerik türü",
     "OpenInWindow": "Pencerede aç",
+    "FileAlreadyAttached": "Bu dosya buraya zaten eklenmiş",
+    "AttachmentComparisonUnavailable": "Yüklemeden önce yinelenen ek denetimi tamamlanamadı.",
+    "AttachAnyway": "Yine de ekle",
     "Embeddings": "Gömülü içerikler"
   }
 }

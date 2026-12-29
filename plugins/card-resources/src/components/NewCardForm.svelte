@@ -21,7 +21,7 @@
     SpaceSelector
   } from '@hcengineering/presentation'
   import { ButtonIcon, IconMinimize, IconSend, ModernButton, ModernEditbox } from '@hcengineering/ui'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { Analytics } from '@hcengineering/analytics'
   import { AttachmentStyledBox } from '@hcengineering/attachment-resources'
@@ -85,6 +85,11 @@
   }
   $: draftController.save({ title, description, type, space }, getEmptyCardDraft())
 
+  let closed = false
+  onDestroy(() => {
+    closed = true
+  })
+
   let creating = false
   $: applyDisabled =
     (title.trim() === '' && isEmptyMarkup(description)) ||
@@ -112,6 +117,8 @@
 
     try {
       creating = true
+      await descriptionBox?.finishPendingAttachments()
+      if (closed) return
 
       const cardTitle =
         title.trim().length > 0 ? title.trim() : markupToText(description).replace(/\s+/g, ' ').slice(0, 50)

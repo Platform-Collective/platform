@@ -14,7 +14,13 @@
 // limitations under the License.
 //
 
-import { type Blob as PlatformBlob, concatLink, type Ref, type WorkspaceUuid } from '@hcengineering/core'
+import {
+  type Blob as PlatformBlob,
+  type BlobMetadata,
+  concatLink,
+  type Ref,
+  type WorkspaceUuid
+} from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { type FileStorage, createFileStorage as createStorageClient } from '@hcengineering/storage-client'
 import { v4 as uuid } from 'uuid'
@@ -167,10 +173,29 @@ export function getContentType (name: string, type: string): string {
   return type
 }
 
+/** @public */
+export interface UploadedFile {
+  uuid: Ref<PlatformBlob>
+  metadata: BlobMetadata
+}
+
+/** @public */
+export async function uploadFile(file: File, uuid?: Ref<PlatformBlob>): Promise<UploadedFile>
+/**
+ * Upload under a fresh ID. Return true from claim once the upload may be referenced, including after an ambiguous write.
+ * A declined or failed claim leaves the unpublished upload eligible for deletion.
+ * @public
+ */
+export async function uploadFile(
+  file: File,
+  uuid: undefined,
+  claim: (upload: UploadedFile) => Promise<boolean>
+): Promise<UploadedFile | undefined>
 export async function uploadFile (
   file: File,
-  uuid?: Ref<PlatformBlob>
-): Promise<{ uuid: Ref<PlatformBlob>, metadata: Record<string, any> }> {
+  uuid?: Ref<PlatformBlob>,
+  claim?: (upload: UploadedFile) => Promise<boolean>
+): Promise<UploadedFile | undefined> {
   if (uploadGuard !== undefined) {
     await uploadGuard(file)
   }
@@ -188,9 +213,15 @@ export async function uploadFile (
   const storage = getFileStorage()
   await storage.uploadFile(token, workspace, uuid, file)
 
-  const metadata = (await getFileMetadata(file, uuid)) ?? {}
-
-  return { uuid, metadata }
+  let claimed = claim === undefined
+  try {
+    const metadata = (await getFileMetadata(file, uuid)) ?? {}
+    const result = { uuid, metadata }
+    if (claim !== undefined) claimed = await claim(result)
+    return claimed ? result : undefined
+  } finally {
+    if (!claimed) await storage.deleteFile(token, workspace, uuid)
+  }
 }
 
 /** @public */

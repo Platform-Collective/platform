@@ -54,6 +54,9 @@
     "RemovedAttachment": "Anhang entfernt",
     "ContentType": "Inhaltstyp",
     "OpenInWindow": "In Fenster öffnen",
+    "FileAlreadyAttached": "Diese Datei ist hier bereits angehängt",
+    "AttachmentComparisonUnavailable": "Die Prüfung auf doppelte Anhänge konnte vor dem Hochladen nicht abgeschlossen werden.",
+    "AttachAnyway": "Trotzdem anhängen",
     "Embeddings": "Einbettungen"
   }
 }

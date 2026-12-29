@@ -54,6 +54,9 @@
     "RemovedAttachment": "Removed attachment",
     "ContentType": "Content type",
     "OpenInWindow": "Open in window",
+    "FileAlreadyAttached": "This file is already attached here",
+    "AttachmentComparisonUnavailable": "The duplicate attachment check could not be completed before uploading.",
+    "AttachAnyway": "Attach anyway",
     "Embeddings": "Embeddings"
   }
 }

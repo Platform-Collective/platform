@@ -27,11 +27,14 @@ import {
   type WithLookup,
   type BlobType
 } from '@hcengineering/core'
-import { getResource, setPlatformStatus, unknownError } from '@hcengineering/platform'
-import {
+import { getMetadata, getResource, setPlatformStatus, Severity, Status, unknownError } from '@hcengineering/platform'
+import presentation, {
+  authorizationHeaders,
   type FileOrBlob,
   getClient,
+  getFileUrl,
   getPreviewAlignment,
+  MessageBox,
   uploadFile,
   UploadRestrictedError
 } from '@hcengineering/presentation'
@@ -57,6 +60,174 @@ export async function handleUploadError (err: unknown): Promise<void> {
     Analytics.handleEvent(UPLOAD_RESTRICTED_EVENT, { reason: err.reason })
   }
   await setPlatformStatus(unknownError(err))
+}
+
+const MAX_COMPARISON_BYTES = 32 * 1024 * 1024
+const MAX_COMPARISON_CANDIDATES = 4
+const COMPARISON_TIMEOUT_MS = 5000
+const pendingAttachmentChecksums = new WeakMap<File, Uint8Array>()
+
+async function pendingAttachmentChecksum (
+  file: File,
+  signal: AbortSignal,
+  bytes?: ArrayBuffer
+): Promise<Uint8Array | undefined> {
+  const subtle = globalThis.crypto?.subtle
+  if (subtle === undefined) return undefined
+  signal.throwIfAborted()
+  const cached = pendingAttachmentChecksums.get(file)
+  if (cached !== undefined) return cached
+  try {
+    const input = bytes ?? (await file.arrayBuffer())
+    signal.throwIfAborted()
+    const result = new Uint8Array(await subtle.digest('SHA-256', input))
+    signal.throwIfAborted()
+    pendingAttachmentChecksums.set(file, result)
+    return result
+  } catch {
+    signal.throwIfAborted()
+    return undefined
+  }
+}
+
+function bytesMatch (expected: Uint8Array, actual: Uint8Array, offset = 0): boolean {
+  if (actual.length > expected.length - offset) return false
+  for (let index = 0; index < actual.length; index++) {
+    if (actual[index] !== expected[offset + index]) return false
+  }
+  return true
+}
+
+async function matchesStoredFile (
+  file: Ref<Blob>,
+  expected: Uint8Array,
+  signal: AbortSignal
+): Promise<boolean | undefined> {
+  try {
+    const response = await fetch(getFileUrl(file), {
+      headers: authorizationHeaders(getMetadata(presentation.metadata.Token)),
+      signal
+    })
+    const reader = response.body?.getReader()
+    if (reader === undefined) return undefined
+    let offset = 0
+    try {
+      if (!response.ok) return undefined
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) return offset === expected.length
+        if (!bytesMatch(expected, value, offset)) return false
+        offset += value.length
+      }
+    } finally {
+      await reader.cancel().catch(() => {})
+    }
+  } catch {
+    return undefined
+  }
+}
+
+async function isDuplicateAttachment (
+  file: File,
+  existing: Iterable<Pick<Attachment, 'file' | 'size'>>,
+  pending: Iterable<File>,
+  signal: AbortSignal
+): Promise<boolean | undefined> {
+  const limit = Math.min(MAX_COMPARISON_CANDIDATES, Math.floor(MAX_COMPARISON_BYTES / Math.max(1, file.size)))
+  const queued: File[] = []
+  let incomplete = false
+  for (const other of pending) {
+    if (other.size !== file.size) continue
+    if (queued.length === limit) {
+      incomplete = true
+      break
+    }
+    queued.push(other)
+  }
+  const stored = new Set<Ref<Blob>>()
+  for (const item of existing) {
+    // A reference can also be an external link. Only request workspace file IDs here.
+    if (item.size !== file.size || item.file === '' || item.file.includes('://') || stored.has(item.file)) continue
+    if (queued.length + stored.size === limit) {
+      incomplete = true
+      break
+    }
+    stored.add(item.file)
+  }
+  if (queued.length === 0 && stored.size === 0) return incomplete ? undefined : false
+
+  const comparisonSignal = AbortSignal.any([signal, AbortSignal.timeout(COMPARISON_TIMEOUT_MS)])
+  comparisonSignal.throwIfAborted()
+  const input = await file.arrayBuffer()
+  const bytes = new Uint8Array(input)
+  const checksum = queued.length > 0 ? await pendingAttachmentChecksum(file, comparisonSignal, input) : undefined
+  for (const other of queued) {
+    comparisonSignal.throwIfAborted()
+    if (checksum !== undefined) {
+      const candidate = await pendingAttachmentChecksum(other, comparisonSignal)
+      if (candidate !== undefined) {
+        if (bytesMatch(checksum, candidate)) return true
+        continue
+      }
+    }
+    const candidate = new Uint8Array(await other.arrayBuffer())
+    if (candidate.length === bytes.length && bytesMatch(bytes, candidate)) return true
+  }
+  for (const id of stored) {
+    comparisonSignal.throwIfAborted()
+    const match = await matchesStoredFile(id, bytes, comparisonSignal)
+    if (match === true) return true
+    if (match === undefined) incomplete = true
+  }
+  return incomplete ? undefined : false
+}
+
+export async function confirmAttachmentUpload (
+  file: File,
+  existing: Iterable<Pick<Attachment, 'file' | 'size'>>,
+  pending: Iterable<File>,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    const duplicate = await isDuplicateAttachment(file, existing, pending, signal).catch(() => undefined)
+    signal.throwIfAborted()
+    if (duplicate === undefined) {
+      void setPlatformStatus(new Status(Severity.WARNING, attachment.string.AttachmentComparisonUnavailable, {})).catch(
+        () => {}
+      )
+      return true
+    }
+    if (!duplicate) return true
+
+    let cancel: (() => void) | undefined
+    try {
+      return await new Promise<boolean>((resolve) => {
+        const popup = showPopup(
+          MessageBox,
+          {
+            label: attachment.string.Attachments,
+            message: attachment.string.FileAlreadyAttached,
+            okLabel: attachment.string.AttachAnyway
+          },
+          'top',
+          (result: unknown) => {
+            resolve(result === true && !signal.aborted)
+          }
+        )
+        cancel = () => {
+          resolve(false)
+          popup.close()
+        }
+        signal.addEventListener('abort', cancel, { once: true })
+        if (signal.aborted) cancel()
+      })
+    } finally {
+      if (cancel !== undefined) signal.removeEventListener('abort', cancel)
+    }
+  } catch (error) {
+    if (!signal.aborted) await handleUploadError(error)
+    return false
+  }
 }
 
 export async function createAttachments (

@@ -54,6 +54,9 @@
     "RemovedAttachment": "Adjunto eliminado",
     "ContentType": "Tipo de contenido",
     "OpenInWindow": "Abrir en ventana",
+    "FileAlreadyAttached": "Este archivo ya está adjunto aquí",
+    "AttachmentComparisonUnavailable": "No se pudo completar la comprobación de archivos adjuntos duplicados antes de subir el archivo.",
+    "AttachAnyway": "Adjuntar de todos modos",
     "Embeddings": "Incrustaciones"
   }
 }

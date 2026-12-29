@@ -54,6 +54,9 @@
     "RemovedAttachment": "Příloha odstraněna",
     "ContentType": "Typ obsahu",
     "OpenInWindow": "Otevřít v okně",
+    "FileAlreadyAttached": "Tento soubor je zde již připojen",
+    "AttachmentComparisonUnavailable": "Před nahráním se nepodařilo dokončit kontrolu duplicitních příloh.",
+    "AttachAnyway": "Přesto připojit",
     "Embeddings": "Vnoření"
   }
 }
