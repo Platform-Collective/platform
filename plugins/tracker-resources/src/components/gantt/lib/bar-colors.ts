@@ -36,6 +36,7 @@ export type { BarColorMode }
 export interface GanttBarIssueLike {
   _id?: Ref<any>
   title: string
+  identifier?: string
   startDate: number | null
   dueDate: number | null
   status?: Ref<IssueStatus>
