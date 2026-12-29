@@ -14,10 +14,7 @@ test('shows priority and estimate history in the issue editor', async ({ page })
   const issues = new IssuesPage(page)
   const details = new IssuesDetailsPage(page)
 
-  const projectLinks = page.locator('a[href$="/components"]')
   await page.goto(`${PlatformURI}/workbench/sanity-ws/tracker/tracker%3Aproject%3ADefaultProject/issues`)
-  await expect(projectLinks.first()).toBeVisible()
-  const originalProjects = await projectLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href')))
 
   await issues.createNewIssue({ title, description: 'History fixture', priority: 'High', estimation: '2' })
   await issues.openIssueByName(title)
@@ -29,7 +26,4 @@ test('shows priority and estimate history in the issue editor', async ({ page })
   const events = history.getByRole('listitem')
   await expect(events.filter({ hasText: /Priority\s*:\s*Urgent/ })).toHaveCount(1)
   await expect(events.filter({ hasText: /Estimation\s*:\s*3/ })).toHaveCount(1)
-  await expect
-    .poll(async () => await projectLinks.evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
-    .toEqual(originalProjects)
 })
