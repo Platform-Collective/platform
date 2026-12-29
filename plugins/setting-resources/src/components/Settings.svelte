@@ -56,6 +56,7 @@
   import { isSettingsCategoryVisible, splitSettingsNavigation } from '../settings-category'
 
   export let workbenchWidth: number = 0
+  export let compact = false
 
   const client = getClient()
   const localLoginHidden = getMetadata(login.metadata.HideLocalLogin) ?? false
@@ -138,9 +139,10 @@
     })
   )
   onMount(() => {
-    setTimeout(() => {
-      if (categoryId === undefined) $deviceInfo.navigator.visible = true
+    const timer = setTimeout(() => {
+      if (!compact && categoryId === undefined) $deviceInfo.navigator.visible = true
     }, 500)
+    return () => clearTimeout(timer)
   })
 
   function findCategory(name: string): SettingsCategory | undefined {

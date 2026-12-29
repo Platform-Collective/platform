@@ -347,7 +347,7 @@
   bind:objectId={_id}
   {shouldSaveDraft}
   {boundary}
-  {autofocus}
+  autofocus={autofocus || chatMessage !== undefined}
   emojiAction={allowGifs ? gifEmojiAction : undefined}
   on:message={onMessage}
   on:update={onUpdate}

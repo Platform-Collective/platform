@@ -19,9 +19,10 @@
   import { Class, Doc, getCurrentAccount, groupByArray, Ref, SortingOrder } from '@hcengineering/core'
   import { DocNotifyContext, InboxNotification, notificationId } from '@hcengineering/notification'
   import { ActionContext, createQuery, getClient } from '@hcengineering/presentation'
-  import {
+  import ui, {
     AnyComponent,
     closePanel,
+    Button,
     Component,
     defineSeparators,
     deviceOptionsStore as deviceInfo,
@@ -29,6 +30,7 @@
     Label,
     Location,
     location as locationStore,
+    resizeObserver,
     restoreLocation,
     Scroller,
     Separator,
@@ -49,6 +51,16 @@
   import InboxMenuButton from './InboxMenuButton.svelte'
   import { onDestroy } from 'svelte'
   import SettingsButton from './SettingsButton.svelte'
+
+  export let compact = false
+
+  const INBOX_SPLIT_MIN_WIDTH = 720
+  let inboxWidth = 0
+  $: singlePane = compact || inboxWidth <= INBOX_SPLIT_MIN_WIDTH
+
+  function resizeInbox(element: Element): void {
+    inboxWidth = element.clientWidth
+  }
 
   const client = getClient()
   const hierarchy = client.getHierarchy()
@@ -71,6 +83,7 @@
   const linkProviders = client.getModel().findAllSync(view.mixin.LinkIdProvider, {})
 
   let syncLocationToken = 0
+  let needRestoreLoc = true
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
@@ -177,13 +190,19 @@
     }
 
     if (loc?.loc.path[3] == null) {
+      selectedContextId = undefined
       selectedContext = undefined
+      selectedMessage = undefined
       urlObjectId = undefined
       urlObjectClass = undefined
-      restoreLocation(newLocation, notificationId)
+      if (needRestoreLoc) {
+        needRestoreLoc = false
+        restoreLocation(newLocation, notificationId)
+      }
       return
     }
 
+    needRestoreLoc = false
     const [id, _class] = decodeObjectURI(loc?.loc.path[3] ?? '')
     const _id = await parseLinkId(linkProviders, id, _class)
     if (token !== syncLocationToken) return
@@ -275,6 +294,8 @@
     selectedContextId = selectedContext?._id
 
     if (selectedContext === undefined) {
+      syncLocationToken++
+      needRestoreLoc = false
       resetInboxContext()
       return
     }
@@ -440,52 +461,52 @@
   }}
 />
 
-<div class="hulyPanels-container">
-  {#if $deviceInfo.navigator.visible}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal'
-        ? 'portrait'
-        : 'landscape'} border-left"
-      class:fly={$deviceInfo.navigator.float}
-    >
-      <div class="antiPanel-wrap__content hulyNavPanel-container">
-        <div class="hulyNavPanel-header withButton small">
-          <span class="overflow-label"><Label label={notification.string.Inbox} /></span>
-          <div class="flex-row-center flex-gap-2">
-            <SettingsButton {items} />
-            {#if !showArchive}
-              <InboxMenuButton {filteredContexts} />
-            {/if}
-          </div>
+<div class="hulyPanels-container" use:resizeObserver={resizeInbox}>
+  <div
+    class="inbox-list"
+    class:antiPanel-navigator={!singlePane}
+    class:border-left={!singlePane}
+    class:hulyComponent={singlePane}
+    class:compact-hidden={singlePane && selectedContext !== undefined}
+  >
+    <div class="antiPanel-wrap__content hulyNavPanel-container">
+      <div class="hulyNavPanel-header withButton small">
+        <span class="overflow-label"><Label label={notification.string.Inbox} /></span>
+        <div class="flex-row-center flex-gap-2">
+          <SettingsButton {items} />
+          {#if !showArchive}
+            <InboxMenuButton {filteredContexts} />
+          {/if}
         </div>
-
-        <div class="tabs">
-          <TabList items={tabItems} selected={selectedTabId} on:select={selectTab} padding={'var(--spacing-1) 0'} />
-        </div>
-
-        <Scroller bind:divScroll={inboxScroller} padding="0" onScroll={handleInboxScroll}>
-          <InboxGroupedListView
-            data={filteredData}
-            selectedContext={selectedContextId}
-            archived={showArchive}
-            on:click={selectContext}
-          />
-        </Scroller>
       </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator name="inbox" float={$deviceInfo.navigator.float ? 'navigator' : true} index={0} />
-      {/if}
+
+      <div class="tabs">
+        <TabList items={tabItems} selected={selectedTabId} on:select={selectTab} padding={'var(--spacing-1) 0'} />
+      </div>
+
+      <Scroller bind:divScroll={inboxScroller} padding="0" onScroll={handleInboxScroll}>
+        <InboxGroupedListView
+          data={filteredData}
+          selectedContext={selectedContextId}
+          archived={showArchive}
+          on:click={selectContext}
+        />
+      </Scroller>
     </div>
-    <Separator
-      name="inbox"
-      float={$deviceInfo.navigator.float}
-      index={0}
-      color={'transparent'}
-      separatorSize={0}
-      short
-    />
+  </div>
+  {#if !singlePane}
+    <Separator name="inbox" index={0} color={'transparent'} separatorSize={0} short />
   {/if}
-  <div bind:this={replacedPanel} class="hulyComponent">
+  <div
+    bind:this={replacedPanel}
+    class="hulyComponent"
+    class:compact-hidden={singlePane && selectedContext === undefined}
+  >
+    {#if singlePane && selectedContext !== undefined}
+      <div class="compact-inbox-back">
+        <Button label={ui.string.Back} height="44px" on:click={() => selectContext()} />
+      </div>
+    {/if}
     {#if selectedContext && selectedComponent}
       <Component
         is={selectedComponent}
@@ -509,6 +530,20 @@
 </div>
 
 <style lang="scss">
+  .inbox-list.antiPanel-navigator {
+    // The separator assigns the list an inline width and minimum width.
+    min-width: 0 !important;
+    max-width: calc(100% - 20rem) !important;
+  }
+
+  .compact-hidden {
+    display: none;
+  }
+
+  .compact-inbox-back {
+    flex-shrink: 0;
+  }
+
   .tabs {
     display: flex;
     align-items: center;

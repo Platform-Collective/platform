@@ -39,6 +39,13 @@
     "WorkspaceIsArchived": "工作区因未使用而归档，请与我们联系以恢复...",
     "WorkspaceIsMigrating": "工作区正在更新。请稍候...",
     "FailedToLoadWorkspaces": "加载工作区失败",
-    "NoWorkspacesFound": "未找到工作区"
+    "NoWorkspacesFound": "未找到工作区",
+    "Account": "账户",
+    "Applications": "应用",
+    "Issues": "事项",
+    "MobileMore": "更多",
+    "Navigation": "导航",
+    "SwitchWorkspace": "切换工作区",
+    "Tabs": "标签页"
   }
 }

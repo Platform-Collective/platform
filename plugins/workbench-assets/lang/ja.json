@@ -39,6 +39,13 @@
     "WorkspaceIsArchived": "ワークスペースは未使用のためアーカイブされています。復元するにはお問い合わせください...",
     "WorkspaceIsMigrating": "ワークスペースを更新中です。しばらくお待ちください...",
     "FailedToLoadWorkspaces": "ワークスペースの読み込みに失敗しました",
-    "NoWorkspacesFound": "ワークスペースが見つかりません"
+    "NoWorkspacesFound": "ワークスペースが見つかりません",
+    "Account": "アカウント",
+    "Applications": "アプリケーション",
+    "Issues": "課題",
+    "MobileMore": "その他",
+    "Navigation": "ナビゲーション",
+    "SwitchWorkspace": "ワークスペースを切り替える",
+    "Tabs": "タブ"
   }
 }

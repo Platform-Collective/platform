@@ -46,7 +46,7 @@ interface InboxFixture {
   settle: () => Promise<void>
 }
 
-const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
+const mountInbox = (initialRoute: InboxRoute, cached = false, compact = false, width = 900): InboxFixture => {
   const { modules, evaluate, load, tick } = componentRuntime()
   const { writable } = evaluate("export { writable } from 'svelte/store'", resolve(__dirname, 'test-store.ts')) as {
     writable: <T>(value: T) => Writable<T>
@@ -85,11 +85,27 @@ const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
     })
   })
   modules.set('@hcengineering/ui', {
+    default: { string: { Back: 'Back' } },
+    Button: evaluate(
+      '<script>export let label;</script><button on:click>{label}</button>',
+      `${__dirname}/test-button.svelte`
+    ).default,
     closePanel: jest.fn(),
     Component: panel,
     defineSeparators: jest.fn(),
     deviceOptionsStore: writable({ navigator: { visible: false } }),
-    location
+    getCurrentLocation: () => initialRoute,
+    Label: empty,
+    location,
+    resizeObserver: (element: HTMLElement, onResize: (element: HTMLElement) => void): { destroy: () => void } => {
+      Object.defineProperty(element, 'clientWidth', { value: width })
+      onResize(element)
+      return { destroy: jest.fn() }
+    },
+    restoreLocation: jest.fn(),
+    Scroller: empty,
+    Separator: empty,
+    TabList: empty
   })
   modules.set('@hcengineering/view', {
     default: { component: { EditDoc: 'edit-doc' }, mixin: {}, string: {} },
@@ -122,9 +138,9 @@ const mountInbox = (initialRoute: InboxRoute, cached = false): InboxFixture => {
 
   const target = document.createElement('div')
   const { default: Inbox } = load(`${__dirname}/Inbox.svelte`) as {
-    default: new (options: { target: HTMLElement }) => InboxComponent
+    default: new (options: { target: HTMLElement, props: { compact: boolean } }) => InboxComponent
   }
-  const inbox = new Inbox({ target })
+  const inbox = new Inbox({ target, props: { compact } })
   destroyInbox = () => {
     inbox.$destroy()
   }
@@ -202,4 +218,30 @@ test('ignores a stale lookup after navigating to a newer message', async () => {
   finishOldLookup?.(message)
   await settle()
   expect(target.querySelector('[data-panel="edit-doc"]')?.textContent).toBe(newerMessage._id)
+})
+
+test.each([
+  { compact: true, width: 390 },
+  { compact: false, width: 720 }
+])('returns from the detail to the list via Back at $width px', async ({ compact, width }) => {
+  const { target, resetContext, settle } = mountInbox(route({ context: context._id }), false, compact, width)
+  await settle()
+
+  const back = Array.from(target.querySelectorAll('button')).find(({ textContent }) => textContent === 'Back')
+  expect(back).toBeDefined()
+  expect(target.querySelector('.inbox-list')?.classList.contains('compact-hidden')).toBe(true)
+
+  back?.click()
+  await settle()
+  expect(resetContext).toHaveBeenCalledTimes(1)
+  expect(target.querySelector('.inbox-list')?.classList.contains('compact-hidden')).toBe(false)
+  expect(target.querySelector('[data-panel="edit-doc"]')).toBeNull()
+})
+
+test('keeps the wide inbox list beside a selected detail when the workbench navigator is collapsed', async () => {
+  const { target, settle } = mountInbox(route({ context: context._id }))
+  await settle()
+
+  expect(target.querySelector('.inbox-list')?.classList.contains('compact-hidden')).toBe(false)
+  expect(target.querySelector('[data-panel="edit-doc"]')).not.toBeNull()
 })

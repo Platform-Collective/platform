@@ -18,6 +18,7 @@
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
+  import { registerPopupCloser } from '../popup-history'
 
   export let is: AnySvelteComponent
   export let props: Record<string, any>
@@ -36,9 +37,11 @@
   // So special update callback should be used.
   let initialProps: Record<string, any> = props
 
-  $: popup.update = (props) => {
+  function updateProps(props: Record<string, unknown>): void {
     initialProps = Object.assign(initialProps, props)
   }
+
+  $: popup.update = updateProps
   const WINDOW_PADDING = 1
   const ALLOW_ANIMATION = false // Fullsize animation
 
@@ -50,7 +53,12 @@
   }
 
   let modalHTML: HTMLElement
-  let componentInstance: any
+  let componentInstance:
+    | (InstanceType<AnySvelteComponent> & {
+        canClose?: () => boolean
+        onOutsideClick?: () => void
+      })
+    | undefined
   let docSize: boolean = false
   let fullSize: boolean = initialProps?.fullSize ?? false
 
@@ -94,11 +102,10 @@
     close()
   }
 
-  function escapeClose(): void {
-    if (componentInstance?.canClose) {
-      if (!componentInstance.canClose()) return
-    }
+  function escapeClose(): boolean {
+    if (componentInstance?.canClose?.() === false) return false
     _close(undefined)
+    return true
   }
 
   const fitPopup = (
@@ -129,9 +136,7 @@
   }
 
   const handleOutsideClick = (): void => {
-    if (componentInstance?.onOutsideClick) {
-      componentInstance.onOutsideClick()
-    }
+    componentInstance?.onOutsideClick?.()
   }
 
   const handleOverlayClick = (): void => {
@@ -254,6 +259,8 @@
       fitPopup(modalHTML, element, contentPanel)
     }
   }
+
+  onMount(() => registerPopupCloser(popup.id, escapeClose))
 
   onMount(() => {
     windowSize.width = $deviceInfo.docWidth
