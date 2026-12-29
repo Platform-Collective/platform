@@ -167,7 +167,7 @@ test.describe('Tracker issue tests', () => {
       await issuesPage.createNewIssue(newIssue)
       await issuesPage.searchIssueByName(newIssue.title)
 
-      await issuesPage.doActionOnIssue(newIssue.title, 'Set parent issue…')
+      await issuesPage.doActionOnIssue(newIssue.title, 'Relations', 'Set parent issue…')
       await issuesPage.selectMenuItem(page, parentIssue.title, true)
 
       await issuesPage.searchIssueByName(newIssue.title)
@@ -191,7 +191,7 @@ test.describe('Tracker issue tests', () => {
       await issuesPage.createNewIssue(newIssue)
       await issuesPage.searchIssueByName(newIssue.title)
       await issuesPage.openIssueByName(newIssue.title)
-      await issuesDetailsPage.moreActionOnIssue('Set parent issue…')
+      await issuesDetailsPage.moreActionOnIssueWithSecondLevel('Relations', 'Set parent issue…')
       await issuesPage.selectMenuItem(page, parentIssue.title, true)
       await issuesDetailsPage.checkIssue({
         ...newIssue,

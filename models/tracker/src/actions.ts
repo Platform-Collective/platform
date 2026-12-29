@@ -23,11 +23,25 @@ import view, { actionTemplates, createAction } from '@hcengineering/model-view'
 import workbench, { createNavigateAction } from '@hcengineering/model-workbench'
 import { type IntlString } from '@hcengineering/platform'
 import { TrackerEvents, trackerId } from '@hcengineering/tracker'
-import { type KeyBinding } from '@hcengineering/view'
+import { type ActionMenu, type KeyBinding } from '@hcengineering/view'
 import tracker from './plugin'
 
 import tags from '@hcengineering/tags'
 import { defaultPriorities, issuePriorities } from '@hcengineering/tracker-resources/src/types'
+
+/**
+ * Submenus of the issue context menu: an action that names one is offered behind its row instead of on its own.
+ * The actions of a submenu keep their registration order inside it.
+ */
+const menuPlanning: ActionMenu = { label: tracker.string.MenuPlanning, order: 1, icon: view.icon.Timeline }
+const menuRelations: ActionMenu = {
+  label: tracker.string.MenuRelations,
+  order: 2,
+  icon: tracker.icon.Relations,
+  component: tracker.component.RelationsPopup,
+  componentAction: tracker.action.Relations
+}
+const menuCopy: ActionMenu = { label: tracker.string.MenuCopy, order: 3, icon: view.icon.Copy }
 
 function createGotoSpecialAction (
   builder: Builder,
@@ -253,6 +267,51 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
     tracker.action.NewIssueGlobal
   )
 
+  createAction(builder, {
+    action: view.actionImpl.ShowPopup,
+    actionProps: {
+      component: view.component.AddRelationPopup,
+      fillProps: {
+        _objects: 'value'
+      }
+    },
+    label: core.string.AddRelation,
+    icon: view.icon.CopyLink,
+    input: 'any',
+    category: view.category.Editor,
+    target: tracker.class.Issue,
+    context: {
+      mode: ['context', 'browser'],
+      group: 'associate',
+      menu: menuRelations
+    },
+    override: [view.action.AddRelation],
+    overrideForSelection: true
+  })
+
+  createAction(
+    builder,
+    {
+      action: view.actionImpl.ValueSelector,
+      actionPopup: tracker.component.RelationsPopup,
+      actionProps: {
+        attribute: ''
+      },
+      label: tracker.string.Relations,
+      icon: tracker.icon.Relations,
+      input: 'focus',
+      category: tracker.category.Tracker,
+      target: tracker.class.Issue,
+      context: {
+        mode: ['context', 'browser'],
+        application: tracker.app.Tracker,
+        group: 'associate',
+        menu: menuRelations
+      }
+    },
+    tracker.action.Relations
+  )
+
   createAction(
     builder,
     {
@@ -273,7 +332,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'associate'
+        group: 'associate',
+        menu: menuRelations
       }
     },
     tracker.action.NewSubIssue
@@ -298,7 +358,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context'],
         application: tracker.app.Tracker,
-        group: 'associate'
+        group: 'associate',
+        menu: menuRelations
       }
     },
     tracker.action.SetParent
@@ -322,7 +383,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context'],
         application: tracker.app.Tracker,
-        group: 'associate'
+        group: 'associate',
+        menu: menuRelations
       }
     },
     tracker.action.UnsetParent
@@ -347,7 +409,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       target: core.class.Doc,
       context: {
         mode: ['context', 'browser', 'editor'],
-        group: 'associate'
+        group: 'associate',
+        menu: { ...menuRelations, target: tracker.class.Issue }
       }
     },
     tracker.action.NewRelatedIssue
@@ -389,6 +452,22 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
     override: [view.action.Open]
   })
 
+  createAction(
+    builder,
+    {
+      ...actionTemplates.openInNewTab,
+      target: tracker.class.Issue,
+      category: view.category.Editor,
+      // Takes the place of the action for every document, to offer it next to Open in the menu of issues.
+      context: {
+        mode: ['browser', 'context'],
+        group: 'create'
+      },
+      override: [view.action.OpenInNewTab]
+    },
+    tracker.action.OpenIssueInNewTab
+  )
+
   createAction(builder, {
     ...actionTemplates.open,
     actionProps: {
@@ -400,27 +479,6 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       group: 'create'
     },
     override: [view.action.Open]
-  })
-
-  createAction(builder, {
-    action: view.actionImpl.ShowPopup,
-    actionProps: {
-      component: tracker.component.TimeSpendReportPopup,
-      fillProps: {
-        _object: 'issue'
-      }
-    },
-    label: tracker.string.TimeSpendReportAdd,
-    icon: tracker.icon.TimeReport,
-    input: 'focus',
-    keyBinding: ['keyT'],
-    category: tracker.category.Tracker,
-    target: tracker.class.Issue,
-    context: {
-      mode: ['context', 'browser'],
-      application: tracker.app.Tracker,
-      group: 'edit'
-    }
   })
 
   createAction(
@@ -521,7 +579,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menu: menuPlanning
       }
     },
     tracker.action.SetComponent
@@ -545,11 +604,34 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'edit'
+        group: 'edit',
+        menu: menuPlanning
       }
     },
     tracker.action.SetMilestone
   )
+
+  createAction(builder, {
+    action: view.actionImpl.ShowPopup,
+    actionProps: {
+      component: tracker.component.TimeSpendReportPopup,
+      fillProps: {
+        _object: 'issue'
+      }
+    },
+    label: tracker.string.TimeSpendReportAdd,
+    icon: tracker.icon.TimeReport,
+    input: 'focus',
+    keyBinding: ['keyT'],
+    category: tracker.category.Tracker,
+    target: tracker.class.Issue,
+    context: {
+      mode: ['context', 'browser'],
+      application: tracker.app.Tracker,
+      group: 'edit',
+      menu: menuPlanning
+    }
+  })
 
   createAction(
     builder,
@@ -622,7 +704,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'copy'
+        group: 'copy',
+        menu: menuCopy
       }
     },
     tracker.action.CopyIssueId
@@ -643,7 +726,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'copy'
+        group: 'copy',
+        menu: menuCopy
       }
     },
     tracker.action.CopyIssueTitle
@@ -661,7 +745,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'copy'
+        group: 'copy',
+        menu: menuCopy
       }
     },
     tracker.action.CopyIssueBranch
@@ -682,7 +767,8 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       context: {
         mode: ['context', 'browser'],
         application: tracker.app.Tracker,
-        group: 'copy'
+        group: 'copy',
+        menu: menuCopy
       },
       override: [view.action.CopyLink]
     },
@@ -706,27 +792,6 @@ export function createActions (builder: Builder, issuesId: string, componentsId:
       override: [task.action.Move]
     },
     tracker.action.MoveToProject
-  )
-  createAction(
-    builder,
-    {
-      action: view.actionImpl.ValueSelector,
-      actionPopup: tracker.component.RelationsPopup,
-      actionProps: {
-        attribute: ''
-      },
-      label: tracker.string.Relations,
-      icon: tracker.icon.Relations,
-      input: 'focus',
-      category: tracker.category.Tracker,
-      target: tracker.class.Issue,
-      context: {
-        mode: ['context', 'browser'],
-        application: tracker.app.Tracker,
-        group: 'associate'
-      }
-    },
-    tracker.action.Relations
   )
   createAction(
     builder,

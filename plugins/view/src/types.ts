@@ -616,6 +616,9 @@ export interface Action<T extends Doc = Doc, P = Record<string, any>> extends Do
   // For example, it could be global action and action for focus class, second one fill override first one.
   override?: Ref<Action>[]
 
+  // Only replace actions when this action matches every document in the selection.
+  overrideForSelection?: boolean
+
   // Available only for workspace owners
   secured?: boolean
   allowedForEditableContent?: 'always' | 'noSelection'
@@ -637,6 +640,25 @@ export type ViewContextType = 'context' | 'workbench' | 'browser' | 'editor' | '
 
 /**
  * @public
+ *
+ * A submenu of a menu: the actions that name it are offered behind one row for it instead of one row each.
+ */
+export interface ActionMenu {
+  // Label of the submenu row
+  label: IntlString
+  // Position among the submenus of the menu, lower first
+  order: number
+  icon?: Asset
+  // Group only documents derived from this class; the action itself remains available to its own target.
+  target?: Ref<Class<Doc>>
+  // A component that accepts the grouped UI actions as `actions` instead of the default Menu component.
+  component?: AnyComponent
+  // The action whose popup is rendered by component; it is not repeated as an entry.
+  componentAction?: Ref<Action>
+}
+
+/**
+ * @public
  */
 export interface ViewContext {
   mode: ViewContextType | ViewContextType[]
@@ -648,6 +670,9 @@ export interface ViewContext {
 
   // When set, place the action in the first menu group, in ascending order.
   menuOrder?: number
+
+  // When set, offer the action in this submenu of the menu instead of on the top level.
+  menu?: ActionMenu
 }
 
 /**

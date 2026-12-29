@@ -173,6 +173,9 @@
     "ComponentMembersSearchPlaceholder": "Change component members\u2026",
     "MoveToProject": "Move to project",
     "Duplicate": "Duplicate",
+    "MenuPlanning": "Planning",
+    "MenuRelations": "Relations",
+    "MenuCopy": "Copy",
 
     "GotoIssues": "Go to issues",
     "GotoActive": "Go to active issues",

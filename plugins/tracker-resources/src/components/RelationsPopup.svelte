@@ -10,6 +10,7 @@
   import tracker from '../plugin'
 
   export let value: Issue
+  export let actions: Action[] = []
 
   const client = getClient()
   const query = createQuery()
@@ -107,7 +108,7 @@
       group: '1'
     }
   ]
-  $: actions = [
+  $: relationActions = [
     {
       action: makeAddAction('blockedBy', tracker.string.BlockedBySearchPlaceholder),
       icon: tracker.icon.Issue,
@@ -127,6 +128,4 @@
   ]
 </script>
 
-{#if actions}
-  <Menu {actions} on:close on:changeContent />
-{/if}
+<Menu actions={[...actions, ...relationActions]} on:close on:update on:changeContent />

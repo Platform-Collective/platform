@@ -31,10 +31,11 @@ export function componentRuntime (): {
     const module = { exports: {} }
     cache.set(filename, module)
     if (filename.endsWith('.svelte')) {
+      // Every TypeScript script, the module script of a component included.
       source = source.replace(
-        /<script lang="ts">([\s\S]*?)<\/script>/,
-        (_, script: string) =>
-          `<script>${
+        /(<script\b[^>]*\blang="ts"[^>]*>)([\s\S]*?)<\/script>/g,
+        (_, tag: string, script: string) =>
+          `${tag}${
             transpileModule(script, {
               compilerOptions: {
                 ...options,

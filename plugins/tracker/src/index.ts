@@ -742,6 +742,7 @@ const pluginState = plugin(trackerId, {
     Relations: '' as Ref<Action<Doc, any>>,
     NewIssue: '' as Ref<Action<Doc, any>>,
     NewIssueGlobal: '' as Ref<Action<Doc, any>>,
+    OpenIssueInNewTab: '' as Ref<Action>,
     NewSubIssue: '' as Ref<Action<Doc, any>>,
     EditWorkflowStatuses: '' as Ref<Action>,
     EditProject: '' as Ref<Action>,

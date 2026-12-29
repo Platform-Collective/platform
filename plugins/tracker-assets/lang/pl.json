@@ -151,6 +151,9 @@
     "ComponentMembersSearchPlaceholder": "Zmień elementy komponentu\u2026",
     "MoveToProject": "Przenieś do projektu",
     "Duplicate": "Duplikuj",
+    "MenuPlanning": "Planowanie",
+    "MenuRelations": "Powiązania",
+    "MenuCopy": "Kopiuj",
 
     "GotoIssues": "Przejdź do zadań",
     "GotoActive": "Przejdź do aktywnych zadań",
