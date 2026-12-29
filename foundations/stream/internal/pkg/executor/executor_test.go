@@ -18,6 +18,7 @@ package executor_test
 import (
 	"context"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -118,22 +119,20 @@ func TestCommandExecutor_Execute_Error(t *testing.T) {
 }
 
 func TestCommandExecutor_Execute_Parallel(t *testing.T) {
-	// Create commands that sleep for different durations
-	commands := []*exec.Cmd{
-		exec.Command("sleep", "0.1"),
-		exec.Command("sleep", "0.1"),
-		exec.Command("sleep", "0.1"),
-		exec.Command("sleep", "0.1"),
-	}
-
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	ctx = log.WithFields(ctx)
 
-	start := time.Now()
-	err := executor.ExecuteCommands(ctx, commands)
-	duration := time.Since(start)
+	dir := t.TempDir()
+	first := filepath.Join(dir, "first")
+	second := filepath.Join(dir, "second")
+	// Each command waits for the other to start, so serial execution cannot succeed.
+	script := `touch "$1"; while [ ! -f "$2" ]; do sleep 0.01; done`
+	commands := []*exec.Cmd{
+		exec.CommandContext(ctx, "sh", "-c", script, "sh", first, second),
+		exec.CommandContext(ctx, "sh", "-c", script, "sh", second, first),
+	}
 
+	err := executor.ExecuteCommands(ctx, commands)
 	assert.NoError(t, err)
-	// If commands run in parallel, total time should be close to 0.1s, not 0.4s
-	assert.Less(t, duration, 200*time.Millisecond)
 }
