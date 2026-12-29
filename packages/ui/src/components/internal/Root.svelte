@@ -311,6 +311,12 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    // Keep the app out of the unsafe edges that viewport-fit=cover exposes.
+    padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
     // height: 100vh;
     height: calc(100% - var(--huly-top-indent, 0rem));
     height: calc(100dvh - var(--huly-top-indent, 0rem));

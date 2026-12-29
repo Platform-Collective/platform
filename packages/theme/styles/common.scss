@@ -146,6 +146,14 @@
   width: 17.5rem;
 
   &:not(.second) { background-color: var(--theme-navpanel-color); }
+  &.second.float:not(.inner),
+  &.fly:not(.second) {
+    --navigator-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --navigator-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --navigator-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    --navigator-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  }
+
   &.second.float {
     background-color: var(--theme-navpanel-color);
     filter: drop-shadow(2px 0 5px rgba(0, 0, 0, .2));
@@ -153,12 +161,14 @@
 
     &:not(.inner) {
       position: fixed;
-      top: calc(var(--status-bar-height) + 3.5rem + 1px);
-      height: calc(100% - var(--status-bar-height) - 3.5rem - 2px);
+      top: calc(var(--navigator-safe-top) + var(--status-bar-height) + 3.5rem + 1px);
+      height: calc(
+        100% - var(--navigator-safe-top) - var(--navigator-safe-bottom) - var(--status-bar-height) - 3.5rem - 2px
+      );
       border-left: 1px solid var(--theme-divider-color);
 
-      &.portrait { left: 0; }
-      &.landscape { left: var(--app-panel-width); }
+      &.portrait { left: var(--navigator-safe-left); }
+      &.landscape { left: calc(var(--navigator-safe-left) + var(--app-panel-width)); }
     }
 
     &.inner {
@@ -171,14 +181,16 @@
 
   &.fly:not(.second) {
     position: fixed;
-    top: calc(var(--status-bar-height) + 1px);
-    height: calc(100% - var(--status-bar-height) - 2px);
+    top: calc(var(--navigator-safe-top) + var(--status-bar-height) + 1px);
+    height: calc(
+      100% - var(--navigator-safe-top) - var(--navigator-safe-bottom) - var(--status-bar-height) - 2px
+    );
     background-color: var(--theme-navpanel-color);
     z-index: 450;
     filter: drop-shadow(2px 0 5px rgba(0, 0, 0, .2));
 
-    &.portrait { left: 0; }
-    &.landscape { left: var(--app-panel-width); }
+    &.portrait { left: var(--navigator-safe-left); }
+    &.landscape { left: calc(var(--navigator-safe-left) + var(--app-panel-width)); }
   }
 }
 
@@ -200,11 +212,19 @@
         filter: var(--theme-navpanel-shadow-mobile);
       }
       &.second.float.fly {
-        height: calc(100% - var(--status-bar-height) - var(--app-panel-width) - 3.5rem);
+        width: calc(100% - 3.5rem - var(--navigator-safe-left) - var(--navigator-safe-right)) !important;
+        height: calc(
+          100% - var(--navigator-safe-top) - var(--navigator-safe-bottom) - var(--status-bar-height) -
+            var(--app-panel-width) - 3.5rem
+        );
       }
       &.fly:not(.second) {
-        top: var(--status-bar-height);
-        height: calc(100% - var(--status-bar-height) - var(--app-panel-width));
+        top: calc(var(--navigator-safe-top) + var(--status-bar-height));
+        width: calc(100% - 3.5rem - var(--navigator-safe-left) - var(--navigator-safe-right)) !important;
+        height: calc(
+          100% - var(--navigator-safe-top) - var(--navigator-safe-bottom) - var(--status-bar-height) -
+            var(--app-panel-width)
+        );
       }
     }
   }

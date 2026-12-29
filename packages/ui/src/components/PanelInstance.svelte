@@ -20,6 +20,7 @@
   import { deviceOptionsStore as deviceInfo, resizeObserver } from '..'
   import { closePanel, PanelProps, panelstore } from '../panelup'
   import { fitPopupElement, popupstore } from '../popups'
+  import { fitSafeArea, safeArea, type SafeAreaStyle } from '../safe-area'
   import type { AnySvelteComponent, DeviceOptions, PopupOptions } from '../types'
   import Spinner from './Spinner.svelte'
 
@@ -53,6 +54,7 @@
     direction: 'bottom'
   }
 
+  let safe: SafeAreaStyle = {}
   let component: AnySvelteComponent | undefined
   let keepSize: boolean = false
 
@@ -105,24 +107,25 @@
   const fitPopup = (props: PanelProps, contentPanel: HTMLElement): void => {
     if (modalHTML != null) {
       const device: DeviceOptions = $deviceInfo
-      options =
-        device.isMobile && device.docWidth <= 480
-          ? {
-              props: {
-                top: 'var(--status-bar-height)',
-                bottom: '4.25rem',
-                left: '0',
-                right: '3.5rem',
-                width: '',
-                height: 'calc(100dvh - var(--status-bar-height) - var(--app-panel-width))',
-                maxWidth: '100%',
-                maxHeight: '100%',
-                minWidth: '0'
-              },
-              showOverlay: true,
-              direction: 'bottom'
-            }
-          : fitPopupElement(modalHTML, device, props.element, contentPanel)
+      const isMobilePanel = device.isMobile && device.docWidth <= 480
+      options = isMobilePanel
+        ? {
+            props: {
+              top: `calc(var(--status-bar-height) + ${safeArea.top})`,
+              bottom: `calc(4.25rem + ${safeArea.bottom})`,
+              left: safeArea.left,
+              right: `calc(3.5rem + ${safeArea.right})`,
+              width: '',
+              height: `calc(100dvh - var(--status-bar-height) - var(--app-panel-width) - ${safeArea.top} - ${safeArea.bottom})`,
+              maxWidth: '100%',
+              maxHeight: '100%',
+              minWidth: '0'
+            },
+            showOverlay: true,
+            direction: 'bottom'
+          }
+        : fitPopupElement(modalHTML, device, props.element, contentPanel)
+      safe = isMobilePanel ? options.props : fitSafeArea(props.element, true, options.props)
     }
   }
 
@@ -205,9 +208,10 @@
       style:left={options?.props?.left}
       style:right={options?.props?.right}
       style:width={options?.props?.width}
-      style:height={options?.props?.height}
-      style:max-width={options?.props?.maxWidth}
-      style:max-height={options?.props?.maxHeight}
+      style:height={safe.height}
+      style:margin={safe.margin}
+      style:max-width={safe.maxWidth}
+      style:max-height={safe.maxHeight}
       style:min-width={options?.props?.minWidth}
       style:transform={options?.props?.transform}
     >

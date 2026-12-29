@@ -17,6 +17,7 @@
   import { onMount } from 'svelte'
   import { deviceOptionsStore as deviceInfo, resizeObserver, testing, checkAdaptiveMatching } from '..'
   import { CompAndProps, fitPopupElement, pin } from '../popups'
+  import { fitSafeArea } from '../safe-area'
   import type { AnySvelteComponent, DeviceOptions, PopupAlignment, PopupOptions, PopupPositionElement } from '../types'
 
   export let is: AnySvelteComponent
@@ -84,6 +85,8 @@
       (el) => element === el
     )
 
+  let placement: PopupAlignment | undefined = element
+
   function _update(result: any): void {
     if (onUpdate !== undefined) onUpdate(result)
   }
@@ -110,11 +113,13 @@
     if (((fullSize || docSize) && (element === 'float' || element === 'centered')) || isFullMobile) {
       options = fitPopupElement(modalHTML, device, 'full', contentPanel, clientWidth, clientHeight)
       options.props.maxHeight = '100vh'
+      placement = 'full'
       if (!modalHTML.classList.contains('fullsize')) modalHTML.classList.add('fullsize')
     } else {
       if (element !== 'movable' || options?.props?.top === undefined || options?.props?.top === '') {
         options = fitPopupElement(modalHTML, device, element, contentPanel, clientWidth, clientHeight)
       }
+      placement = element
       if (modalHTML.classList.contains('fullsize')) modalHTML.classList.remove('fullsize')
     }
     options.fullSize = fullSize
@@ -259,6 +264,9 @@
     windowSize.width = $deviceInfo.docWidth
     windowSize.height = $deviceInfo.docHeight
   })
+
+  // Has to stay the last reactive statement: the ones above fit the popup and change both values.
+  $: safe = fitSafeArea(placement, contentPanel !== undefined, options?.props ?? {})
 </script>
 
 <svelte:window
@@ -291,9 +299,10 @@
   style:left={options?.props?.left}
   style:right={options?.props?.right}
   style:width={options?.props?.width}
-  style:height={options?.props?.height}
-  style:max-width={options?.props?.maxWidth}
-  style:max-height={options?.props?.maxHeight}
+  style:height={safe.height}
+  style:margin={safe.margin}
+  style:max-width={safe.maxWidth}
+  style:max-height={safe.maxHeight}
   style:min-width={options?.props?.minWidth}
   style:min-height={options?.props?.minHeight}
   style:transform={options?.props?.transform}
@@ -353,7 +362,13 @@
     // justify-content: center;
     min-width: 0;
     min-height: 0;
-    max-height: calc(100vh - 32px);
+    max-height: calc(
+      100vh -
+        32px - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(
+          --safe-area-inset-bottom,
+          env(safe-area-inset-bottom, 0px)
+        )
+    );
     background-color: transparent;
     transform-origin: center;
     opacity: 0;
