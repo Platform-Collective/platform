@@ -170,10 +170,12 @@ class ValuesVariables {
   }
 
   addArray (value: any[], type: string = ''): string {
-    return this.add(
-      value.filter((it) => it != null),
-      type
-    )
+    const vals = value.filter((it) => it != null)
+    if (type === '::boolean[]') {
+      // The driver declares an array of booleans as a single boolean, so pass it as text.
+      return this.add(vals.map(String), '::text[]::boolean[]')
+    }
+    return this.add(vals, type)
   }
 
   addArrayI (value: any[], type: string = ''): string {
@@ -1475,6 +1477,11 @@ abstract class PostgresAdapterBase implements DbAdapter {
             res.push(`${tlkey} <= ${vars.add(val, valType)}`)
             break
           case '$in':
+            if (Array.isArray(val) && val.length === 0) {
+              // Nothing matches an empty list, whatever the type of the column is.
+              res.push('FALSE')
+              break
+            }
             switch (type) {
               case 'common':
                 if (Array.isArray(val) && val.some((it) => it == null)) {
@@ -1485,11 +1492,7 @@ abstract class PostgresAdapterBase implements DbAdapter {
                     res.push(`(${tlkey} = ANY(${vv}) OR ${tkey} IS NULL)`)
                   }
                 } else {
-                  if (val.length > 0) {
-                    res.push(`${tlkey} = ANY(${vars.addArray(val, valType)})`)
-                  } else {
-                    res.push(`${tlkey} IN ('NULL')`)
-                  }
+                  res.push(`${tlkey} = ANY(${vars.addArray(val, valType)})`)
                 }
                 break
               case 'array':

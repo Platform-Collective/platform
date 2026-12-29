@@ -106,17 +106,26 @@ export async function makeFilterQuery (
 
     const target = out as Record<string, any>
     const existing = Object.prototype.hasOwnProperty.call(target, filterKey) ? target[filterKey] : undefined
-    if (existing == null) {
+    if (existing === undefined) {
       target[filterKey] = result
       continue
     }
     if (!isPlainObject(result)) continue
 
     const resultKeys = Object.keys(result).filter((key) => !isUnsafeKey(key))
-    if (typeof existing === 'string') {
-      // A literal value can only be narrowed by `$in`; anything else leaves it as is.
-      if (Array.isArray(result.$in)) {
-        target[filterKey] = { $in: result.$in.filter((p) => p === existing) }
+    if (existing === null || ['string', 'number', 'boolean'].includes(typeof existing)) {
+      const sameValue = (value: unknown): boolean => value === existing || (existing === null && value == null)
+      if (Array.isArray(result.$nin) && result.$nin.some(sameValue)) {
+        target[filterKey] = { $in: [] }
+        continue
+      }
+      const includes = Array.isArray(result.$in)
+      const conditions = resultKeys.filter((key) => key !== '$in' && key !== '$nin')
+      if (includes || conditions.length > 0) {
+        target[filterKey] = {
+          $in: includes && !result.$in.some(sameValue) ? [] : [existing],
+          ...Object.fromEntries(conditions.map((key) => [key, result[key]]))
+        }
       }
       continue
     }
