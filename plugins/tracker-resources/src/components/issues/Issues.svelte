@@ -75,31 +75,16 @@
   $: if (mode === undefined || (queries as any)[mode] === undefined) {
     ;[[mode]] = config
   }
-  // ModeSelector ↔ Status-Filter conflict resolution. When the user has an
-  // explicit Status filter active (via FilterButton/InlineFilterChips), the
-  // ModeSelector greys out + shows a tooltip — status is now controlled by
-  // the filter chip rather than the All/Active/Backlog shortcut. Re-enables
-  // automatically when the status-filter is removed.
+  // An explicit Status filter uses the All query and highlight while the
+  // selected route mode still owns the draft.
   $: hasStatusFilter = $filterStore.some((f) => f.key.key === 'status')
+  $: displayedMode = hasStatusFilter ? 'all' : mode
 
-  // Reset the mode to 'all' on the RISING edge of hasStatusFilter
-  // so a "Status is Backlog" filter added while in Active mode doesn't leave
-  // the ModeSelector greyed-out with a stale "Active" highlight that lies
-  // about what is actually filtered. Falling-edge does nothing — the user's
-  // last explicit mode is preserved when the filter is removed.
-  let lastHadStatusFilter = false
-  $: {
-    if (hasStatusFilter && !lastHadStatusFilter && mode !== 'all') {
-      dispatch('action', { mode: 'all' })
-    }
-    lastHadStatusFilter = hasStatusFilter
-  }
-
-  $: if (mode !== undefined) {
-    query = { ...(queries as any)[mode] }
+  $: if (displayedMode !== undefined) {
+    query = { ...(queries as any)[displayedMode] }
     modeSelectorProps = {
       config,
-      mode,
+      mode: displayedMode,
       onChange: (newMode: string) => dispatch('action', { mode: newMode }),
       disabled: hasStatusFilter,
       disabledReason: tracker.string.ModeSelectorDisabledByFilter
@@ -123,7 +108,7 @@
 </script>
 
 {#if query !== undefined && modeSelectorProps !== undefined}
-  <IssuesView query={finalQuery} space={currentSpace} {icon} {title} {modeSelectorProps}>
+  <IssuesView query={finalQuery} space={currentSpace} {icon} {title} {modeSelectorProps} draftView={mode}>
     <svelte:fragment slot="type_selector" let:viewlet>
       {#if !allProjectsTypes}
         <TypeSelector {baseClass} project={currentSpace} allTypes={toVL(viewlet)?.descriptor === view.viewlet.List} />

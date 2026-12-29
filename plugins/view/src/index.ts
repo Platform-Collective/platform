@@ -68,6 +68,7 @@ import {
   ViewAction,
   Viewlet,
   ViewletDescriptor,
+  ViewFilterPreference,
   ViewletPreference,
   ViewletViewAction
 } from './types'
@@ -128,6 +129,7 @@ const view = plugin(viewId, {
     TypeEditor: '' as Ref<Mixin<TypeEditor>>
   },
   class: {
+    ViewFilterPreference: '' as Ref<Class<ViewFilterPreference>>,
     ViewletPreference: '' as Ref<Class<ViewletPreference>>,
     ViewletDescriptor: '' as Ref<Class<ViewletDescriptor>>,
     Viewlet: '' as Ref<Class<Viewlet>>,

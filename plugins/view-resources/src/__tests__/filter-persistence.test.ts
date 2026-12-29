@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import type { Location } from '@hcengineering/ui'
-import type { Filter } from '@hcengineering/view'
-import { createFilterPersistence, makeFilterStorageKey, isSavedFilterLocation } from '../filter-persistence'
+import view, { type Filter } from '@hcengineering/view'
+import { createFilterPersistence, isSavedFilterLocation, makeFilterStorageKey } from '../filter-persistence'
+import { isUnchangedSavedView } from '../view-filter-draft'
 
 const location: Location = { path: ['workbench', 'workspace', 'tracker', 'all-issues'] }
 const key = makeFilterStorageKey(location, 'issue')
 const otherKey = makeFilterStorageKey({ path: ['workbench', 'workspace', 'recruit', 'talents'] }, 'issue')
-const filters = [{ index: 1, key: { key: 'status' }, value: ['open'], modes: [], mode: 'in' }] as unknown as Filter[]
+const filters = [
+  { index: 1, key: { key: 'status' }, value: ['open'], modes: [], mode: view.filter.FilterObjectIn }
+] as unknown as Filter[]
 
 function createStorage (): {
   getItem: jest.Mock<string | null, [string]>
@@ -157,6 +160,100 @@ describe('filter persistence', () => {
     expect(storage.getItem(key)).toBe(JSON.stringify(filters))
   })
 
+  it('restores the saved filters on reopen after discarding its browser draft', () => {
+    const draft = [{ ...filters[0], value: ['draft'] }]
+    const intermediate = [{ ...filters[0], value: ['intermediate'] }]
+    const storage = createStorage()
+    const restore = jest.fn()
+    const persistence = createFilterPersistence(storage, restore)
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    storage.setItem(key, JSON.stringify(draft))
+    persistence.load(savedKey, true)
+    persistence.load(savedKey, JSON.stringify(filters))
+    expect(restore).toHaveBeenLastCalledWith(filters)
+    persistence.save(savedKey, intermediate, false)
+    expect(storage.getItem(savedKey)).toBe(JSON.stringify(intermediate))
+    expect(storage.getItem(key)).toBe(JSON.stringify(draft))
+
+    persistence.revert(savedKey)
+    expect(storage.getItem(savedKey)).toBeNull()
+    createFilterPersistence(storage, restore).load(savedKey, JSON.stringify(filters))
+    expect(restore).toHaveBeenLastCalledWith(filters)
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith(draft)
+  })
+
+  it('preserves a newer ordinary draft through a second saved-view edit and revert', () => {
+    const storage = createStorage()
+    const newer = [{ ...filters[0], value: ['newer'] }]
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    storage.setItem(key, JSON.stringify(filters))
+    const first = createFilterPersistence(storage, jest.fn())
+    const second = createFilterPersistence(storage, jest.fn())
+    first.load(savedKey, true)
+    first.save(savedKey, [], false)
+    first.revert(savedKey)
+    second.load(key, false)
+    second.save(key, newer, false)
+    first.save(savedKey, [], false)
+    first.revert(savedKey)
+
+    expect(storage.getItem(key)).toBe(JSON.stringify(newer))
+  })
+
+  it('preserves an ordinary draft written between checking and applying a browser revert', () => {
+    const storage = createStorage()
+    const newer = [{ ...filters[0], value: ['newer'] }]
+    const savedKey = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    storage.setItem(key, JSON.stringify(filters))
+    const first = createFilterPersistence(storage, jest.fn())
+    const second = createFilterPersistence(storage, jest.fn())
+    second.load(key, false)
+    first.load(savedKey, true)
+    first.save(savedKey, [], false)
+
+    const getItem = storage.getItem.getMockImplementation()
+    const removeItem = storage.removeItem.getMockImplementation()
+    const writeNewer = jest.fn(() => {
+      second.save(key, newer, false)
+    })
+    storage.getItem.mockImplementationOnce((name) => {
+      const current = getItem?.(name) ?? null
+      writeNewer()
+      return current
+    })
+    storage.removeItem.mockImplementationOnce((name) => {
+      if (writeNewer.mock.calls.length === 0) writeNewer()
+      removeItem?.(name)
+    })
+    first.revert(savedKey)
+
+    expect(writeNewer).toHaveBeenCalledTimes(1)
+    expect(getItem?.(key)).toBe(JSON.stringify(newer))
+  })
+
+  it('restores independent drafts for two saved views at the same path', () => {
+    const storage = createStorage()
+    const restore = jest.fn()
+    const first = makeFilterStorageKey({ ...location, query: { filterViewId: 'A' } }, 'issue')
+    const second = makeFilterStorageKey({ ...location, query: { filterViewId: 'B' } }, 'issue')
+    const edited = [{ ...filters[0], value: ['edited'] }]
+    storage.setItem(key, JSON.stringify(filters))
+
+    const persistence = createFilterPersistence(storage, restore)
+    persistence.load(first, true)
+    persistence.save(first, [], false)
+    persistence.load(second, true)
+    persistence.save(second, edited, false)
+
+    createFilterPersistence(storage, restore).load(first, false)
+    expect(restore).toHaveBeenLastCalledWith([])
+    createFilterPersistence(storage, restore).load(second, false)
+    expect(restore).toHaveBeenLastCalledWith(edited)
+    createFilterPersistence(storage, restore).load(key, false)
+    expect(restore).toHaveBeenLastCalledWith(filters)
+  })
+
   it('restores the draft when leaving a saved view within the same application and class', () => {
     const storage = createStorage()
     storage.setItem(key, JSON.stringify(filters))
@@ -248,5 +345,24 @@ describe('saved filter locations', () => {
     expect(isSavedFilterLocation(selected, { ...location, query: { mode: 'list' }, fragment: 'panel' })).toBe(true)
     expect(isSavedFilterLocation(selected, { path: [...location.path, 'other'] })).toBe(false)
     expect(isSavedFilterLocation(undefined, location)).toBe(false)
+  })
+})
+
+describe('unchanged saved views', () => {
+  const selected = { location, filters: JSON.stringify(filters) }
+
+  it('treats only the saved view filters at its path as unchanged', () => {
+    expect(isUnchangedSavedView(selected, location, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, { ...location, query: { mode: 'list' } }, filters)).toBe(true)
+    expect(isUnchangedSavedView(selected, location, [])).toBe(false)
+    expect(isUnchangedSavedView(selected, location, [{ ...filters[0], value: ['closed'] }])).toBe(false)
+    expect(isUnchangedSavedView(selected, { path: [...location.path, 'other'] }, filters)).toBe(false)
+    expect(isUnchangedSavedView(undefined, location, filters)).toBe(false)
+  })
+
+  it('ignores the order of set-like filter values', () => {
+    const saved = [{ ...filters[0], value: ['open', 'closed'] }]
+    const current = [{ ...filters[0], value: ['closed', 'open'] }]
+    expect(isUnchangedSavedView({ location, filters: JSON.stringify(saved) }, location, current)).toBe(true)
   })
 })

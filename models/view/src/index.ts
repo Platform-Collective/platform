@@ -107,6 +107,7 @@ import {
   type ViewOptionsModel,
   type Viewlet,
   type ViewletDescriptor,
+  type ViewFilterPreference,
   type ViewletPreference,
   type ViewletViewAction
 } from '@hcengineering/view'
@@ -327,6 +328,11 @@ export class TObjectIcon extends TClass implements ObjectIcon {
   component!: AnyComponent
 }
 
+@Model(view.class.ViewFilterPreference, preference.class.Preference)
+export class TViewFilterPreference extends TPreference implements ViewFilterPreference {
+  filters!: string
+}
+
 @Model(view.class.ViewletPreference, preference.class.Preference)
 export class TViewletPreference extends TPreference implements ViewletPreference {
   declare attachedTo: Ref<Viewlet>
@@ -513,6 +519,7 @@ export function createModel (builder: Builder): void {
     TObjectPresenter,
     TSortFuncs,
     TListHeaderExtra,
+    TViewFilterPreference,
     TViewletPreference,
     TViewletDescriptor,
     TViewlet,

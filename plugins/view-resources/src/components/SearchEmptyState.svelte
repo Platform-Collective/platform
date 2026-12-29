@@ -22,7 +22,7 @@
 <script lang="ts">
   import { type IntlString } from '@hcengineering/platform'
   import { Button, Label } from '@hcengineering/ui'
-  import { setFilters } from '../filter'
+  import { clearFilters } from '../filter'
 
   export let searchText: string
   export let activeFilters: string[] = []
@@ -31,10 +31,6 @@
   export let clearFiltersLabel: IntlString
   export let broaderScopeLabel: IntlString | undefined = undefined
   export let onBroaderScope: (() => void) | undefined = undefined
-
-  function clearFilters(): void {
-    setFilters([])
-  }
 </script>
 
 <div class="search-empty-state" role="region" aria-live="polite">

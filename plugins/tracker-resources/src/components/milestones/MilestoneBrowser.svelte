@@ -109,7 +109,7 @@
 
   <svelte:fragment slot="search">
     <SearchInput bind:value={search} collapsed />
-    <FilterButton _class={tracker.class.Milestone} {space} />
+    <FilterButton _class={tracker.class.Milestone} {space} draftView={mode} migrateLegacyDraft={mode === 'all'} />
   </svelte:fragment>
   <svelte:fragment slot="actions">
     <Button icon={IconAdd} label={tracker.string.Milestone} kind={'primary'} on:click={showCreateDialog} />

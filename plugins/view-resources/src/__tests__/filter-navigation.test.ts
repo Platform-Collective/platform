@@ -106,9 +106,18 @@ it('drops an unclaimed request when the router resolves a different destination'
   expect(takeNavigationFilters(location, issueClass)).toBeUndefined()
 })
 
-it.each([{ override: filters }, { override: [] }])(
+const controllerHandoffCases = [
+  { override: filters, expected: filters },
+  { override: [], expected: [] },
+  {
+    override: [...filters, { ...filters[0], value: ['another-parent'] }],
+    expected: [...filters, { ...filters[0], index: 2, value: ['another-parent'] }]
+  }
+]
+
+it.each(controllerHandoffCases)(
   'preserves navigation filters across destination controller handoff: %p',
-  ({ override }) => {
+  ({ override, expected }) => {
     navigationFilterStore.set(undefined)
     resolvedLocationStore.set({ path: ['workbench', 'workspace', 'tracker', 'my-issues'] })
     const key = makeFilterStorageKey(location, issueClass)
@@ -123,20 +132,21 @@ it.each([{ override: filters }, { override: [] }])(
       setItem: jest.fn((key: string, value: string) => values.set(key, value)),
       removeItem: jest.fn((key: string) => values.delete(key))
     }
-    const restore = jest.fn(setFilters)
-    const outgoing = createFilterPersistence(storage, restore)
+    const outgoing = createFilterPersistence(storage, setFilters)
     outgoing.load('origin', false)
     setFilters(override, location, issueClass)
     resolvedLocationStore.set(location)
     // The outgoing component sees the resolved target before the new one mounts.
     outgoing.load(key, false, takeNavigationFilters(location, issueClass))
-    const destination = createFilterPersistence(storage, restore)
+    const applied = get(filterStore)
+    expect(applied).toEqual(expected)
+    const destination = createFilterPersistence(storage, setFilters)
     destination.load(key, false, takeNavigationFilters(location, issueClass))
-    expect(restore).toHaveBeenLastCalledWith(override)
+    expect(get(filterStore)).toBe(applied)
     expect(get(navigationFilterStore)).toBeUndefined()
     // Svelte can deliver these subscribers after load() has returned.
-    outgoing.save(key, override, false)
-    destination.save(key, override, false)
+    outgoing.save(key, applied, false)
+    destination.save(key, get(filterStore), false)
     expect(values.get(key)).toBe(JSON.stringify(draft))
     expect(storage.setItem).not.toHaveBeenCalled()
     expect(storage.removeItem).not.toHaveBeenCalled()
@@ -144,8 +154,8 @@ it.each([{ override: filters }, { override: [] }])(
     // Even a destination without a filter component expires the one-visit override.
     resolvedLocationStore.set({ path: ['workbench', 'workspace', 'time'] })
     resolvedLocationStore.set(location)
-    createFilterPersistence(storage, restore).load(key, false, takeNavigationFilters(location, issueClass))
-    expect(restore).toHaveBeenLastCalledWith(draft)
+    createFilterPersistence(storage, setFilters).load(key, false, takeNavigationFilters(location, issueClass))
+    expect(get(filterStore)).toEqual(draft)
   }
 )
 
