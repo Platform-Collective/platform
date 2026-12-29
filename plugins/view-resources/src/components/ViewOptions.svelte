@@ -5,10 +5,20 @@
   import { createEventDispatcher } from 'svelte'
   import view from '../plugin'
   import { buildConfigLookup, canResolveAttribute, getKeyLabel } from '../utils'
-  import { isDropdownType, isToggleType, noCategory } from '../viewOptions'
+  import { isDropdownType, isGrouped, isToggleType, noCategory } from '../viewOptions'
   import { SortingOrder } from '@hcengineering/core'
   import { hasOrderDirection, reverseOrder, selectOrder } from '../orderDirection'
   import IconUpDown from './icons/UpDown.svelte'
+
+  import {
+    GROUP_INITIAL_SIZES,
+    INITIAL_LIST_SIZES,
+    INITIAL_LIST_SIZE_KEY,
+    TABLE_INITIAL_SIZE,
+    getInitialListSize,
+    getInitialRows
+  } from '../list-auto-load'
+  import InitialListSizeOption from './InitialListSizeOption.svelte'
 
   export let viewlet: Viewlet
   export let config: ViewOptionsModel
@@ -26,8 +36,18 @@
    * popup duplicate is undesired.
    */
   export let hideKeys: string[] = []
+  export let allowInitialListSize = false
 
   const dispatch = createEventDispatcher()
+  $: showInitialListSize =
+    allowInitialListSize &&
+    !hideGroupingAndOrdering &&
+    [view.viewlet.List, view.viewlet.Table, view.viewlet.RelationshipTable].includes(viewlet.descriptor)
+  $: isList = viewlet.descriptor === view.viewlet.List
+  $: grouped = isGrouped(viewOptions.groupBy)
+  $: initialSize = isList
+    ? getInitialRows(viewOptions[INITIAL_LIST_SIZE_KEY], grouped)
+    : getInitialListSize(viewOptions[INITIAL_LIST_SIZE_KEY], TABLE_INITIAL_SIZE)
 
   const groups =
     viewOptions.groupBy[viewOptions.groupBy.length - 1] === noCategory ||
@@ -171,6 +191,16 @@
         </div>
       </div>
     </div>
+  {/if}
+  {#if showInitialListSize}
+    <InitialListSizeOption
+      selected={initialSize}
+      options={isList && grouped ? GROUP_INITIAL_SIZES : INITIAL_LIST_SIZES}
+      on:selected={({ detail }) => {
+        viewOptions[INITIAL_LIST_SIZE_KEY] = detail
+        dispatch('update', { key: INITIAL_LIST_SIZE_KEY, value: detail })
+      }}
+    />
   {/if}
   {#if visibleOthers.length > 0 && !hideGroupingAndOrdering && (hasMultipleSelections(config.groupBy) || hasMultipleSelections(config.orderBy))}
     <div class="antiCard-menu__divider" />

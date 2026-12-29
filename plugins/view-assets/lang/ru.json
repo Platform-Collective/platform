@@ -75,6 +75,7 @@
     "NoGrouping": "Нет группировки",
     "Grouping": "Группировка",
     "Ordering": "Сортировка",
+    "InitialListSize": "Начальный размер списка",
     "Manual": "Пользовательский",
     "Ascending": "По возрастанию",
     "Descending": "По убыванию",

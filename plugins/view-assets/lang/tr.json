@@ -75,6 +75,7 @@
     "NoGrouping": "Gruplama yok",
     "Grouping": "Gruplama",
     "Ordering": "Sıralama",
+    "InitialListSize": "Listenin başlangıç boyutu",
     "Manual": "Manuel",
     "Ascending": "Artan",
     "Descending": "Azalan",

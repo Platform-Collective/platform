@@ -144,7 +144,13 @@
       {#if classLabel}
         <Label label={classLabel} />
       {/if}
-      <ViewletsSettingButton viewletQuery={{ attachTo: baseClass }} kind={'tertiary'} bind:viewlet bind:preference />
+      <ViewletsSettingButton
+        viewletQuery={{ attachTo: baseClass }}
+        kind={'tertiary'}
+        allowInitialListSize={false}
+        bind:viewlet
+        bind:preference
+      />
       {#if !readonly && allowToCreate}
         <Button id={core.string.AddRelation} icon={IconAdd} kind={'ghost'} on:click={add} />
       {/if}

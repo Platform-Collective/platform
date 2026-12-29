@@ -30,6 +30,10 @@ import { groupByCategory } from './utils'
 
 export const noCategory = '#no_category'
 
+export function isGrouped (groupBy: string[]): boolean {
+  return groupBy.some((key) => key !== noCategory)
+}
+
 export const defaultOptions: ViewOptions = {
   groupBy: [noCategory],
   orderBy: ['modifiedBy', SortingOrder.Descending]

@@ -105,7 +105,13 @@
 <Section label={card.string.Children} icon={card.icon.Card} spaceBeforeContent>
   <svelte:fragment slot="header">
     <div class="buttons-group xsmall-gap">
-      <ViewletsSettingButton bind:viewOptions viewletQuery={{ _id: viewletId }} kind={'tertiary'} bind:viewlet />
+      <ViewletsSettingButton
+        bind:viewOptions
+        viewletQuery={{ _id: viewletId }}
+        kind="tertiary"
+        bind:viewlet
+        allowInitialListSize={false}
+      />
       {#if !$restrictionStore.readonly && !readonly}
         <ButtonIcon
           id="add-child-card"

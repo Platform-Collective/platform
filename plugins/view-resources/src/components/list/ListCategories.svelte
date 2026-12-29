@@ -471,6 +471,7 @@
         {createItemDialog}
         {createItemLabel}
         {viewOptions}
+        {singleCategoryLimit}
         {newObjectProps}
         {flatHeaders}
         {props}
