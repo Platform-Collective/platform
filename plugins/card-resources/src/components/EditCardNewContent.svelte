@@ -20,7 +20,7 @@
   import { AccountRole, getCurrentAccount, hasAccountRole, Ref } from '@hcengineering/core'
   import { resizeObserver } from '@hcengineering/ui'
 
-  import { MessageInput } from '@hcengineering/communication-resources'
+  import { MessageInput, type MessageTarget } from '@hcengineering/communication-resources'
   import { getMetadata } from '@hcengineering/platform'
   import EditCardTableOfContents from './EditCardTableOfContents.svelte'
 
@@ -29,6 +29,7 @@
   export let context: NotificationContext | undefined = undefined
   export let isContextLoaded: boolean = false
   export let readonly: boolean = false
+  export let messageTarget: MessageTarget | undefined = undefined
 
   let scrollDiv: HTMLDivElement | undefined | null = undefined
   let content: EditCardTableOfContents | undefined = undefined
@@ -54,7 +55,15 @@
 
 {#if _id === doc._id}
   {#key doc._id}
-    <EditCardTableOfContents bind:this={content} bind:scrollDiv {doc} {readonly} {context} {isContextLoaded} />
+    <EditCardTableOfContents
+      bind:this={content}
+      bind:scrollDiv
+      {doc}
+      {readonly}
+      {context}
+      {isContextLoaded}
+      {messageTarget}
+    />
   {/key}
 {/if}
 {#if !readonly && getMetadata(communication.metadata.Enabled) === true && hasAccountRole(getCurrentAccount(), AccountRole.User)}
@@ -64,7 +73,8 @@
       on:arrowUp={() => {
         content?.editLastMessage()
       }}
-      on:sent={() => {
+      on:sent={({ detail: cardId }) => {
+        if (cardId !== doc._id) return
         content?.hideScrollBar()
         content?.scrollDown()
       }}

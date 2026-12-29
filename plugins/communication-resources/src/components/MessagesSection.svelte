@@ -18,6 +18,7 @@
   import { NotificationContext } from '@hcengineering/communication-types'
   import { createEventDispatcher, onMount } from 'svelte'
 
+  import type { MessageTarget } from '../types'
   import MessagesList from './MessagesList.svelte'
 
   export let readonly: boolean = false
@@ -28,6 +29,7 @@
   export let contentDiv: HTMLDivElement | undefined | null = undefined
   export let active: boolean = false
   export let isDefault: boolean = false
+  export let target: MessageTarget | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -43,6 +45,10 @@
     prevActive = active
   }
 
+  $: if (target !== undefined && isDefault) {
+    position = 'end'
+  }
+
   export function navigate() {
     position = 'end'
     list?.scrollDown()
@@ -51,6 +57,11 @@
   export function scrollDown(): void {
     position = 'end'
     list?.scrollDown()
+  }
+
+  export function scrollToEnd(): void {
+    position = 'end'
+    list?.scrollToEnd()
   }
 
   export function canScrollDown(): boolean {
@@ -79,6 +90,7 @@
       {contentDiv}
       {position}
       {context}
+      {target}
       on:top-loaded
       on:top-hidden
       on:change

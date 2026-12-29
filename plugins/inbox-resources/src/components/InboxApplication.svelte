@@ -31,7 +31,8 @@
   import view from '@hcengineering/view'
   import { Class, Doc, getCurrentAccount, Ref } from '@hcengineering/core'
   import notification, { DocNotifyContext, InboxNotification } from '@hcengineering/notification'
-  import { Notification } from '@hcengineering/communication-types'
+  import type { MessageTarget } from '@hcengineering/communication-resources'
+  import { MessageID, Notification } from '@hcengineering/communication-types'
   import chunter from '@hcengineering/chunter'
   import activity, { ActivityMessage } from '@hcengineering/activity'
   import { InboxNotificationsClientImpl } from '@hcengineering/notification-resources'
@@ -57,12 +58,23 @@
   let doc: Doc | undefined = undefined
   let legacyContext: DocNotifyContext | undefined = undefined
   let legacyMessage: ActivityMessage | undefined = undefined
+  let messageTarget: MessageTarget | undefined = undefined
   let needRestoreLoc = true
+  let locationRevision = 0
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
 
+  function updateMessageTarget(info: ReturnType<typeof getMessageInfoFromLocation>): void {
+    if (info?.date === undefined) {
+      messageTarget = undefined
+    } else if (messageTarget?.id !== info.id || messageTarget.date.getTime() !== info.date.getTime()) {
+      messageTarget = { id: info.id as MessageID, date: info.date, request: locationRevision }
+    }
+  }
+
   async function syncLocation(loc: Location): Promise<void> {
+    const revision = ++locationRevision
     if (loc.path[2] !== inboxId) {
       return
     }
@@ -74,6 +86,7 @@
       urlObjectId = undefined
       urlObjectClass = undefined
       legacyContext = undefined
+      messageTarget = undefined
       if (needRestoreLoc) {
         needRestoreLoc = false
         restoreLocation(loc, inboxId)
@@ -89,8 +102,13 @@
     const thread = loc?.path[4] as Ref<ActivityMessage>
 
     if (docInfo._id !== doc?._id) {
-      doc = await client.findOne(docInfo._class, { _id: docInfo._id })
+      const found = await client.findOne(docInfo._class, { _id: docInfo._id })
+      if (revision !== locationRevision) return
+      doc = found
     }
+
+    const messageInfo = getMessageInfoFromLocation(loc)
+    updateMessageTarget(messageInfo)
 
     if (doc != null) {
       const queryContext = loc.query?.context as Ref<DocNotifyContext>
@@ -107,7 +125,6 @@
       }
     }
 
-    const messageInfo = getMessageInfoFromLocation(loc)
     const messageId = messageInfo?.id
 
     if (thread !== undefined) {
@@ -142,9 +159,12 @@
     if (
       navItem.type === 'modern' &&
       doc?._id === navItem._id &&
-      loc.path[2] === inboxId &&
-      selectedNotificationId === notificationId
+      getDocInfoFromLocation(loc)?._id === navItem._id &&
+      getMessageInfoFromLocation(loc)?.id === (notification as Notification | undefined)?.messageId
     ) {
+      // The location already points to the selection, so only repeat the request for its message.
+      selectedNotificationId = notificationId
+      if (messageTarget !== undefined) messageTarget = { ...messageTarget, request: ++locationRevision }
       return
     }
     if (
@@ -166,6 +186,7 @@
     doc = undefined
     legacyContext = undefined
     legacyMessage = undefined
+    messageTarget = undefined
     closeDoc()
   }
 
@@ -256,6 +277,7 @@
           autofocus: false,
           embedded: true,
           activityMessage: legacyMessage,
+          messageTarget,
           props: { autofocus: false, context: legacyContext, activityMessage: legacyMessage }
         }}
         on:close={handleClose}

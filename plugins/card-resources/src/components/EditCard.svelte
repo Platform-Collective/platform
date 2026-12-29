@@ -17,6 +17,7 @@
 <script lang="ts">
   import { Analytics } from '@hcengineering/analytics'
   import { Card, CardEvents } from '@hcengineering/card'
+  import type { MessageTarget } from '@hcengineering/communication-resources'
   import { Ref } from '@hcengineering/core'
   import { getCurrentLocation, navigate } from '@hcengineering/ui'
   import { createEventDispatcher, onMount } from 'svelte'
@@ -28,6 +29,7 @@
   export let readonly: boolean = false
   export let embedded: boolean = false
   export let allowClose: boolean = true
+  export let messageTarget: MessageTarget | undefined = undefined
 
   const dispatch = createEventDispatcher()
 
@@ -56,6 +58,7 @@
   {readonly}
   {embedded}
   {allowClose}
+  {messageTarget}
   on:close={() => {
     cardPanelHistory.update(undefined)
     dispatch('close')

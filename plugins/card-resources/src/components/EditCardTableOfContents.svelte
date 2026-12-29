@@ -16,6 +16,7 @@
 <script lang="ts">
   import card, { Card, CardSection, CardViewDefaults } from '@hcengineering/card'
   import communication from '@hcengineering/communication'
+  import type { MessageTarget } from '@hcengineering/communication-resources'
   import { NotificationContext } from '@hcengineering/communication-types'
   import { Ref } from '@hcengineering/core'
   import { getClient } from '@hcengineering/presentation'
@@ -33,6 +34,7 @@
   export let isContextLoaded: boolean = false
   export let readonly: boolean = false
   export let scrollDiv: HTMLDivElement | undefined | null = undefined
+  export let messageTarget: MessageTarget | undefined = undefined
 
   const messagesId = communication.ids.CardMessagesSection
   const client = getClient()
@@ -49,6 +51,12 @@
 
   let isScrollInitialized = false
   let isNavigating = false
+
+  let prevRequest: number | undefined = undefined
+  // The linked message that still has to be shown. This component is the only owner: the messages section reports the
+  // outcome, every other navigation drops the target.
+  let pendingTarget: MessageTarget | undefined = undefined
+
   let showOverlay = false
   let timer: any
   let hideBar: boolean = false
@@ -72,8 +80,14 @@
     const lastTocItem = toc[toc.length - 1]
     if (lastTocItem === undefined) return
 
+    pendingTarget = undefined
     selectedToc = lastTocItem
-    void navigate()
+    const messages = sectionRef[messagesId]
+    if (lastTocItem.group === messagesId && messages?.scrollToEnd != null) {
+      messages.scrollToEnd()
+    } else {
+      void navigate()
+    }
   }
 
   export function editLastMessage(): void {
@@ -115,13 +129,52 @@
     isScrollInitialized = true
   }
 
+  function getDefaultHeading(): Heading {
+    return toc.find((it) => it.group === defaults?.defaultSection) ?? toc[0]
+  }
+
+  function openTarget(target: MessageTarget | undefined, toc: Heading[]): void {
+    if (target?.request === prevRequest) return
+
+    if (target === undefined) {
+      prevRequest = undefined
+      openDefaultSection()
+      return
+    }
+
+    const heading = toc.find((it) => it.group === messagesId)
+    if (heading === undefined) return
+    prevRequest = target.request
+    pendingTarget = target
+    selectedToc = heading
+  }
+
+  // The linked message is missing or no longer wanted, so continue as if the card was opened without it.
+  function openDefaultSection(): void {
+    if (pendingTarget === undefined) return
+    selectedToc = getDefaultHeading()
+    if (selectedToc.group === messagesId) {
+      finishTarget()
+    } else {
+      pendingTarget = undefined
+      void navigate()
+    }
+  }
+
+  // From here on the messages section positions the view itself, so its loading must not start a navigation.
+  function finishTarget(): void {
+    pendingTarget = undefined
+    sectionLoaded[messagesId] = true
+    isScrollInitialized = true
+  }
+
   function updateToc(sections: CardSection[], subTocBySection: Record<string, Heading[]>): void {
     if (sections.length === 0) return
 
     toc = getCardToc(sections, subTocBySection)
 
     if (selectedToc == null || toc.findIndex((it) => it.id === selectedToc?.id) === -1) {
-      selectedToc = toc.find((it) => it.group === defaults?.defaultSection) ?? toc[0]
+      selectedToc = getDefaultHeading()
 
       isScrollInitialized = isScrollInitialized || selectedToc.id === toc[0].id
     }
@@ -131,6 +184,7 @@
     if (heading.group !== messagesId) {
       renderTopSections = true
     }
+    pendingTarget = undefined
     selectedToc = heading
     void navigate()
   }
@@ -162,10 +216,18 @@
     if (action.id === 'hideScrollBar') {
       hideScrollBar()
     }
+
+    if (action.id === 'messageTarget' && action.request === pendingTarget?.request) {
+      if (action.shown) {
+        finishTarget()
+      } else {
+        openDefaultSection()
+      }
+    }
   }
 
   function handleScroll(): void {
-    if (scrollDiv == null || showOverlay) return
+    if (scrollDiv == null || showOverlay || pendingTarget !== undefined) return
 
     const allLoaded = renderTopSections
       ? sections.every(({ _id }) => sectionLoaded[_id] === true)
@@ -201,6 +263,7 @@
   }
 
   function handleScrollDown(): void {
+    pendingTarget = undefined
     const ref = sectionRef[messagesId]
     if (ref?.scrollDown != null) {
       ref.scrollDown()
@@ -217,6 +280,7 @@
   }
 
   $: updateToc(sections, subTocBySection)
+  $: openTarget(messageTarget, toc)
   $: showOverlay = !isScrollInitialized || Object.values(sectionOverlays).some((it) => it)
 
   const onRenderTopChange = (active: boolean): void => {
@@ -272,6 +336,7 @@
                 active: selectedToc?.group === section._id,
                 context,
                 isContextLoaded,
+                messageTarget: section._id === messagesId ? pendingTarget : undefined,
                 onRenderTopChange
               }}
               on:loaded={() => {
