@@ -33,12 +33,14 @@
   import { employeeBySocialKeyStore, getAccountClient } from '../utils'
   import EditableAvatar from './EditableAvatar.svelte'
   import { completeContactCreation, emailSocialKeys, findExistingContact, normalizeEmail } from './create-contact'
+  import { saveEmployeePerson } from './create-employee'
   import { Analytics } from '@hcengineering/analytics'
 
   export let canSave: boolean = true
   export let onCreate: ((id: Ref<Employee>) => Promise<void>) | undefined = undefined
 
   let avatarEditor: EditableAvatar
+  let avatarChanged = false
 
   let firstName = ''
   let lastName = ''
@@ -81,16 +83,7 @@
       const name = combineName(firstName, lastName)
       person.name = name
       person.personUuid = uuid
-      const info = await avatarEditor.createAvatar()
-      person.avatar = info.avatar
-      person.avatarType = info.avatarType
-      person.avatarProps = info.avatarProps
-
-      if (existingPerson === undefined) {
-        await client.createDoc(contact.class.Person, contact.space.Contacts, person, existingRef)
-      } else {
-        await client.update(existingPerson, person)
-      }
+      await saveEmployeePerson(client, existingPerson, person, avatarEditor, existingRef, avatarChanged)
       const employeeRef = existingRef as Ref<Employee>
 
       await client.createMixin(employeeRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
@@ -194,6 +187,9 @@
         {email}
         size={'large'}
         bind:this={avatarEditor}
+        on:done={() => {
+          avatarChanged = true
+        }}
       />
     </div>
   </div>

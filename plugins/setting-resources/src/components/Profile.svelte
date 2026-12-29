@@ -67,9 +67,7 @@
   async function onAvatarDone(): Promise<void> {
     if ($myEmployeeStore === undefined) return
 
-    if ($myEmployeeStore.avatar != null) {
-      await avatarEditor.removeAvatar($myEmployeeStore.avatar)
-    }
+    // The previous file is kept: another record may use it, and the client cannot rule that out
     const avatar = await avatarEditor.createAvatar()
     await client.diffUpdate($myEmployeeStore, avatar)
   }

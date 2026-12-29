@@ -13,8 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { AvatarType, Channel, combineName, ContactEvents, Person, SocialIdentityRef } from '@hcengineering/contact'
-  import { AccountRole, AttachedData, Data, generateId, Ref, SocialIdType } from '@hcengineering/core'
+  import { Channel, combineName, ContactEvents, Person, SocialIdentityRef } from '@hcengineering/contact'
+  import { AccountRole, AttachedData, generateId, Ref, SocialIdType } from '@hcengineering/core'
   import login from '@hcengineering/login'
   import { getResource } from '@hcengineering/platform'
   import { Card, getClient } from '@hcengineering/presentation'
@@ -24,6 +24,7 @@
   import contact from '../plugin'
   import { getAccountClient } from '../utils'
   import { completeContactCreation, emailSocialKeys, findExistingContact, normalizeEmail } from './create-contact'
+  import { saveGuestPerson } from './create-guest'
   import { Analytics } from '@hcengineering/analytics'
 
   export let canSave: boolean = true
@@ -62,18 +63,9 @@
       }
 
       const name = combineName(firstName, lastName)
-      const person: Data<Person> = {
-        name,
-        city: '',
-        avatarType: AvatarType.COLOR,
-        personUuid: uuid
-      }
+      const person = { name, city: '', personUuid: uuid }
 
-      if (existingPerson === undefined) {
-        await client.createDoc(contact.class.Person, contact.space.Contacts, person, personRef)
-      } else {
-        await client.update(existingPerson, person)
-      }
+      await saveGuestPerson(client, existingPerson, person, personRef)
 
       await client.createMixin(personRef, contact.class.Person, contact.space.Contacts, contact.mixin.Employee, {
         active: true,

@@ -41,7 +41,8 @@
     const result: Data<AvatarInfo> = {
       avatarType: selectedAvatarType,
       avatarProps: selectedAvatarProps,
-      avatar: selectedAvatar
+      // null removes the reference, undefined would leave a removed picture in the stored document
+      avatar: selectedAvatarType === AvatarType.IMAGE ? selectedAvatar : null
     }
 
     if (selectedAvatarType === AvatarType.IMAGE && direct !== undefined) {
