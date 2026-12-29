@@ -587,3 +587,78 @@ export function rgbToHsl (r: number, g: number, b: number): { h: number, s: numb
 
   return { h, s, l }
 }
+
+/**
+ * Options of `getContrastColor`.
+ *
+ * @public
+ */
+export interface ContrastColorOptions {
+  /**
+   * Text colour to keep where it already has enough contrast on the background, such as the designed title of a
+   * palette colour. A value that is not a hex colour, for example a CSS variable, cannot be verified and is not kept.
+   */
+  preferred?: string
+}
+
+/**
+ * Picks the colour of text on a background chosen at runtime, such as a workspace colour or the tint of a status.
+ * Keep `options.preferred` when it meets the WCAG 2.x normal text ratio of 4.5:1. Otherwise, choose the black or
+ * white with the higher minimum contrast. A linear gradient is evaluated at its colour stops.
+ *
+ * The background is a hex colour or a linear gradient of hex colours, as the palettes define them. The result is
+ * `undefined` for any other value, so that the caller keeps its own colour.
+ *
+ * @public
+ */
+export function getContrastColor (background: string, options: ContrastColorOptions = {}): string | undefined {
+  const surfaces = backgroundColors(background)
+  if (surfaces === undefined) return undefined
+
+  // The smallest ratio on any colour of the background decides; the text has to be readable on all of them.
+  const contrast = (text: string): number => {
+    const front = parseHexColor(text)
+    return front === undefined ? 0 : Math.min(...surfaces.map((surface) => contrastRatio(front, surface)))
+  }
+
+  const preferred = options.preferred
+  if (preferred !== undefined && contrast(preferred) >= 4.5) return preferred
+  return contrast('#FFFFFF') >= contrast('#000000') ? '#FFFFFF' : '#000000'
+}
+
+/** Reads a solid hex colour or the hex stops of a linear gradient. */
+function backgroundColors (value: string): RGBColor[] | undefined {
+  const stops = /^linear-gradient\(-?[\d.]+deg,([^()]+)\)$/i.exec(value.trim())?.[1] ?? value
+  const colors: RGBColor[] = []
+  for (const stop of stops.split(',')) {
+    const color = parseHexColor(stop)
+    if (color === undefined) return undefined
+    colors.push(color)
+  }
+  return colors
+}
+
+function parseHexColor (value: string): RGBColor | undefined {
+  const color = value.trim()
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color) ? hexToRgb(color) : undefined
+}
+
+/**
+ * WCAG 2.x relative luminance.
+ */
+function luminance ({ r, g, b }: RGBColor): number {
+  const linear = (channel: number): number => {
+    const srgb = channel / 255
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+/**
+ * WCAG 2.x contrast ratio of two colours, from 1:1 to 21:1.
+ */
+function contrastRatio (first: RGBColor, second: RGBColor): number {
+  const a = luminance(first)
+  const b = luminance(second)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
