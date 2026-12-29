@@ -679,6 +679,8 @@ export interface PreviewPresenter extends Class<Doc> {
  * @public
  */
 export interface DisplayProps {
+  /** Column width in pixels. Zero denotes a flexible column. */
+  columnWidth?: number
   key?: string
   excludeByKey?: string
   fixed?: 'left' | 'right' // using for align items in row

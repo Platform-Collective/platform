@@ -40,11 +40,13 @@
     Spinner,
     lazyObserver,
     mouseAttractor,
-    resizeObserver
+    resizeObserver,
+    themeStore,
+    tooltip
   } from '@hcengineering/ui'
   import { AttributeModel, BuildModelKey, BuildModelOptions, ViewOptionModel, ViewOptions } from '@hcengineering/view'
   import { deepEqual } from 'fast-equals'
-  import { createEventDispatcher, onMount } from 'svelte'
+  import { createEventDispatcher, onDestroy, onMount } from 'svelte'
   import { showMenu } from '../actions'
   import view from '../plugin'
   import { LoadingProps, buildConfigAssociation, buildConfigLookup, buildModel, restrictionStore } from '../utils'
@@ -53,8 +55,10 @@
   import { canEditSpace } from '../visibilityTester'
   import contact, { PermissionsStore } from '@hcengineering/contact'
   import { Readable } from 'svelte/store'
-  import { getResource } from '@hcengineering/platform'
+  import { getResource, translateCB, type IntlString } from '@hcengineering/platform'
   import { canChangeAttribute } from '../permissions'
+  import { moveEmptyValuesLast } from '../table-sorting'
+  import { joinTablePresenterProps } from '../table-presenter'
 
   export let _class: Ref<Class<Doc>>
   export let query: DocumentQuery<Doc>
@@ -68,8 +72,21 @@
   export let tableId: string | undefined = undefined
   export let readonly = false
   export let showFooter = false
+  // Set to false when the surrounding page already shows the number of rows.
+  export let showTotal = true
   export let viewOptionsConfig: ViewOptionModel[] | undefined = undefined
   export let viewOptions: ViewOptions | undefined = undefined
+  export let resizable = false
+  export let resizeLabel: IntlString | undefined = undefined
+  export let tableAriaLabel: string | undefined = undefined
+  export let getColumnId: ((column: BuildModelKey | string) => string) | undefined = undefined
+  export let presenterProps: Record<string, unknown> = {}
+  export let rowDataId: string | undefined = undefined
+  export let readOnlyCells = false
+  export let passRowObject = false
+  export let getServerSortKey: ((key: string) => string) | undefined = undefined
+  // Databases place empty values differently. For these sort keys all rows are loaded and empty values are moved last.
+  export let sortsEmptyLast: ((key: string) => boolean) | undefined = undefined
 
   export let totalQuery: DocumentQuery<Doc> | undefined = undefined
 
@@ -126,16 +143,24 @@
 
   const dispatch = createEventDispatcher()
 
+  let resizeAriaLabel = ''
+  $: if (resizeLabel !== undefined) {
+    translateCB(resizeLabel, {}, $themeStore.language, (value) => {
+      resizeAriaLabel = value
+    })
+  }
+
   $: sortingFunction = (config.find((it) => typeof it !== 'string' && it.sortingKey === _sortKey) as BuildModelKey)
     ?.sortingFunction
 
   function getSort(sortKey: string | string[]) {
+    const serverKey = (key: string): string => getServerSortKey?.(key) ?? key
     return Array.isArray(sortKey)
       ? sortKey.reduce((acc: Record<string, SortingOrder>, val) => {
-          acc[val] = sortOrder
+          acc[serverKey(val)] = sortOrder
           return acc
         }, {})
-      : { ...(options?.sort ?? {}), [sortKey]: sortOrder }
+      : { ...(options?.sort ?? {}), [serverKey(sortKey)]: sortOrder }
   }
 
   let resultOptions = options
@@ -155,6 +180,8 @@
   ) {
     const p = await getResultQuery(hierarchy, query, viewOptionsConfig, viewOptions)
     resultQuery = mergeQueries(p, query)
+    const primaryKey = Array.isArray(sortKey) ? sortKey[0] : sortKey
+    const emptyLast = sortsEmptyLast?.(primaryKey) === true
     loading += q.query(
       _class,
       resultQuery,
@@ -163,12 +190,20 @@
           const sf = sortingFunction
           objects = result.sort((a, b) => -1 * sortOrder * sf(a, b))
         } else {
-          objects = result
+          objects = emptyLast ? moveEmptyValuesLast(result, primaryKey) : result
         }
         objectsRecieved = true
         loading = 0
       },
-      { limit, ...options, sort: getSort(sortKey), lookup, associations, total: false }
+      {
+        limit,
+        ...options,
+        ...(emptyLast ? { limit: undefined } : {}),
+        sort: getSort(sortKey),
+        lookup,
+        associations,
+        total: false
+      }
     )
       ? 1
       : 0
@@ -290,26 +325,13 @@
     }
   }
 
-  const joinProps = (attribute: AttributeModel, object: Doc, readonly: boolean, editable: boolean) => {
-    const readonlyParams =
-      readonly || (attribute?.attribute?.readonly ?? false)
-        ? {
-            readonly: true,
-            editable: false,
-            disabled: true
-          }
-        : {
-            readonly: !editable,
-            editable
-          }
-    if (attribute.collectionAttr || attribute.attribute?.type?._class === core.class.TypeIdentifier) {
-      return { object, ...attribute.props, ...readonlyParams }
-    }
-    if (attribute.attribute?.type._class === core.class.EnumOf) {
-      return { ...attribute.props, type: attribute.attribute.type, ...readonlyParams }
-    }
-    return { ...attribute.props, space: object.space, ...readonlyParams }
-  }
+  const joinProps = (
+    attribute: AttributeModel,
+    object: Doc,
+    readonly: boolean,
+    editable: boolean,
+    currentPresenterProps: Record<string, unknown>
+  ) => joinTablePresenterProps(attribute, object, readonly, editable, currentPresenterProps, passRowObject)
   function getValue(attribute: AttributeModel, object: Doc): any {
     if (attribute.castRequest) {
       return getObjectValue(
@@ -318,6 +340,94 @@
       )
     }
     return getObjectValue(attribute.key, object)
+  }
+
+  function columnId(attribute: AttributeModel): string {
+    return getColumnId?.(attribute) ?? attribute.displayProps?.key ?? attribute.key
+  }
+
+  function columnWidth(attribute: AttributeModel): number {
+    return attribute.displayProps?.columnWidth ?? (columnId(attribute) === 'project' ? 0 : 160)
+  }
+
+  function columnStyle(attribute: AttributeModel): string {
+    const width = columnWidth(attribute)
+    return width === 0 ? 'width: auto' : `width: ${width}px`
+  }
+
+  $: hiddenRows = objects.length > 0 && (total !== gtotal || objects.length < total)
+
+  $: visibleColumns = (model ?? []).filter((attribute) => !attribute.displayProps?.grow)
+  $: tableMinWidth = visibleColumns.reduce((width, attribute) => width + (columnWidth(attribute) || 232), 0)
+  $: fillRemainingWidth =
+    resizable &&
+    !hiddenHeader &&
+    visibleColumns.length > 0 &&
+    visibleColumns.every((attribute) => columnWidth(attribute) > 0)
+
+  function renderedColumnWidth(event: Event, attribute: AttributeModel): number {
+    return (event.currentTarget as HTMLElement).parentElement?.getBoundingClientRect().width ?? columnWidth(attribute)
+  }
+
+  function updateRenderedColumn(attribute: AttributeModel, width: number): void {
+    if (model === undefined) return
+    model = model.map((item) =>
+      columnId(item) === columnId(attribute)
+        ? { ...item, displayProps: { ...item.displayProps, columnWidth: width } }
+        : item
+    )
+  }
+
+  function saveColumnWidth(attribute: AttributeModel, width: number): void {
+    dispatch('column-resize', { id: columnId(attribute), width })
+  }
+
+  let stopResize: (() => void) | undefined
+  onDestroy(() => stopResize?.())
+
+  function resizeColumn(event: PointerEvent, attribute: AttributeModel): void {
+    event.preventDefault()
+    event.stopPropagation()
+    stopResize?.()
+    const startX = event.clientX
+    const startWidth = renderedColumnWidth(event, attribute)
+    const initialWidth = Math.round(startWidth)
+    let finalWidth = initialWidth
+    const move = (moveEvent: PointerEvent): void => {
+      finalWidth = Math.max(80, Math.round(startWidth + moveEvent.clientX - startX))
+      updateRenderedColumn(attribute, finalWidth)
+    }
+    const up = (): void => {
+      stopResize?.()
+      if (finalWidth !== initialWidth) saveColumnWidth(attribute, finalWidth)
+    }
+    stopResize = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      stopResize = undefined
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  function resizeColumnWithKeyboard(event: KeyboardEvent, attribute: AttributeModel): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    event.stopPropagation()
+    const startWidth = Math.round(renderedColumnWidth(event, attribute))
+    const width = Math.max(80, startWidth + (event.key === 'ArrowRight' ? 16 : -16))
+    updateRenderedColumn(attribute, width)
+    saveColumnWidth(attribute, width)
+  }
+
+  function pointerResizer(attribute: AttributeModel): (event: PointerEvent) => void {
+    return (event) => resizeColumn(event, attribute)
+  }
+
+  function keyboardResizer(attribute: AttributeModel): (event: KeyboardEvent) => void {
+    return (event) => resizeColumnWithKeyboard(event, attribute)
   }
 
   function onChange(value: any, doc: Doc, key: string, attribute: AnyAttribute): void {
@@ -406,7 +516,17 @@
     class="antiTable"
     class:metaColumn={enableChecking || showNotification}
     class:highlightRows
+    class:resizable
+    style:min-width={resizable ? `max(100%, ${tableMinWidth}px)` : undefined}
+    aria-label={tableAriaLabel}
   >
+    {#if fillRemainingWidth}
+      <!-- Give surplus width to an empty track when all header widths are explicit. -->
+      <colgroup>
+        <col span={visibleColumns.length + (enableChecking || showNotification ? 1 : 0)} />
+        <col />
+      </colgroup>
+    {/if}
     {#if !hiddenHeader}
       <thead class="scroller-thead">
         <tr class="scroller-thead__tr">
@@ -433,13 +553,26 @@
               class:align-left={attribute.displayProps?.align === 'left'}
               class:align-center={attribute.displayProps?.align === 'center'}
               class:align-right={attribute.displayProps?.align === 'right'}
+              style={resizable ? columnStyle(attribute) : undefined}
+              data-column-key={resizable ? columnId(attribute) : undefined}
+              aria-sort={resizable
+                ? attribute.sortingKey === _sortKey
+                  ? sortOrder === SortingOrder.Ascending
+                    ? 'ascending'
+                    : 'descending'
+                  : 'none'
+                : undefined}
               on:click={() => {
                 changeSorting(attribute.sortingKey)
               }}
             >
               <div class="antiTable-cells">
                 {#if attribute.label}
-                  <Label label={attribute.label} />
+                  {#if resizable}
+                    <span class="overflow-label"><Label label={attribute.label} /></span>
+                  {:else}
+                    <Label label={attribute.label} />
+                  {/if}
                 {/if}
                 {#if attribute.sortingKey === _sortKey}
                   <div class="icon">
@@ -447,6 +580,18 @@
                   </div>
                 {/if}
               </div>
+              {#if resizable && resizeLabel !== undefined}
+                <span
+                  class="column-resizer"
+                  role="separator"
+                  tabindex="0"
+                  aria-label={resizeAriaLabel}
+                  use:tooltip={{ label: resizeLabel }}
+                  on:pointerdown={pointerResizer(attribute)}
+                  on:keydown={keyboardResizer(attribute)}
+                  on:click|stopPropagation={() => {}}
+                />
+              {/if}
             </th>
           {/each}
         </tr>
@@ -457,6 +602,7 @@
         {#each objects as object, row (object._id)}
           <tr
             class="antiTable-body__row"
+            data-id={rowDataId}
             class:checking={checkedSet.has(object._id)}
             class:fixed={row === selection}
             class:selected={row === selection}
@@ -506,8 +652,8 @@
                 {/if}
               </td>
             {/if}
-            {#await canEdit(object) then canEditObject}
-              {#if row < rowLimit}
+            {#if row < rowLimit}
+              {#await canEdit(object) then canEditObject}
                 {#each model.filter((m) => !m.displayProps?.grow) as attribute, cell}
                   <td
                     class:align-left={attribute.displayProps?.align === 'left'}
@@ -527,9 +673,11 @@
                             attribute,
                             object,
                             readonly ||
+                              readOnlyCells ||
                               $restrictionStore.readonly ||
                               !canChangeAttr(object, attribute.attribute, $permissionsStore),
-                            canEditObject
+                            canEditObject,
+                            presenterProps
                           )}
                         />
                       </div>
@@ -544,16 +692,18 @@
                           attribute,
                           object,
                           readonly ||
+                            readOnlyCells ||
                             $restrictionStore.readonly ||
                             !canChangeAttr(object, attribute.attribute, $permissionsStore),
-                          canEditObject
+                          canEditObject,
+                          presenterProps
                         )}
                       />
                     {/if}
                   </td>
                 {/each}
-              {/if}
-            {/await}
+              {/await}
+            {/if}
           </tr>
         {/each}
       </tbody>
@@ -582,16 +732,18 @@
   </table>
   {#if loading > 0}<Loading />{/if}
 {/if}
-{#if showFooter}
+{#if showFooter && (showTotal || hiddenRows)}
   <div class="space" />
   <div class="footer" style="width: {width}px;">
-    <div class="content" class:padding={showNotification || enableChecking}>
-      <span class="select-text">
-        <Label label={view.string.Total} params={{ total: gtotal }} />
-      </span>
+    <div class="content" class:padding={showNotification || enableChecking} class:inset={resizable}>
+      {#if showTotal}
+        <span class="select-text">
+          <Label label={view.string.Total} params={{ total: gtotal }} />
+        </span>
+      {/if}
 
-      {#if objects.length > 0 && (total !== gtotal || objects.length < total)}
-        <span class="select-text ml-2">
+      {#if hiddenRows}
+        <span class="select-text" class:ml-2={showTotal}>
           <Label
             label={view.string.Shown}
             params={{
@@ -618,6 +770,31 @@
 {/if}
 
 <style lang="scss">
+  .resizable {
+    table-layout: fixed;
+
+    th,
+    td {
+      box-sizing: border-box;
+    }
+
+    th {
+      position: relative;
+      overflow: hidden;
+    }
+  }
+
+  .column-resizer {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 0.5rem;
+    height: 100%;
+    border-right: 1px solid var(--theme-divider-color);
+    cursor: col-resize;
+    touch-action: none;
+  }
+
   .space {
     flex-grow: 1;
     height: 100%;
@@ -640,6 +817,9 @@
       position: sticky;
       left: 0;
       height: 2.5rem;
+      &.inset {
+        padding-left: 1.5rem;
+      }
       &.padding {
         padding-left: 2.5rem;
       }

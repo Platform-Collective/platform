@@ -50,6 +50,7 @@ import {
   TMilestone,
   TProject,
   TProjectTargetPreference,
+  TProjectNavigatorPreference,
   TRelatedIssueTarget,
   TTimeSpendReport,
   TTypeEstimation,
@@ -429,14 +430,13 @@ function defineApplication (
           },
           {
             id: 'all-projects',
-            component: workbench.component.SpecialView,
+            component: tracker.component.AllProjects,
             icon: view.icon.List,
             accessLevel: AccountRole.User,
             label: tracker.string.AllProjects,
             position: 'bottom',
             spaceClass: tracker.class.Project,
             componentProps: {
-              _class: tracker.class.Project,
               icon: view.icon.List,
               label: tracker.string.AllProjects,
               createLabel: tracker.string.CreateProject,
@@ -524,6 +524,7 @@ export function createModel (builder: Builder): void {
     TTypeEstimation,
     TTypeRemainingTime,
     TProjectTargetPreference,
+    TProjectNavigatorPreference,
     TDependencyShiftedNotification,
     TDependencyShiftRequest
   )
