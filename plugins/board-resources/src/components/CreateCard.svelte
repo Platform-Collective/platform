@@ -15,14 +15,15 @@
 -->
 <script lang="ts">
   import type { Board, Card as BoardCard } from '@hcengineering/board'
-  import core, { AttachedData, Ref, SortingOrder, Space, generateId } from '@hcengineering/core'
+  import core, { AttachedData, Ref, Sequence, Space, generateId } from '@hcengineering/core'
   import { OK, Status } from '@hcengineering/platform'
   import { Card, SpaceSelector, createQuery, getClient } from '@hcengineering/presentation'
-  import { TaskType } from '@hcengineering/task'
+  import { getTaskTypeStates, TaskType } from '@hcengineering/task'
   import { EditBox, Grid, Status as StatusControl } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import board from '../plugin'
-  import { TaskKindSelector } from '@hcengineering/task-resources'
+  import { TaskKindSelector, taskTypeStore } from '@hcengineering/task-resources'
+  import { statusStore } from '@hcengineering/view-resources'
 
   export let space: Ref<Space>
 
@@ -46,16 +47,12 @@
     if (sp === undefined) {
       throw new Error('Board not found')
     }
-    const status = await client.findOne(
-      core.class.Status,
-      { space: sp.type },
-      { sort: { rank: SortingOrder.Ascending } }
-    )
-    if (status === undefined) {
-      throw new Error('Status not found')
-    }
     if (kind === undefined) {
       throw new Error('kind is not specified')
+    }
+    const [status] = getTaskTypeStates(kind, $taskTypeStore, $statusStore.byId)
+    if (status === undefined) {
+      throw new Error('Status not found')
     }
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
     if (sequence === undefined) {
@@ -64,7 +61,7 @@
 
     const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
 
-    const number = (incResult as any).object.sequence
+    const number = (incResult as { object: Sequence }).object.sequence
 
     const value: AttachedData<BoardCard> = {
       status: status._id,

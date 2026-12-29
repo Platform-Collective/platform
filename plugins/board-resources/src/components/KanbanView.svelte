@@ -152,8 +152,12 @@
 
   <svelte:fragment slot="afterCard" let:state={targetState}>
     {@const st = states.find((it) => it._id === targetState)}
-    {#if st}
-      <AddCard {space} state={st} />
+    {@const kind =
+      _space === undefined
+        ? undefined
+        : $typeStore.get(_space.type)?.statuses.find(({ _id }) => _id === targetState)?.taskType}
+    {#if st && kind !== undefined}
+      <AddCard {space} state={st} {kind} />
     {/if}
   </svelte:fragment>
 </KanbanUI>

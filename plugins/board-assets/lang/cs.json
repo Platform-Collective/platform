@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Zadejte název karty...",
     "MoveCard": "Přesunout kartu",
     "SelectDestination": "Vybrat cíl",
+    "NoDestinationCardType": "Cílová nástěnka nemá seznam s dostupným typem karty.",
     "Create": "Vytvořit",
     "CreateDescription": "Můžeme vytvořit kartu pro každý nový řádek ({number}). Nebo vytvořit jednu kartu s dlouhým názvem.",
     "CreateSingle": "Pouze jedna karta",
