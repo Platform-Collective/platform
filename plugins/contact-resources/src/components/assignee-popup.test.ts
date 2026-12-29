@@ -23,6 +23,7 @@ const { componentRuntime } = jest.requireActual<{ componentRuntime: () => Compon
 const ui = resolve(__dirname, '../../../../packages/ui/src')
 
 type Person = Pick<Contact, '_id' | 'name'>
+type People = Person[] & { total?: number }
 type Refs = Array<Ref<Contact>>
 interface Category {
   label: string
@@ -52,11 +53,14 @@ function controlledGroup (label: string): Category & {
 }
 
 const instantGroup = (label: string, refs: Refs): Category => ({ label, func: async () => refs })
+const failedResult = (): People => Object.assign([], { total: -1 })
 
 interface Popup {
   close: jest.Mock
+  dismiss: jest.Mock
   type: (search: string) => Promise<void>
-  answer: (people: Person[]) => Promise<void>
+  answer: (people: People) => Promise<void>
+  retry: () => Promise<void>
   press: (code: string) => Promise<void>
   settle: () => Promise<void>
   /** Group headers prefixed with "#" and person ids in display order. */
@@ -69,6 +73,8 @@ type PopupConstructor = new (options: { target: HTMLElement, props: Record<strin
 
 const handleError = jest.fn()
 const query = jest.fn((..._args: unknown[]) => true)
+const findAll = jest.fn()
+let compact = false
 let AssigneePopup: PopupConstructor
 let tick: () => Promise<void>
 let mounted: MountedComponent | undefined
@@ -88,16 +94,30 @@ beforeAll(() => {
   modules.set('@hcengineering/analytics', { Analytics: { handleError } })
   modules.set('@hcengineering/contact', jest.requireActual('@hcengineering/contact'))
   modules.set('@hcengineering/core', jest.requireActual('@hcengineering/core'))
-  modules.set('@hcengineering/platform', {})
+  modules.set('@hcengineering/platform', {
+    translateCB: (label: string, _params: unknown, _language: unknown, callback: (text: string) => void) => {
+      callback(label)
+    }
+  })
   modules.set('@hcengineering/presentation', {
     default: { string: {} },
     createQuery: () => ({ query }),
-    getClient: () => ({ getHierarchy: () => ({ isDerived: () => true }) })
+    getClient: () => ({ getHierarchy: () => ({ isDerived: () => true }), client: { findAll } })
+  })
+  modules.set('@hcengineering/theme', {
+    themeStore: {
+      subscribe: (run: (value: unknown) => void) => {
+        run({ language: 'en' })
+        return () => {}
+      }
+    }
   })
   modules.set('@hcengineering/ui', {
+    default: { string: { Cancel: 'cancel' } },
+    Button: stub('button', '<script>export let label</script><button data-action={label} on:click></button>'),
     EditWithIcon: stub(
       'search',
-      '<script>export let value; export let loading</script><input bind:value aria-busy={loading} />'
+      '<script>export let value; export let loading; let input; export function focus () { input?.focus() }</script><input bind:this={input} bind:value aria-busy={loading} />'
     ),
     FocusHandler: empty,
     Icon: empty,
@@ -106,6 +126,7 @@ beforeAll(() => {
     Label: stub('label', '<script>export let label</script><span data-row={"#" + label} />'),
     ListView: load(resolve(ui, 'components/ListView.svelte')).default,
     Spinner: empty,
+    checkAdaptiveMatching: () => compact,
     createFocusManager: () => ({}),
     deviceOptionsStore: {
       subscribe: (run: (value: unknown) => void) => {
@@ -119,7 +140,13 @@ beforeAll(() => {
   modules.set(resolve(__dirname, '../plugin'), {
     default: {
       mixin: { Employee: 'employee' },
-      string: { CategoryCurrentUser: 'me', Assigned: 'assigned', CategoryOther: 'other' }
+      string: {
+        CategoryCurrentUser: 'me',
+        Assigned: 'assigned',
+        CategoryOther: 'other',
+        AssigneeLoadFailed: 'load-failed',
+        RetryAssigneeLoad: 'retry'
+      }
     }
   })
   modules.set(resolve(__dirname, 'UserInfo.svelte'), {
@@ -136,7 +163,9 @@ async function open (props: { selected?: Ref<Contact>, categories?: Category[] }
   })
   mounted = popup
   const close = jest.fn()
+  const dismiss = jest.fn()
   popup.$on('close', (event) => close(event.detail?._id ?? event.detail))
+  popup.$on('dismiss', dismiss)
 
   const settle = async (): Promise<void> => {
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -148,6 +177,7 @@ async function open (props: { selected?: Ref<Contact>, categories?: Category[] }
   await settle()
   return {
     close,
+    dismiss,
     settle,
     type: async (search) => {
       input().value = search
@@ -157,6 +187,11 @@ async function open (props: { selected?: Ref<Contact>, categories?: Category[] }
     answer: async (people) => {
       const callback = query.mock.calls.at(-1)?.[2] as (result: Person[]) => void
       callback(people)
+      await settle()
+    },
+    retry: async () => {
+      const button = document.querySelector<HTMLButtonElement>('[data-action="retry"]') as HTMLButtonElement
+      button.click()
       await settle()
     },
     press: async (code) => {
@@ -186,6 +221,8 @@ async function openLoaded (group: ReturnType<typeof controlledGroup>, selected?:
 beforeEach(() => {
   handleError.mockClear()
   query.mockClear()
+  findAll.mockReset()
+  compact = false
   setCurrentEmployee('nobody' as Ref<Employee>)
   Element.prototype.scrollIntoView = jest.fn()
 })
@@ -417,5 +454,88 @@ describe('AssigneePopup rows', () => {
     await popup.settle()
 
     expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+})
+
+describe('AssigneePopup combined query states', () => {
+  it('clears a failed result for a pending new search and selects only its answer', async () => {
+    const popup = await open({ categories: [instantGroup('members', [])] })
+    await popup.answer(everyone)
+    await popup.type('anna')
+    await popup.answer(failedResult())
+    expect(popup.rows()).toEqual(['#load-failed'])
+
+    await popup.type('bob')
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    expect(popup.rows()).toEqual([])
+    await popup.press('Enter')
+    expect(popup.close).not.toHaveBeenCalled()
+
+    await popup.answer([bob])
+    expect(popup.rows()).toEqual(['#other', 'bob'])
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('keeps Enter disabled during retry and focuses the current search', async () => {
+    const popup = await open({})
+    await popup.type('bob')
+    await popup.answer(failedResult())
+    let resolveRetry!: (people: People) => void
+    findAll.mockReturnValueOnce(
+      new Promise<People>((resolve) => {
+        resolveRetry = resolve
+      })
+    )
+
+    await popup.retry()
+    expect(document.activeElement).toBe(document.querySelector('input'))
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    await popup.press('Enter')
+    expect(popup.close).not.toHaveBeenCalled()
+
+    resolveRetry(Object.assign([bob], { total: 1 }))
+    await popup.settle()
+    expect(findAll.mock.calls[0][1].name.$like).toBe('%bob%')
+    expect(popup.rows()).toEqual(['bob'])
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('ignores an old retry after a new search and selects the visible keyboard row', async () => {
+    const popup = await open({ categories: [instantGroup('members', [])] })
+    await popup.type('bob')
+    await popup.answer(failedResult())
+    let resolveRetry!: (people: People) => void
+    findAll.mockReturnValueOnce(
+      new Promise<People>((resolve) => {
+        resolveRetry = resolve
+      })
+    )
+    await popup.retry()
+
+    await popup.type('anna')
+    resolveRetry(Object.assign([bob], { total: 1 }))
+    await popup.settle()
+    expect(popup.rows()).toEqual([])
+
+    await popup.answer([anna, bob])
+    expect(popup.rows()).toEqual(['#other', 'anna', 'bob'])
+    await popup.press('ArrowDown')
+    expect(popup.highlighted()).toBe('bob')
+    await popup.press('Enter')
+    expect(popup.close.mock.calls).toEqual([['bob']])
+  })
+
+  it('dismisses the compact popup without changing the assignee', async () => {
+    compact = true
+    const popup = await open({ selected: carl._id })
+    const cancel = document.querySelector<HTMLButtonElement>('[data-action="cancel"]') as HTMLButtonElement
+
+    cancel.click()
+    await popup.settle()
+
+    expect(popup.dismiss).toHaveBeenCalledTimes(1)
+    expect(popup.close).not.toHaveBeenCalled()
   })
 })

@@ -97,6 +97,8 @@
     "Unassigned": "未分配",
     "CategoryCurrentUser": "当前用户",
     "CategoryOther": "其他",
+    "AssigneeLoadFailed": "无法加载经办人列表。",
+    "RetryAssigneeLoad": "重试",
     "NumberMembers": "{count, plural, =0 {无成员} =1 {1 名成员} other {# 名成员}}",
     "Position": "职位",
     "ConfigLabel": "联系人",

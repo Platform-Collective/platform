@@ -97,6 +97,8 @@
     "Unassigned": "Nepřiřazeno",
     "CategoryCurrentUser": "Aktuální uživatel",
     "CategoryOther": "Ostatní",
+    "AssigneeLoadFailed": "Seznam řešitelů se nepodařilo načíst.",
+    "RetryAssigneeLoad": "Zkusit znovu",
     "NumberMembers": "{count, plural, =0 {žádní členové} =1 {1 člen} other {# členů}}",
     "Position": "Pozice",
     "ConfigLabel": "Kontakty",

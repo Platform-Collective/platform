@@ -97,6 +97,8 @@
     "Unassigned": "Nicht zugewiesen",
     "CategoryCurrentUser": "Aktueller Benutzer",
     "CategoryOther": "Andere",
+    "AssigneeLoadFailed": "Die Liste der zuständigen Personen konnte nicht geladen werden.",
+    "RetryAssigneeLoad": "Erneut versuchen",
     "NumberMembers": "{count, plural, =0 {keine Mitglieder} =1 {1 Mitglied} other {# Mitglieder}}",
     "Position": "Position",
     "ConfigLabel": "Kontakte",

@@ -82,6 +82,8 @@ export default mergeIds(contactId, contact, {
     Unassigned: '' as IntlString,
     CategoryCurrentUser: '' as IntlString,
     CategoryOther: '' as IntlString,
+    AssigneeLoadFailed: '' as IntlString,
+    RetryAssigneeLoad: '' as IntlString,
     DeleteEmployee: '' as IntlString,
     DeleteEmployeeDescr: '' as IntlString,
     HasMessagesIn: '' as IntlString,

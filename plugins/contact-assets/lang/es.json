@@ -97,6 +97,8 @@
     "Unassigned": "Sin asignar",
     "CategoryCurrentUser": "Usuario actual",
     "CategoryOther": "Otros",
+    "AssigneeLoadFailed": "No se pudo cargar la lista de personas asignables.",
+    "RetryAssigneeLoad": "Reintentar",
     "NumberMembers": "{count, plural, =0 {ningún miembro} =1 {1 miembro} other {# miembros}}",
     "Position": "Cargo",
     "ConfigLabel": "Contactos",

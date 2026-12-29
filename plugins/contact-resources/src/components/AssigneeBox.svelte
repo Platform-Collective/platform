@@ -15,9 +15,9 @@
 <script lang="ts">
   import contact, { Contact, Employee, Person, getName } from '@hcengineering/contact'
   import { Class, DocumentQuery, FindOptions, Ref } from '@hcengineering/core'
-  import { IntlString, getEmbeddedLabel } from '@hcengineering/platform'
+  import { IntlString, getEmbeddedLabel, translateCB } from '@hcengineering/platform'
   import presentation, { getClient, reduceCalls } from '@hcengineering/presentation'
-  import {
+  import ui, {
     ActionIcon,
     Button,
     ButtonKind,
@@ -26,20 +26,24 @@
     IconSize,
     Label,
     LabelAndProps,
+    dismissTriggerTooltip,
     getEventPositionElement,
     getFocusManager,
+    registerFocus,
     showPopup,
     tooltip
   } from '@hcengineering/ui'
+  import { themeStore } from '@hcengineering/theme'
   import view from '@hcengineering/view'
   import { openDoc } from '@hcengineering/view-resources'
-  import { createEventDispatcher } from 'svelte'
+  import { createEventDispatcher, onDestroy } from 'svelte'
   import { PersonLabelTooltip, getPersonByPersonRefStore } from '..'
   import { AssigneeCategory } from '../assignee'
   import AssigneePopup from './AssigneePopup.svelte'
   import EmployeePresenter from './EmployeePresenter.svelte'
   import UserInfo from './UserInfo.svelte'
   import IconPerson from './icons/Person.svelte'
+  import { getPersonLabelTooltip } from './person/labelTooltip'
 
   export let _class: Ref<Class<Employee>> = contact.mixin.Employee
   export let excluded: Ref<Contact>[] | undefined = undefined
@@ -68,13 +72,36 @@
   export let id: string | undefined = undefined
   export let short: boolean = false
   export let showStatus = false
+  export let controlled = false
+  export let identity: unknown = undefined
+  export let canChange: ((assignee: Ref<Person> | null) => boolean) | undefined = undefined
 
   const icon = IconPerson
 
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ change: Ref<Person> | null }>()
 
   let selected: Person | undefined
   let container: HTMLElement
+  let avatarTrigger: HTMLButtonElement
+  let fieldName = ''
+  $: translateCB(label, {}, $themeStore.language, (text) => {
+    fieldName = text
+  })
+  $: tooltipLabels = showTooltip as PersonLabelTooltip | undefined
+  let emptyName = ''
+  $: translateCB(tooltipLabels?.placeholderLabel ?? ui.string.NotSelected, {}, $themeStore.language, (text) => {
+    emptyName = text
+  })
+
+  const { idx, focusManager } = registerFocus(shouldShowName ? -1 : focusIndex, {
+    focus: () => {
+      if (avatarTrigger === undefined || readonly) return false
+      avatarTrigger.focus()
+      return true
+    },
+    isFocus: () => document.activeElement === avatarTrigger
+  })
+  $: focusManager?.updateFocus(idx, focusIndex)
 
   const client = getClient()
 
@@ -89,14 +116,29 @@
 
   $: void updateSelected(value, $personByRefStore)
 
+  $: selectedName =
+    selected !== undefined ? getName(client.getHierarchy(), selected) : value == null ? emptyName : undefined
+  $: triggerLabel = selectedName !== undefined ? `${fieldName}: ${selectedName}` : fieldName
+
   const mgr = getFocusManager()
+  let popup: ReturnType<typeof showPopup> | undefined
+  let destroyed = false
+  onDestroy(() => {
+    destroyed = true
+    popup?.close()
+  })
 
   function _click(ev: MouseEvent): void {
     if (!readonly) {
       ev.preventDefault()
       ev.stopPropagation()
 
-      showPopup(
+      const trigger = ev.currentTarget instanceof HTMLButtonElement ? ev.currentTarget : undefined
+      const openedIdentity = identity
+      const anchor = container
+      const initialRect = anchor.getBoundingClientRect()
+      if (trigger !== undefined) dismissTriggerTooltip(trigger)
+      popup = showPopup(
         AssigneePopup,
         {
           _class,
@@ -110,22 +152,36 @@
           allowDeselect,
           titleDeselect
         },
-        !$$slots.content ? container : getEventPositionElement(ev),
+        !$$slots.content
+          ? { getBoundingClientRect: () => (anchor.isConnected ? anchor.getBoundingClientRect() : initialRect) }
+          : getEventPositionElement(ev),
         (result) => {
-          if (result === null) {
-            value = null
-            selected = undefined
-            dispatch('change', null)
-          } else if (result !== undefined && result._id !== value) {
-            value = result._id
-            dispatch('change', value)
+          popup = undefined
+          if (destroyed || identity !== openedIdentity) return
+          if (!readonly && result !== undefined) {
+            const next = result === null ? null : (result._id as Ref<Person>)
+            if ((next !== null || allowDeselect) && next !== value && (canChange?.(next) ?? true)) {
+              if (!controlled) {
+                value = next
+                if (next === null) selected = undefined
+              }
+              dispatch('change', next)
+            }
           }
-          if (result !== undefined) {
+          if (trigger?.isConnected === true) {
+            trigger.focus()
+          } else if (result !== undefined) {
             mgr?.setFocusPos(focusIndex)
           }
         }
       )
     }
+  }
+
+  // The read-only avatar is not a disabled button, because that would not show its tooltip.
+  function avatarClick(ev: MouseEvent): void {
+    if (readonly) ev.stopPropagation()
+    else _click(ev)
   }
 
   $: hideIcon = size === 'x-large' || (size === 'large' && kind !== 'link')
@@ -152,16 +208,31 @@
       <slot name="content" />
     </div>
   {:else if !shouldShowName}
-    <EmployeePresenter
-      value={selected}
-      {avatarSize}
-      tooltipLabels={showTooltip}
-      showPopup={false}
-      shouldShowName={false}
-      shouldShowPlaceholder
-      onEmployeeEdit={_click}
-      {showStatus}
-    />
+    <button
+      type="button"
+      class="avatar-trigger"
+      class:w-full={width === '100%'}
+      class:h-full={height === '100%'}
+      class:cursor-default={readonly}
+      bind:this={avatarTrigger}
+      aria-label={triggerLabel}
+      aria-haspopup="dialog"
+      aria-disabled={readonly}
+      tabindex={readonly ? -1 : 0}
+      use:tooltip={getPersonLabelTooltip(client, tooltipLabels, selected)}
+      on:focus={() => focusManager?.setFocus(idx)}
+      on:click={avatarClick}
+    >
+      <EmployeePresenter
+        value={selected}
+        {avatarSize}
+        showPopup={false}
+        disabled
+        shouldShowName={false}
+        shouldShowPlaceholder
+        {showStatus}
+      />
+    </button>
   {:else}
     <Button
       {focusIndex}
@@ -198,7 +269,7 @@
             <div class="flex-presenter not-selected" class:cursor-default={readonly}>
               {#if icon}
                 <div class="icon w-4 flex-no-shrink" class:small-gap={size === 'inline' || size === 'small'}>
-                  <Icon {icon} size={'small'} />
+                  <Icon {icon} size="small" />
                 </div>
               {/if}
               <div class="label no-underline">
@@ -210,7 +281,7 @@
         {#if selected && showNavigate}
           <ActionIcon
             icon={view.icon.Open}
-            size={'small'}
+            size="small"
             action={() => {
               if (selected) {
                 openDoc(client.getHierarchy(), selected)
@@ -222,3 +293,38 @@
     </Button>
   {/if}
 </div>
+
+<style lang="scss">
+  .avatar-trigger {
+    // Inherited text metrics keep the avatar where it was before it became a button.
+    position: relative;
+    display: block;
+    padding: 0;
+    font: inherit;
+    line-height: inherit;
+    text-align: inherit;
+    color: inherit;
+    border: none;
+    border-radius: 0.25rem;
+
+    // The pointer target is larger than the avatar without moving the surrounding layout.
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: max(100%, 24px);
+      height: max(100%, 24px);
+      transform: translate(-50%, -50%);
+
+      @media (max-width: 767px) {
+        height: 44px;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid currentColor;
+      outline-offset: -2px;
+    }
+  }
+</style>

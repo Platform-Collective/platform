@@ -13,11 +13,12 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { getName, Person } from '@hcengineering/contact'
-  import { getEmbeddedLabel, IntlString } from '@hcengineering/platform'
+  import { Person } from '@hcengineering/contact'
+  import { IntlString } from '@hcengineering/platform'
   import type { LabelAndProps, IconSize } from '@hcengineering/ui'
-  import { getPersonByPersonRefStore, getPersonTooltip, PersonLabelTooltip } from '..'
+  import { getPersonByPersonRefStore, PersonLabelTooltip } from '..'
   import PersonContent from './PersonContent.svelte'
+  import { getPersonLabelTooltip } from './person/labelTooltip'
   import { getClient } from '@hcengineering/presentation'
   import { Ref } from '@hcengineering/core'
   import ui from '@hcengineering/ui'
@@ -52,41 +53,11 @@
 
   $: personByRefStore = typeof value === 'string' ? getPersonByPersonRefStore([value]) : undefined
   $: personValue = typeof value === 'string' ? $personByRefStore?.get(value) : value
-
-  function getTooltip(
-    tooltipLabels: PersonLabelTooltip | undefined,
-    value: Person | null | undefined
-  ): LabelAndProps | undefined {
-    if (!tooltipLabels) {
-      return getPersonTooltip(client, value)
-    }
-
-    const direction = tooltipLabels?.direction
-    const component = value ? tooltipLabels.component : undefined
-    const label = value
-      ? tooltipLabels.personLabel
-        ? tooltipLabels.personLabel
-        : getEmbeddedLabel(getName(client.getHierarchy(), value))
-      : tooltipLabels.placeholderLabel
-        ? tooltipLabels.placeholderLabel
-        : undefined
-    const props = tooltipLabels.props
-      ? tooltipLabels.props
-      : value
-        ? { value: getName(client.getHierarchy(), value) }
-        : undefined
-    return {
-      component,
-      label,
-      props,
-      direction
-    }
-  }
 </script>
 
 {#if value || shouldShowPlaceholder}
   <PersonContent
-    showTooltip={customTooltip ?? getTooltip(tooltipLabels, personValue)}
+    showTooltip={customTooltip ?? getPersonLabelTooltip(client, tooltipLabels, personValue)}
     value={personValue}
     {inline}
     {onEdit}

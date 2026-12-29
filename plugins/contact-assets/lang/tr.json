@@ -97,6 +97,8 @@
     "Unassigned": "Atanmamış",
     "CategoryCurrentUser": "Mevcut kullanıcı",
     "CategoryOther": "Diğer",
+    "AssigneeLoadFailed": "Atanabilecek kişiler yüklenemedi.",
+    "RetryAssigneeLoad": "Yeniden dene",
     "NumberMembers": "{count, plural, =0 {üye yok} =1 {1 üye} other {# üye}}",
     "Position": "Pozisyon",
     "ConfigLabel": "Kişiler",

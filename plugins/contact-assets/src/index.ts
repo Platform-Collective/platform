@@ -18,7 +18,7 @@ import { addStringsLoader, loadMetadata } from '@hcengineering/platform'
 import { loadLang } from './lang'
 import contact, { contactId } from '@hcengineering/contact'
 
-const icons = require('../assets/icons.svg') as string // eslint-disable-line
+const icons = require('../assets/icons.svg') as string
 loadMetadata(contact.icon, {
   ContactApplication: `${icons}#contactapplication`,
   Phone: `${icons}#phone`,
@@ -54,8 +54,8 @@ loadMetadata(contact.icon, {
 })
 addStringsLoader(contactId, loadLang)
 
-const ProfileBackground = require('../assets/profile-background.png') as string // eslint-disable-line
-const ProfileBackgroundLight = require('../assets/profile-background-light.png') as string // eslint-disable-line
+const ProfileBackground = require('../assets/profile-background.png') as string
+const ProfileBackgroundLight = require('../assets/profile-background-light.png') as string
 
 loadMetadata(contact.image, {
   ProfileBackground,

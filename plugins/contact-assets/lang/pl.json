@@ -97,6 +97,8 @@
     "Unassigned": "Nieprzypisany",
     "CategoryCurrentUser": "Obecny użytkownik",
     "CategoryOther": "Inny",
+    "AssigneeLoadFailed": "Nie udało się wczytać listy osób do przypisania.",
+    "RetryAssigneeLoad": "Spróbuj ponownie",
     "NumberMembers": "{count, plural, =0 {brak członków} =1 {1 członek} other {# członków}}",
     "Position": "Stanowisko",
     "ConfigLabel": "Kontakty",
