@@ -113,6 +113,7 @@ export interface MigrationClient {
 
   hierarchy: Hierarchy
   model: ModelDb
+  reloadModel: () => Promise<void>
 
   migrateState: Map<string, Set<string>>
   storageAdapter: StorageAdapter

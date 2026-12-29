@@ -331,8 +331,8 @@ export async function upgradeModel (
     // Create update indexes
     await createUpdateIndexes(
       ctx,
-      hierarchy,
-      modelDb,
+      migrateClient.hierarchy,
+      migrateClient.model,
       pipeline,
       async (value) => {
         await progress(10 + (Math.min(value, 100) / 100) * 10)
@@ -418,6 +418,10 @@ async function prepareMigrationClient (
     accountClient,
     wsIds,
     queue,
+    async () => {
+      const result = await ctx.with('reload-model', {}, (ctx) => pipeline.loadModel(ctx, 0))
+      return await buildModel(ctx, Array.isArray(result) ? result : result.transactions)
+    },
     ctx
   )
   const states = await migrateClient.find<MigrationState>(DOMAIN_MIGRATION, { _class: core.class.MigrationState })

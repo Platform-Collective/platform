@@ -42,6 +42,7 @@ import core, {
   type PersonId,
   type Ref,
   type Role,
+  type RolesAssignment,
   type SocialKey,
   type Space,
   type SpaceType,
@@ -536,6 +537,7 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
           const mixin = hierarchy.as(space, type.targetClass)
           if (mixin !== undefined) {
             const roles = rolesBySpaceType.get(type._id)
+            const existing: RolesAssignment | undefined = Reflect.get(space, type.targetClass)
 
             for (const role of roles ?? []) {
               const oldAssignees: string[] | undefined = (mixin as any)[role._id]
@@ -548,7 +550,7 @@ async function migrateAccounts (client: MigrationClient): Promise<void> {
                 )
 
                 if (update[`${type.targetClass}`] == null) {
-                  update[`${type.targetClass}`] = {}
+                  update[`${type.targetClass}`] = { ...existing }
                 }
                 update[`${type.targetClass}`][role._id] = newAssignees
               }
@@ -865,8 +867,75 @@ async function processMigrateJsonForDoc (
   return update
 }
 
+async function copyLegacySpaceRoleAssignments (client: MigrationClient): Promise<void> {
+  const spaceTypes = toIdMap(client.model.findAllSync(core.class.SpaceType, {}))
+  const rolesByType = groupByArray(client.model.findAllSync(core.class.Role, {}), (role) => role.attachedTo)
+  let updatedSpaces = 0
+  let copiedRoles = 0
+  const iterator = await client.traverse<TypedSpace>(DOMAIN_SPACE, { type: { $exists: true } })
+
+  try {
+    while (true) {
+      const spaces = await iterator.next(200)
+      if (spaces === null || spaces.length === 0) break
+
+      const operations: { filter: MigrationDocumentQuery<TypedSpace>, update: MigrateUpdate<TypedSpace> }[] = []
+      for (const space of spaces) {
+        if (!client.hierarchy.isDerived(space._class, core.class.TypedSpace)) continue
+        const type = spaceTypes.get(space.type)
+        if (type === undefined) continue
+
+        const existing: RolesAssignment | undefined = Reflect.get(space, type.targetClass)
+        const additions: RolesAssignment = {}
+        let copied = 0
+        for (const role of rolesByType.get(type._id) ?? []) {
+          const legacy: AccountUuid[] | undefined = Reflect.get(space, role._id)
+          if (!Array.isArray(legacy)) continue
+          const current = existing?.[role._id]
+          if (current === undefined) {
+            additions[role._id] = legacy
+            copied++
+          } else if (current?.length !== legacy.length || !legacy.every((account, i) => account === current[i])) {
+            client.logger.log('conflicting space role assignment', { space: space._id, role: role._id })
+          }
+        }
+
+        if (copied > 0) {
+          operations.push({
+            filter: { _id: space._id },
+            update: { [type.targetClass]: { ...existing, ...additions } }
+          })
+          copiedRoles += copied
+        }
+      }
+
+      if (operations.length > 0) {
+        await client.bulk(DOMAIN_SPACE, operations)
+        updatedSpaces += operations.length
+      }
+    }
+  } finally {
+    await iterator.close()
+  }
+
+  client.logger.log('finished copying legacy space role assignments', { updatedSpaces, copiedRoles })
+}
+
 export const coreOperation: MigrateOperation = {
   async migrate (client: MigrationClient, mode): Promise<void> {
+    const states = client.migrateState.get(coreId)
+    let modelTransactionsMoved = states?.has('move-model-txes') === true
+    let accountsMigrated = states?.has('accounts-to-social-ids') === true
+    let modelReady = modelTransactionsMoved && states?.has('clean-old-model') === true
+    const prepareLegacyModel = async (): Promise<void> => {
+      if (modelReady) return
+      if (!modelTransactionsMoved) throw new Error('Model transactions have not been moved')
+      // Remove relocated system transactions before reloading workspace-defined types and roles.
+      await cleanOldModel(client)
+      await client.reloadModel()
+      modelReady = true
+    }
+
     await tryMigrate(mode, client, coreId, [
       {
         state: 'statuses-to-model',
@@ -958,6 +1027,7 @@ export const coreOperation: MigrateOperation = {
             },
             DOMAIN_MODEL_TX
           )
+          modelTransactionsMoved = true
         }
       },
       {
@@ -968,12 +1038,16 @@ export const coreOperation: MigrateOperation = {
       {
         state: 'accounts-to-social-ids',
         mode: 'upgrade',
-        func: migrateAccounts
+        func: async (client) => {
+          await prepareLegacyModel()
+          await migrateAccounts(client)
+          accountsMigrated = true
+        }
       },
       {
         state: 'clean-old-model',
         mode: 'upgrade',
-        func: cleanOldModel
+        func: prepareLegacyModel
       },
       {
         state: 'reindex-after-elastic-mapping-change',
@@ -988,6 +1062,15 @@ export const coreOperation: MigrateOperation = {
         mode: 'upgrade',
         func: async (client) => {
           await client.fullReindex()
+        }
+      },
+      {
+        state: 'copy-legacy-space-role-assignments',
+        mode: 'upgrade',
+        func: async (client) => {
+          if (!accountsMigrated) throw new Error('Legacy accounts have not been migrated')
+          await prepareLegacyModel()
+          await copyLegacySpaceRoleAssignments(client)
         }
       }
       // ,
