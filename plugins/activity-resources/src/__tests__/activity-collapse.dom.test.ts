@@ -7,12 +7,22 @@ import { tick } from 'svelte'
 import Activity from '../components/Activity.svelte'
 import { messageInFocus } from '../activity'
 
-const mockMessages = [
+interface TestMessage {
+  _id: string
+  _class: string
+  action?: string
+  replies?: number
+  combinedMessagesIds?: string[]
+}
+
+const mockMessages: TestMessage[] = [
   { _id: 'older-change', _class: 'change', action: 'update' },
   { _id: 'latest-change', _class: 'change', action: 'update' },
   { _id: 'comment', _class: 'comment' },
   { _id: 'change-with-reply', _class: 'change', action: 'update', replies: 1 }
 ]
+
+let mockActivityUpdate: ((messages: TestMessage[]) => void) | undefined
 
 jest.mock('@hcengineering/activity', () => ({
   __esModule: true,
@@ -25,6 +35,7 @@ jest.mock('@hcengineering/core', () => ({
 jest.mock('@hcengineering/presentation', () => ({
   createQuery: () => ({
     query: (_class: unknown, _query: unknown, callback: (result: typeof mockMessages) => void) => {
+      mockActivityUpdate = callback
       queueMicrotask(() => {
         callback(mockMessages)
       })
@@ -100,6 +111,37 @@ it('keeps the latest change visible and reveals earlier changes by choice or lin
     expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
     expect(target.querySelector('#older-change')).not.toBeNull()
 
+    toggle()?.click()
+    await tick()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false')
+
+    const originalToggle = toggle()
+    originalToggle?.focus()
+    originalToggle?.click()
+    // Recombining updates can move the previous first message and give the visible run a new key.
+    mockActivityUpdate?.([
+      mockMessages[1],
+      { _id: 'new-change', _class: 'change', action: 'update', combinedMessagesIds: ['older-change', 'new-change'] },
+      ...mockMessages.slice(2)
+    ])
+    await tick()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle()).toBe(originalToggle)
+    expect(document.activeElement).toBe(originalToggle)
+    expect(target.querySelector('#new-change')).not.toBeNull()
+
+    // A further independent group must still follow the default.
+    mockActivityUpdate?.([
+      ...mockMessages,
+      { _id: 'separate-start', _class: 'change', action: 'update' },
+      { _id: 'separate-end', _class: 'change', action: 'update' }
+    ])
+    await tick()
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('true')
+    expect(target.querySelector('#separate-start')).toBeNull()
+
+    mockActivityUpdate?.(mockMessages)
+    await tick()
     toggle()?.click()
     await tick()
     messageInFocus.set('older-change' as ActivityMessage['_id'])
