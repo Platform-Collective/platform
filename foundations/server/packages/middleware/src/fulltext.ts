@@ -34,7 +34,8 @@ import core, {
   type Ref,
   type SearchOptions,
   type SearchQuery,
-  type SearchResult
+  type SearchResult,
+  type SortingQuery
 } from '@hcengineering/core'
 import type { IndexedDoc, Middleware, MiddlewareCreator, PipelineContext } from '@hcengineering/server-core'
 import { BaseMiddleware } from '@hcengineering/server-core'
@@ -285,7 +286,7 @@ export class FullTextMiddleware extends BaseMiddleware implements Middleware {
     }
 
     // Fetch ranked candidates through storage before limiting, so inaccessible hits cannot consume a page.
-    const sort = { ...options?.sort }
+    const sort = { ...options?.sort } as SortingQuery<T>
     delete sort['#score']
     const indexed =
       indexedIds.length === 0

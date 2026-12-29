@@ -61,8 +61,7 @@ export class DomainFindMiddleware extends BaseMiddleware implements Middleware {
       return this.next?.findAll(ctx, _class, query, options) ?? emptyFindResult
     }
     if (query?.$search !== undefined) {
-      const { $search, ...storedNameQuery } = query
-      query = storedNameQuery
+      query = { ...query, $search: undefined }
     }
     const p = options?.prefix ?? 'client'
     const domain = this.context.hierarchy.getDomain(_class)
