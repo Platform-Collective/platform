@@ -18,6 +18,7 @@
   import { getClient } from '@hcengineering/presentation'
   import { Doc, Ref, Space } from '@hcengineering/core'
   import { AttributeModel } from '@hcengineering/view'
+  import { deepEqual } from 'fast-equals'
   import { DocAttributeUpdates, DocUpdateMessageViewlet } from '@hcengineering/activity'
 
   import { getAttributeValues, isUnresolvedObjectRef } from '../../../activityMessagesUtils'
@@ -41,14 +42,21 @@
 
   $: void resolveValues(values, attributeModel)
 
+  function sameAttribute(left: AttributeModel, right: AttributeModel): boolean {
+    return left.key === right.key && left._class === right._class && left.presenter === right.presenter
+  }
+
   async function resolveValues(requested: Values, model: AttributeModel): Promise<void> {
     const result = await getAttributeValues(client, requested, model._class)
-    if (requested !== values || model !== attributeModel) return
+    if (!deepEqual(requested, values) || !sameAttribute(model, attributeModel)) return
     resolved = { source: requested, model, values: result }
   }
 
   // A live activity row can switch to another attribute before its values have resolved.
-  $: attributeValues = resolved?.source === values && resolved.model === attributeModel ? resolved.values : []
+  $: attributeValues =
+    resolved !== undefined && deepEqual(resolved.source, values) && sameAttribute(resolved.model, attributeModel)
+      ? resolved.values
+      : []
   $: unresolved = isUnresolvedObjectRef(client, attributeModel, attributeValues)
 
   $: attrViewletConfig = viewlet?.config?.[attributeModel.key]

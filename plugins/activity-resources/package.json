@@ -56,6 +56,7 @@
     "@hcengineering/communication-types": "workspace:^0.7.12",
     "@hcengineering/emoji": "workspace:^0.7.0",
     "@hcengineering/emoji-resources": "workspace:^0.7.0",
+    "fast-equals": "^5.2.2",
     "svelte": "^4.2.20"
   }
 }
