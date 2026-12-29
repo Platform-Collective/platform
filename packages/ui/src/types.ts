@@ -387,6 +387,12 @@ export const deviceWidths = [480, 680, 760, 1024, 1208, -1]
 export interface DeviceOptions {
   docWidth: number
   docHeight: number
+  visibleWidth: number
+  visibleHeight: number
+  offsetTop: number
+  offsetLeft: number
+  scale: number
+  keyboardBaseline: number
   isPortrait: boolean
   isMobile: boolean
   navigator: { visible: boolean, float: boolean, direction: 'vertical' | 'horizontal' }
