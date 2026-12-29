@@ -188,6 +188,7 @@ export interface NotificationProviderDefaults extends Doc {
   excludeIgnore?: Ref<NotificationType>[]
   ignoredTypes: Ref<NotificationType>[]
   enabledTypes: Ref<NotificationType>[]
+  disabledTypes?: Ref<NotificationType>[]
 }
 
 export interface NotificationProviderSetting extends Preference {
@@ -252,7 +253,7 @@ export function findWorkspaceNotificationTypeSetting<
 
 /**
  * Resolve whether a notification type is enabled for a provider.
- * Precedence: user setting, then workspace default, then model defaults.
+ * Precedence: user setting, then workspace default, then the provider or type default.
  * @public
  */
 export function resolveNotificationTypeEnabled (
@@ -260,11 +261,14 @@ export function resolveNotificationTypeEnabled (
   provider: Ref<NotificationProvider>,
   userSetting: Pick<NotificationTypeSetting, 'enabled'> | undefined,
   workspaceSetting: Pick<WorkspaceNotificationTypeSetting, 'enabled'> | undefined,
-  providerDefaults: Array<Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes'>>
+  providerDefaults: Array<Pick<NotificationProviderDefaults, 'provider' | 'enabledTypes' | 'disabledTypes'>>
 ): boolean {
   if (userSetting !== undefined) return userSetting.enabled
   if (workspaceSetting !== undefined) return workspaceSetting.enabled
   if (providerDefaults.some((it) => it.provider === provider && it.enabledTypes.includes(type._id))) return true
+  if (providerDefaults.some((it) => it.provider === provider && it.disabledTypes?.includes(type._id) === true)) {
+    return false
+  }
   return type.defaultEnabled
 }
 

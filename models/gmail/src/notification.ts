@@ -18,8 +18,32 @@ import core from '@hcengineering/model-core'
 import contact from '@hcengineering/model-contact'
 import love from '@hcengineering/model-love'
 import { type Builder } from '@hcengineering/model'
+import { type Ref } from '@hcengineering/core'
+import { type NotificationType } from '@hcengineering/notification'
 
 import gmail from './plugin'
+
+const mailOnlyNotificationTypes = [
+  'notification:class:NotificationType_tracker:class:Issue_comments',
+  'notification:class:NotificationType_document:class:Document_comments',
+  'notification:class:NotificationType_documents:class:ControlledDocument_comments',
+  'notification:class:NotificationType_request:class:Request_comments',
+  'notification:class:NotificationType_recruit:class:Applicant_comments',
+  'notification:class:NotificationType_recruit:class:Vacancy_comments',
+  'notification:class:NotificationType_recruit:mixin:Candidate_comments',
+  'notification:class:NotificationType_recruit:class:Review_comments',
+  'notification:class:NotificationType_contact:class:Organization_comments',
+  'notification:class:NotificationType_contact:class:Person_comments',
+  'notification:class:NotificationType_lead:class:Lead_comments',
+  'notification:class:NotificationType_lead:mixin:Customer_comments',
+  'notification:class:NotificationType_lead:class:Funnel_comments',
+  'card:ids:CardMessageNotification',
+  'notification:class:NotificationType_tracker:class:Issue_status',
+  'notification:class:NotificationType_recruit:class:Applicant_status',
+  'notification:class:NotificationType_lead:class:Lead_status',
+  'documents:notification:StateNotification',
+  'documents:notification:ReviewNotification'
+] as Ref<NotificationType>[]
 
 export function defineNotifications (builder: Builder): void {
   builder.createDoc(
@@ -70,6 +94,13 @@ export function defineNotifications (builder: Builder): void {
   })
 
   builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
+    provider: notification.providers.PushNotificationProvider,
+    ignoredTypes: [],
+    enabledTypes: [],
+    disabledTypes: mailOnlyNotificationTypes
+  })
+
+  builder.createDoc(notification.class.NotificationProviderDefaults, core.space.Model, {
     provider: gmail.providers.EmailNotificationProvider,
     ignoredTypes: [
       gmail.ids.EmailNotification,
@@ -77,6 +108,6 @@ export function defineNotifications (builder: Builder): void {
       love.ids.InviteNotification,
       love.ids.KnockNotification
     ],
-    enabledTypes: []
+    enabledTypes: mailOnlyNotificationTypes
   })
 }

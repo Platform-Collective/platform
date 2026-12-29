@@ -347,6 +347,7 @@ export class TNotificationProviderDefaults extends TDoc implements NotificationP
   excludeIgnore?: Ref<NotificationType>[]
   ignoredTypes!: Ref<NotificationType>[]
   enabledTypes!: Ref<NotificationType>[]
+  disabledTypes?: Ref<NotificationType>[]
 }
 
 export const notificationActionTemplates = template({

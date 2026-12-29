@@ -78,6 +78,15 @@
     "PushNotSupported": "このブラウザでは対応していません",
     "PushDenied": "ブラウザの設定で通知がブロックされています",
     "WorkspaceDefaults": "ワークスペースのデフォルト",
-    "WorkspaceDefaultsDescription": "これらの設定は、自分で変更していないワークスペースのすべてのユーザーに適用されます。ユーザーは自分の設定で引き続き上書きできます。以前に自分の設定で通知を変更したユーザーには、その通知について自分の値がそのまま適用されます。"
+    "WorkspaceDefaultsDescription": "これらの設定は、自分で変更していないワークスペースのすべてのユーザーに適用されます。ユーザーは自分の設定で引き続き上書きできます。以前に自分の設定で通知を変更したユーザーには、その通知について自分の値がそのまま適用されます。",
+    "WorkspaceDefault": "ワークスペースの既定値",
+    "Personal": "個人設定",
+    "ModelDefault": "既定",
+    "OnlyChangedNotifications": "既定値と異なるもののみ",
+    "ResetToWorkspaceDefault": "ワークスペースの既定値に戻す",
+    "ResetNotificationGroup": "既定値に戻す",
+    "ResetNotificationGroupConfirmation": "このページの通知設定を既定値に戻しますか？",
+    "ResetAllNotificationSettings": "すべての通知設定をリセット",
+    "ResetAllNotificationSettingsConfirmation": "保存済みの通知設定 {count} 件を既定値に戻しますか？"
   }
 }

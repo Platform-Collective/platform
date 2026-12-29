@@ -16,7 +16,7 @@
 import notification from '@hcengineering/notification'
 import { loadMetadata } from '@hcengineering/platform'
 
-const icons = require('../assets/icons.svg') as string // eslint-disable-line
+const icons = require('../assets/icons.svg') as string
 loadMetadata(notification.icon, {
   Notifications: `${icons}#notifications`,
   Inbox: `${icons}#inbox`,

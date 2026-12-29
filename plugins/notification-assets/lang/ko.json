@@ -78,6 +78,15 @@
     "PushNotSupported": "이 브라우저에서 지원되지 않습니다",
     "PushDenied": "브라우저 설정에서 알림이 차단되어 있습니다",
     "WorkspaceDefaults": "워크스페이스 기본값",
-    "WorkspaceDefaultsDescription": "이 설정은 직접 변경하지 않은 워크스페이스의 모든 사용자에게 적용됩니다. 사용자는 자신의 설정에서 여전히 재정의할 수 있습니다. 이전에 자신의 설정에서 알림을 변경한 사용자는 해당 알림에 대해 자신의 값을 유지합니다."
+    "WorkspaceDefaultsDescription": "이 설정은 직접 변경하지 않은 워크스페이스의 모든 사용자에게 적용됩니다. 사용자는 자신의 설정에서 여전히 재정의할 수 있습니다. 이전에 자신의 설정에서 알림을 변경한 사용자는 해당 알림에 대해 자신의 값을 유지합니다.",
+        "WorkspaceDefault": "작업 공간 기본값",
+        "Personal": "개인 설정",
+        "ModelDefault": "기본값",
+        "OnlyChangedNotifications": "기본값과 다른 항목만",
+        "ResetToWorkspaceDefault": "작업 공간 기본값으로 재설정",
+        "ResetNotificationGroup": "기본값으로 재설정",
+        "ResetNotificationGroupConfirmation": "이 페이지의 알림 설정을 기본값으로 되돌리시겠습니까?",
+        "ResetAllNotificationSettings": "모든 알림 설정 재설정",
+        "ResetAllNotificationSettingsConfirmation": "저장된 알림 설정 {count}개를 기본값으로 되돌리시겠습니까?"
     }
 }

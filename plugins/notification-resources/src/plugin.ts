@@ -39,6 +39,15 @@ export default mergeIds(notificationId, notification, {
     EnablePush: '' as IntlString,
     NotificationBlockedInBrowser: '' as IntlString,
     WorkspaceDefaults: '' as IntlString,
+    WorkspaceDefault: '' as IntlString,
+    Personal: '' as IntlString,
+    ModelDefault: '' as IntlString,
+    OnlyChangedNotifications: '' as IntlString,
+    ResetToWorkspaceDefault: '' as IntlString,
+    ResetNotificationGroup: '' as IntlString,
+    ResetNotificationGroupConfirmation: '' as IntlString,
+    ResetAllNotificationSettings: '' as IntlString,
+    ResetAllNotificationSettingsConfirmation: '' as IntlString,
     WorkspaceDefaultsDescription: '' as IntlString
   }
 })

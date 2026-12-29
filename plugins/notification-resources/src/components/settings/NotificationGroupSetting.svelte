@@ -13,6 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import core, { IdMap, Ref, toIdMap } from '@hcengineering/core'
   import {
     NotificationType,
@@ -26,18 +27,22 @@
     getWorkspaceNotificationTypeSettingId,
     resolveNotificationTypeEnabled
   } from '@hcengineering/notification'
-  import { getResource, IntlString } from '@hcengineering/platform'
-  import { getClient } from '@hcengineering/presentation'
-  import { Grid, Label, ModernToggle } from '@hcengineering/ui'
+  import { getResource, IntlString, setPlatformStatus, unknownError } from '@hcengineering/platform'
+  import { getClient, MessageBox } from '@hcengineering/presentation'
+  import { Button, Grid, Label, ModernToggle, showPopup } from '@hcengineering/ui'
 
   import notification from '../../plugin'
   import { providersSettings } from '../../utils'
+  import { resetNotificationOverrides } from './reset-notification-overrides'
 
   export let group: Ref<NotificationGroup>
   export let settings: Map<Ref<NotificationType>, NotificationTypeSetting[]>
   export let workspaceSettings: Map<Ref<NotificationType>, WorkspaceNotificationTypeSetting[]> = new Map()
   // When true, the matrix edits workspace-wide defaults instead of the current user's settings
   export let workspaceMode: boolean = false
+  export let resetting: boolean = false
+
+  let changedOnly = false
 
   const client = getClient()
 
@@ -52,6 +57,7 @@
 
   $: types = client.getModel().findAllSync(notification.class.NotificationType, { group })
   $: typesMap = toIdMap(types)
+  $: groupOverrides = types.flatMap((type) => settings.get(type._id) ?? [])
 
   function getStatus(
     settings: Map<Ref<NotificationType>, NotificationTypeSetting[]>,
@@ -67,6 +73,47 @@
     const userSetting = workspaceMode ? undefined : getTypeSetting(settings, type, provider)
     const workspaceSetting = getWorkspaceSetting(workspaceSettings, type, provider)
     return resolveNotificationTypeEnabled(typeValue, provider, userSetting, workspaceSetting, providerDefaults)
+  }
+
+  function getPersonalCell(
+    settings: Map<Ref<NotificationType>, NotificationTypeSetting[]>,
+    workspaceSettings: Map<Ref<NotificationType>, WorkspaceNotificationTypeSetting[]>,
+    type: NotificationType,
+    provider: Ref<NotificationProvider>
+  ): { changed: boolean, source: IntlString, resetLabel: IntlString } {
+    const personal = getTypeSetting(settings, type._id, provider)
+    const workspace = getWorkspaceSetting(workspaceSettings, type._id, provider)
+    const inherited = resolveNotificationTypeEnabled(type, provider, undefined, workspace, providerDefaults)
+    const changed = personal !== undefined && personal.enabled !== inherited
+    const source = changed
+      ? notification.string.Personal
+      : workspace !== undefined
+        ? notification.string.WorkspaceDefault
+        : notification.string.ModelDefault
+    const resetLabel =
+      workspace === undefined ? notification.string.ResetNotificationGroup : notification.string.ResetToWorkspaceDefault
+    return { changed, source, resetLabel }
+  }
+
+  async function resetOverrides(overrides: NotificationTypeSetting[]): Promise<void> {
+    if (resetting || workspaceMode || overrides.length === 0) return
+    resetting = true
+    try {
+      await resetNotificationOverrides(client, overrides)
+    } finally {
+      resetting = false
+    }
+  }
+
+  function confirmGroupReset(): void {
+    const selectedGroup = group
+    showPopup(MessageBox, {
+      label: notification.string.ResetNotificationGroup,
+      message: notification.string.ResetNotificationGroupConfirmation,
+      action: async () => {
+        if (group === selectedGroup) await resetOverrides(groupOverrides)
+      }
+    })
   }
 
   async function onToggle(
@@ -222,48 +269,130 @@
   }
 
   let filteredProviders: NotificationProvider[] = []
+  let filterRequest = 0
 
-  $: void getFilteredProviders(providers, types, $providersSettings, workspaceMode).then((result) => {
-    filteredProviders = result
+  onDestroy(() => {
+    filterRequest++
   })
 
+  async function refreshProviders(
+    types: NotificationType[],
+    settings: NotificationProviderSetting[],
+    workspace: boolean
+  ): Promise<void> {
+    const request = ++filterRequest
+    try {
+      const result = await getFilteredProviders(providers, types, settings, workspace)
+      if (request === filterRequest) filteredProviders = result
+    } catch (error) {
+      if (request === filterRequest) await setPlatformStatus(unknownError(error))
+    }
+  }
+
+  $: void refreshProviders(types, $providersSettings, workspaceMode)
+  $: displayedTypes =
+    changedOnly && !workspaceMode
+      ? types.filter((type) =>
+          filteredProviders.some(
+            (provider) =>
+              !isIgnored(type._id, provider) && getPersonalCell(settings, workspaceSettings, type, provider._id).changed
+          )
+        )
+      : types
   $: column = filteredProviders.length + 1
 </script>
 
 <div class="container">
-  <Grid {column} columnGap={5} rowGap={1.5}>
-    {#each types as type}
-      <div class="flex">
-        {#if type.generated}
-          <Label label={getLabel(type)} />:
-        {/if}
-        <Label label={type.label} />
-      </div>
-      {#each filteredProviders as provider (provider._id)}
-        {#if !isIgnored(type._id, provider)}
-          {@const status = getStatus(settings, workspaceSettings, workspaceMode, type._id, provider._id)}
-          <div class="toggle">
-            <ModernToggle
-              size="small"
-              label={provider.label}
-              checked={status}
-              on:change={() => onToggle(type._id, provider._id, !status)}
-            />
-          </div>
-        {:else}
-          <div />
-        {/if}
+  {#if !workspaceMode}
+    <div class="matrix-toolbar">
+      <ModernToggle
+        size="small"
+        label={notification.string.OnlyChangedNotifications}
+        checked={changedOnly}
+        on:change={() => (changedOnly = !changedOnly)}
+      />
+      {#if groupOverrides.length > 0}
+        <Button label={notification.string.ResetNotificationGroup} disabled={resetting} on:click={confirmGroupReset} />
+      {/if}
+    </div>
+  {/if}
+  <div class="matrix">
+    <Grid {column} columnGap={workspaceMode ? 5 : 1.5} rowGap={1.5}>
+      {#each displayedTypes as type (type._id)}
+        <div class="event-label">
+          {#if type.generated}
+            <Label label={getLabel(type)} />:
+          {/if}
+          <Label label={type.label} />
+        </div>
+        {#each filteredProviders as provider (provider._id)}
+          {#if !isIgnored(type._id, provider)}
+            {@const status = getStatus(settings, workspaceSettings, workspaceMode, type._id, provider._id)}
+            {@const cell = getPersonalCell(settings, workspaceSettings, type, provider._id)}
+            <div class="toggle">
+              <ModernToggle
+                size="small"
+                label={provider.label}
+                checked={status}
+                disabled={resetting}
+                on:change={() => onToggle(type._id, provider._id, !status)}
+              />
+              {#if !workspaceMode}
+                <div class="source">
+                  <Label label={cell.source} />
+                </div>
+                {#if cell.changed}
+                  <Button
+                    size="small"
+                    label={cell.resetLabel}
+                    disabled={resetting}
+                    on:click={() =>
+                      resetOverrides(
+                        (settings.get(type._id) ?? []).filter(({ attachedTo }) => attachedTo === provider._id)
+                      )}
+                  />
+                {/if}
+              {/if}
+            </div>
+          {:else}
+            <div />
+          {/if}
+        {/each}
       {/each}
-    {/each}
-  </Grid>
+    </Grid>
+  </div>
 </div>
 
 <style lang="scss">
   .container {
-    width: fit-content;
+    max-width: 100%;
+  }
+
+  .matrix-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--spacing-2);
+    margin-bottom: var(--spacing-3);
+  }
+
+  .matrix {
+    overflow-x: auto;
+  }
+
+  .event-label {
+    min-width: 6rem;
   }
 
   .toggle {
-    width: fit-content;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-1);
+  }
+
+  .source {
+    color: var(--theme-darker-color);
+    font-size: var(--font-small-size);
   }
 </style>
