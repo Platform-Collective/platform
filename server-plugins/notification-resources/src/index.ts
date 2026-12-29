@@ -1432,7 +1432,7 @@ async function updateCollaborators (
 
   res.push(...collabTxes)
 
-  const contexts = await control.findAll(control.ctx, notification.class.DocNotifyContext, { objectId: tx.attachedTo })
+  const contexts = await control.findAll(control.ctx, notification.class.DocNotifyContext, { objectId: doc._id })
   const addedInfo = collabsResult.added.length > 0 ? await getReceiversInfo(ctx, collabsResult.added, control) : []
 
   for (const info of addedInfo) {
