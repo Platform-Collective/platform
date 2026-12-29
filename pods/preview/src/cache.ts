@@ -227,12 +227,24 @@ export function createCache (ctx: MeasureContext, options: CacheConfig): Cache {
   return new NoopCache()
 }
 
-export async function withCache (
+export function withCache(
   ctx: MeasureContext,
   cache: Cache,
   key: string,
   fn: () => Promise<PreviewFile>
-): Promise<PreviewFile> {
+): Promise<PreviewFile>
+export function withCache(
+  ctx: MeasureContext,
+  cache: Cache,
+  key: string,
+  fn: () => Promise<PreviewFile | undefined>
+): Promise<PreviewFile | undefined>
+export async function withCache (
+  ctx: MeasureContext,
+  cache: Cache,
+  key: string,
+  fn: () => Promise<PreviewFile | undefined>
+): Promise<PreviewFile | undefined> {
   const cached = cache.get(key)
   if (cached !== undefined) {
     try {
@@ -245,5 +257,8 @@ export async function withCache (
   }
 
   const value = await fn()
+  if (value === undefined) {
+    return undefined
+  }
   return await cache.put(key, value)
 }

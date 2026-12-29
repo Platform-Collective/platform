@@ -13,17 +13,20 @@
 // limitations under the License.
 //
 
-import { type MeasureContext, type WorkspaceUuid } from '@hcengineering/core'
+import { type MeasureContext, type WorkspaceUuid, RateLimiter } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
 
 import { createWriteStream } from 'fs'
+import { writeFile } from 'fs/promises'
 import { pipeline } from 'stream/promises'
 
-import { getImageMetadata } from '../metadata'
+import { streamToBuffer } from '../cache'
+import { decodeImageSize, getImageMetadata } from '../metadata'
 import { TemporaryDir } from '../tempdir'
 import { type PreviewFile, type PreviewMetadata, type PreviewProvider } from '../types'
 import { pdfToImage } from '../utils/pdf'
-import { docToPdf } from '../utils/libreoffice'
+import { docToPdf, type DocToPdfOptions } from '../utils/libreoffice'
+import { readZipEntry } from '../utils/zip'
 
 // MS Office
 const DOCX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -59,16 +62,105 @@ const extensions: Record<string, string> = {
   [YAML_MIME_TYPE]: '.yaml'
 }
 
+// Thumbnails stored in zip based documents by the application that saved them
+const embeddedThumbnails: Record<string, string[]> = {
+  [DOCX_MIME_TYPE]: ['docProps/thumbnail.jpeg', 'docProps/thumbnail.png'],
+  [PPTX_MIME_TYPE]: ['docProps/thumbnail.jpeg', 'docProps/thumbnail.png'],
+  [XLSX_MIME_TYPE]: ['docProps/thumbnail.jpeg', 'docProps/thumbnail.png'],
+  [ODT_MIME_TYPE]: ['Thumbnails/thumbnail.png'],
+  [ODS_MIME_TYPE]: ['Thumbnails/thumbnail.png'],
+  [ODP_MIME_TYPE]: ['Thumbnails/thumbnail.png']
+}
+
+const MAX_EMBEDDED_THUMBNAIL_SIZE = 4 * 1024 * 1024
+
 function getFileExtension (contentType: string): string {
   const mimeType = contentType.split(';')[0].trim().toLowerCase()
   return extensions[mimeType] ?? ''
 }
 
+export interface DocProviderOptions extends DocToPdfOptions {
+  // maximum number of LibreOffice processes running at the same time
+  concurrency?: number
+  // use thumbnails stored inside of documents
+  embeddedThumbnails?: boolean
+  // maximum number of embedded thumbnails read and decoded at the same time
+  embeddedConcurrency?: number
+  // documents larger than this size in bytes are not converted
+  maxBlobSize?: number
+}
+
 export class DocProvider implements PreviewProvider {
+  readonly selfLimited = true
+  readonly maxBlobSize: number | undefined
+  private readonly limiter: RateLimiter
+  // Reading embedded thumbnails is much cheaper than conversion, but still takes storage requests,
+  // unzipping and decoding, so it has its own limit and does not wait for LibreOffice slots
+  private readonly embeddedLimiter: RateLimiter
+
   constructor (
     private readonly storage: StorageAdapter,
-    private readonly tempDir: TemporaryDir
-  ) {}
+    private readonly tempDir: TemporaryDir,
+    private readonly options: DocProviderOptions = {}
+  ) {
+    this.limiter = new RateLimiter(options.concurrency ?? 2)
+    this.embeddedLimiter = new RateLimiter(options.embeddedConcurrency ?? 4)
+    this.maxBlobSize = options.maxBlobSize
+  }
+
+  async embeddedThumbnail (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    contentType: string,
+    size: number
+  ): Promise<PreviewFile | undefined> {
+    const mimeType = contentType.split(';')[0].trim().toLowerCase()
+    const names = embeddedThumbnails[mimeType]
+    if (names === undefined || this.options.embeddedThumbnails === false) {
+      return undefined
+    }
+
+    return await this.embeddedLimiter.exec(() => this.readEmbeddedThumbnail(ctx, workspace, name, names, size))
+  }
+
+  private async readEmbeddedThumbnail (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    names: string[],
+    size: number
+  ): Promise<PreviewFile | undefined> {
+    try {
+      // only the zip directory and the thumbnail itself are read from the storage
+      const read = async (offset: number, length: number): Promise<Buffer> => {
+        const stream = await this.storage.partial(ctx, { uuid: workspace } as any, name, offset, length)
+        return await streamToBuffer(stream)
+      }
+      const entry = await ctx.with('embedded-thumbnail', {}, () =>
+        readZipEntry(read, size, names, { maxSize: MAX_EMBEDDED_THUMBNAIL_SIZE })
+      )
+      if (entry === undefined) {
+        return undefined
+      }
+
+      // decoded as a whole, so a thumbnail with a valid header but corrupted data is not used
+      const dimensions = await decodeImageSize(entry.data)
+      if (dimensions === undefined) {
+        return undefined
+      }
+
+      const png = entry.name.toLowerCase().endsWith('.png')
+      const filePath = this.tempDir.tmpFile() + (png ? '.png' : '.jpeg')
+      await writeFile(filePath, entry.data)
+
+      return { mimeType: png ? 'image/png' : 'image/jpeg', filePath, ...dimensions }
+    } catch (err: any) {
+      // not critical, the document will be converted instead
+      ctx.warn('failed to read embedded thumbnail', { workspace, name, error: err.message })
+      return undefined
+    }
+  }
 
   supports (contentType: string): boolean {
     const mimeType = contentType.split(';')[0].trim().toLowerCase()
@@ -76,6 +168,16 @@ export class DocProvider implements PreviewProvider {
   }
 
   async image (ctx: MeasureContext, workspace: WorkspaceUuid, name: string, contentType: string): Promise<PreviewFile> {
+    // The whole pipeline runs under the limiter, so queued documents are neither downloaded nor converted
+    return await this.limiter.exec(() => this.doImage(ctx, workspace, name, contentType))
+  }
+
+  private async doImage (
+    ctx: MeasureContext,
+    workspace: WorkspaceUuid,
+    name: string,
+    contentType: string
+  ): Promise<PreviewFile> {
     const tmpFile = this.tempDir.tmpFile()
     const docFile = tmpFile + getFileExtension(contentType)
     let pdfFile = tmpFile + '.pdf'
@@ -88,7 +190,7 @@ export class DocProvider implements PreviewProvider {
       })
 
       pdfFile = await ctx.with('doc-to-pdf', {}, (ctx) => {
-        return docToPdf(ctx, docFile)
+        return docToPdf(ctx, docFile, { timeoutMs: this.options.timeoutMs, firstPageOnly: this.options.firstPageOnly })
       })
 
       pngFile = await ctx.with('pdf-to-png', {}, (ctx) => {
