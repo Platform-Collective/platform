@@ -628,6 +628,8 @@
 
   .tooltip {
     position: fixed;
+    // A text is there to be read: the pointer and the wheel belong to the content it covers.
+    pointer-events: none;
     padding: 0.5rem;
     text-align: center;
     font-size: 0.75rem;
