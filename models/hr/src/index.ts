@@ -13,12 +13,13 @@
 // limitations under the License.
 //
 
-import { type Contact, type Employee } from '@hcengineering/contact'
+import { type AvatarInfo, type AvatarType, type Contact, type Employee } from '@hcengineering/contact'
 import {
   AccountRole,
   DOMAIN_MODEL,
   IndexKind,
   type Arr,
+  type Blob,
   type Class,
   type Domain,
   type Markup,
@@ -91,7 +92,11 @@ export class TDepartment extends TDoc implements Department {
   @Prop(Collection(chunter.class.ChatMessage), chunter.string.Comments)
   comments?: number
 
-  avatar?: string | null
+  avatar?: Ref<Blob> | null
+
+  avatarType?: AvatarType
+
+  avatarProps?: AvatarInfo['avatarProps']
 
   @Prop(TypeRef(contact.mixin.Employee), hr.string.TeamLead)
   teamLead!: Ref<Employee> | null

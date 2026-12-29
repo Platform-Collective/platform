@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import contact, { Employee } from '@hcengineering/contact'
+  import contact, { AvatarType, Employee } from '@hcengineering/contact'
   import { Avatar, EmployeePresenter, UsersPopup } from '@hcengineering/contact-resources'
   import { Ref, WithLookup } from '@hcengineering/core'
   import { Department, Staff } from '@hcengineering/hr'
@@ -117,7 +117,17 @@
       <div class="mr-2">
         <Button icon={IconAdd} kind={'list'} on:click={createChild} />
       </div>
-      <Avatar size={'medium'} person={value} icon={hr.icon.Department} name={value.name} />
+      <!-- Without an avatar type the image provider is used, as it was before the avatar fields existed. -->
+      <Avatar
+        size={'medium'}
+        person={{
+          avatarType: value.avatarType ?? AvatarType.IMAGE,
+          avatar: value.avatar,
+          avatarProps: value.avatarProps
+        }}
+        icon={hr.icon.Department}
+        name={value.name}
+      />
       <div class="flex-row ml-2 mr-4">
         <div class="fs-title">
           {value.name}

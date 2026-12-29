@@ -76,7 +76,7 @@
         bind:loading
         viewletQuery={{ _id: hr.viewlet.TableMember }}
       />
-      <ViewletSettingButton kind={'ghost'} bind:viewlet bind:viewOptions />
+      <ViewletSettingButton kind={'tertiary'} bind:viewlet bind:viewOptions />
       <Button id={hr.string.AddEmployee} icon={IconAdd} kind={'ghost'} on:click={add} />
     </div>
   </svelte:fragment>
