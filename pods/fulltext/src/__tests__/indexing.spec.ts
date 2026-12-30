@@ -80,6 +80,11 @@ class TestQueue {
   }
 
   async startIndexer (): Promise<void> {
+    const createConsumer = this.queue.createConsumer.bind(this.queue)
+    // Each test owns fresh topics. Consume writes published before the consumer joins.
+    this.queue.createConsumer = (ctx, topic, groupId, onMessage, options) =>
+      createConsumer(ctx, topic, groupId, onMessage, { ...options, fromBegining: true })
+
     this.mgr = new TestWorkspaceManager(this.ctx, model, {
       queue: this.queue,
       accountsUrl: 'http://localhost:3003',
