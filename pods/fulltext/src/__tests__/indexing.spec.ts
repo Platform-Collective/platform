@@ -76,6 +76,14 @@ class TestQueue {
   constructor (readonly ctx: MeasureContext) {}
   async start (): Promise<void> {
     await this.queue.createTopics(1)
+    await this.startIndexer()
+  }
+
+  async startIndexer (): Promise<void> {
+    const createConsumer = this.queue.createConsumer.bind(this.queue)
+    // Each test owns fresh topics. Consume writes published before the consumer joins.
+    this.queue.createConsumer = (ctx, topic, groupId, onMessage, options) =>
+      createConsumer(ctx, topic, groupId, onMessage, { ...options, fromBegining: true })
 
     this.mgr = new TestWorkspaceManager(this.ctx, model, {
       queue: this.queue,
@@ -99,8 +107,15 @@ class TestQueue {
   }
 
   async close (): Promise<void> {
-    await this.mgr.shutdown(true)
-    await this.queue.shutdown()
+    try {
+      if (this.mgr === undefined) {
+        await this.queue.deleteTopics()
+      } else {
+        await this.mgr.shutdown(true)
+      }
+    } finally {
+      await this.queue.shutdown()
+    }
   }
 
   async expectIndexingDoc (pattern: string, op: () => Promise<void>, timeoutMs: number = 10000): Promise<void> {
@@ -154,7 +169,7 @@ describe('full-text-indexing', () => {
 
   it('check-full-pipeline', async () => {
     const queue = new TestQueue(toolCtx)
-    await queue.start()
+    await queue.queue.createTopics(1)
     const { pipeline, wsIds } = await preparePipeline(toolCtx, queue.queue)
 
     try {
@@ -170,6 +185,8 @@ describe('full-text-indexing', () => {
           title: 'first doc',
           description: dataId
         })
+        // Exercise the case where the first write arrives before the consumer starts.
+        await queue.startIndexer()
       })
 
       const newData = generateId()
@@ -179,8 +196,11 @@ describe('full-text-indexing', () => {
         })
       })
     } finally {
-      await queue.close()
-      await pipeline.close()
+      try {
+        await queue.close()
+      } finally {
+        await pipeline.close()
+      }
     }
   })
   it('test-reindex', async () => {
