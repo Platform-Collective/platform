@@ -35,13 +35,14 @@ export class MigrateClientImpl implements MigrationClient {
   readonly ctx: MeasureContext
   constructor (
     readonly pipeline: Pipeline,
-    readonly hierarchy: Hierarchy,
-    readonly model: ModelDb,
+    public hierarchy: Hierarchy,
+    public model: ModelDb,
     readonly logger: ModelLogger,
     readonly storageAdapter: StorageAdapter,
     readonly accountClient: AccountClient,
     readonly wsIds: WorkspaceIds,
     readonly queue: PlatformQueueProducer<QueueWorkspaceMessage>,
+    private readonly loadModel: () => Promise<{ hierarchy: Hierarchy, modelDb: ModelDb }>,
     ctx?: MeasureContext
   ) {
     if (this.pipeline.context.lowLevelStorage === undefined) {
@@ -52,6 +53,12 @@ export class MigrateClientImpl implements MigrationClient {
   }
 
   migrateState = new Map<string, Set<string>>()
+
+  async reloadModel (): Promise<void> {
+    const { hierarchy, modelDb } = await this.loadModel()
+    this.hierarchy = hierarchy
+    this.model = modelDb
+  }
 
   async find<T extends Doc> (
     domain: Domain,

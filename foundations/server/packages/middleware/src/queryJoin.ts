@@ -128,7 +128,10 @@ export class QueryJoinMiddleware extends BaseMiddleware implements Middleware {
     query: DocumentQuery<T>,
     options?: ServerFindOptions<T>
   ): Promise<FindResult<T>> {
-    if (getDatabaseReadControl() !== undefined) return this.provideFindAll(ctx, _class, query, options)
+    // Authorization and controlled reads must observe committed storage.
+    if (getDatabaseReadControl() !== undefined || options?.prefix === 'security') {
+      return this.provideFindAll(ctx, _class, query, options)
+    }
     const opt = { ...options }
     delete opt.ctx
     return this.joiner.query(

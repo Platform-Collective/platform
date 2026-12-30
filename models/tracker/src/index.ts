@@ -42,6 +42,7 @@ import {
   TDependencyShiftedNotification,
   TDependencyShiftRequest,
   TIssue,
+  TIssueIdentifierAlias,
   TIssueTimer,
   TIssueRelation,
   TIssueStatus,
@@ -511,6 +512,7 @@ export function createModel (builder: Builder): void {
     TProject,
     TComponent,
     TIssue,
+    TIssueIdentifierAlias,
     TIssueTimer,
     TIssueRelation,
     TIssueTemplate,
@@ -527,6 +529,10 @@ export function createModel (builder: Builder): void {
     TDependencyShiftedNotification,
     TDependencyShiftRequest
   )
+
+  builder.mixin(tracker.class.IssueIdentifierAlias, core.class.Class, core.mixin.TxAccessLevel, {
+    serverOnly: true
+  })
 
   builder.mixin(tracker.class.Project, core.class.Class, activity.mixin.ActivityDoc, {})
   builder.mixin(tracker.class.Issue, core.class.Class, activity.mixin.ActivityDoc, {})
