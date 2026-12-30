@@ -16,6 +16,9 @@
 import { Class, CollaborativeDoc, Doc, Ref } from '@hcengineering/core'
 
 /** @public */
+export const COLLABORATOR_SESSION_EXPIRED = { code: 4401, reason: 'session-expired' } as const
+
+/** @public */
 export function encodeDocumentId (workspaceId: string, documentId: CollaborativeDoc): string {
   const { objectClass, objectId, objectAttr } = documentId
   return [workspaceId, objectClass, objectId, objectAttr].join('|')

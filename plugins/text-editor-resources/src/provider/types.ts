@@ -13,11 +13,13 @@
 // limitations under the License.
 //
 
+import { type Readable } from 'svelte/store'
 import { type Awareness } from 'y-protocols/awareness'
 
 export interface Provider {
   loaded: Promise<void>
   awareness: Awareness | null
+  editingReady?: Readable<boolean>
 
   destroy: () => void | Promise<void>
 }

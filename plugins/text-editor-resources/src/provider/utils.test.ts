@@ -3,6 +3,9 @@ import { createRemoteProvider } from './utils'
 const baseDestroy = jest.fn()
 let lastConfig: any
 
+jest.mock('@hcengineering/ui', () => ({ navigate: jest.fn() }))
+jest.mock('@hcengineering/workbench', () => ({ logOut: jest.fn(async () => {}) }))
+
 jest.mock('@hcengineering/core', () => ({
   generateId: () => 'guid-1'
 }))
@@ -43,10 +46,10 @@ jest.mock('@hcengineering/platform', () => {
   }
 })
 
-jest.mock('@hcengineering/collaborator-client', () => {
-  const encodeDocumentId = jest.fn()
-  return { encodeDocumentId }
-})
+jest.mock('@hcengineering/collaborator-client', () => ({
+  ...jest.requireActual('@hcengineering/collaborator-client'),
+  encodeDocumentId: jest.fn()
+}))
 
 jest.mock('../plugin', () => ({
   __esModule: true,
@@ -70,6 +73,8 @@ jest.mock('./hocuspocus', () => ({
 
 describe('createRemoteProvider reconnect grace behavior', () => {
   const RECONNECT_GRACE_MS = 5000
+  const { navigate } = jest.requireMock('@hcengineering/ui')
+  const { logOut } = jest.requireMock('@hcengineering/workbench')
   const platformMock = jest.requireMock('@hcengineering/platform')
   const collaboratorClientMock = jest.requireMock('@hcengineering/collaborator-client')
 
@@ -151,5 +156,36 @@ describe('createRemoteProvider reconnect grace behavior', () => {
     expect(platformMock.setPlatformStatus).not.toHaveBeenCalled()
 
     errorSpy.mockRestore()
+  })
+
+  it('logs out after a session-expiry close and cancels pending reconnect feedback', async () => {
+    createRemoteProvider({} as any, 'doc-1' as any, null)
+
+    lastConfig.onClose({ event: { code: 1006 } })
+    lastConfig.onClose({ event: { code: 4401, reason: 'session-expired' } })
+    await jest.advanceTimersByTimeAsync(RECONNECT_GRACE_MS)
+
+    expect(logOut).toHaveBeenCalledTimes(1)
+    expect(navigate).toHaveBeenCalledWith({ path: ['login'] })
+    expect(platformMock.setPlatformStatus).not.toHaveBeenCalled()
+  })
+
+  it('logs out when an expired token is rejected during reconnect', async () => {
+    createRemoteProvider({} as any, 'doc-1' as any, null)
+
+    lastConfig.onAuthenticationFailed?.({ reason: 'session-expired' })
+    await jest.advanceTimersByTimeAsync(0)
+
+    expect(logOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores expiry notifications from a previous login', async () => {
+    createRemoteProvider({} as any, 'doc-1' as any, null)
+
+    platformMock.getMetadata.mockReturnValue('another-token')
+    lastConfig.onClose({ event: { code: 4401, reason: 'session-expired' } })
+    await jest.advanceTimersByTimeAsync(0)
+
+    expect(logOut).not.toHaveBeenCalled()
   })
 })

@@ -23,7 +23,7 @@ import (
 
 // Token represents Claims for the platform token
 type Token struct {
-	jwt.MapClaims
+	jwt.RegisteredClaims
 	Account   string         `json:"account"`
 	Workspace string         `json:"workspace,omitempty"`
 	Extra     map[string]any `json:"extra,omitempty"`
@@ -41,7 +41,7 @@ func NewToken(serverSecret, workspace, service string) (string, error) {
 	return res.Encode(serverSecret)
 }
 
-// Encode signes a token object and converts it to string
+// Encode signs a token object and converts it to string
 func (t *Token) Encode(serverSecret string) (string, error) {
 	var token = jwt.NewWithClaims(jwt.SigningMethodHS256, t)
 	var tokenString, err = token.SignedString([]byte(serverSecret))

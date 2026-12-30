@@ -13,14 +13,37 @@
 // limitations under the License.
 //
 
-import { decodeDocumentId } from '@hcengineering/collaborator-client'
+import { COLLABORATOR_SESSION_EXPIRED, decodeDocumentId } from '@hcengineering/collaborator-client'
 import { MeasureContext } from '@hcengineering/core'
-import { decodeToken } from '@hcengineering/server-token'
+import { TokenError, decodeToken, isTokenExpired, type Token } from '@hcengineering/server-token'
 import { Extension, onAuthenticatePayload } from '@hocuspocus/server'
 import { isReadOnlyOrGuest } from '@hcengineering/account'
 
-import { Context, buildContext } from '../context'
+import { Context, buildContext, type SocketContext } from '../context'
 import { getWorkspaceIds } from '../utils'
+
+function getSessionDeadline (token: Token): number | undefined {
+  if (token.extra?.authMethod !== 'oidc' || token.exp === undefined || !Number.isFinite(token.exp)) return undefined
+  return token.exp * 1000
+}
+
+function sessionExpiredError (): Error {
+  return Object.assign(new Error('Session expired'), { reason: COLLABORATOR_SESSION_EXPIRED.reason })
+}
+
+function decodeAuthenticationToken (raw: string): Token {
+  try {
+    return decodeToken(raw)
+  } catch (err) {
+    // jwt-simple reports expiry after verifying the signature. Read the verified
+    // payload to distinguish a bounded login from other expired credentials.
+    if (err instanceof TokenError && err.message === 'Token expired') {
+      const token = decodeToken(raw, false)
+      if (getSessionDeadline(token) !== undefined) throw sessionExpiredError()
+    }
+    throw err
+  }
+}
 
 export interface AuthenticationConfiguration {
   ctx: MeasureContext
@@ -41,7 +64,7 @@ export class AuthenticationExtension implements Extension {
       'authenticate',
       {},
       async () => {
-        const token = decodeToken(data.token)
+        const token = decodeAuthenticationToken(data.token)
         const readonly = isReadOnlyOrGuest(token.account, token.extra)
 
         ctx.info('authenticate', {
@@ -63,7 +86,14 @@ export class AuthenticationExtension implements Extension {
           throw new Error('documentName must include workspace id')
         }
 
-        return buildContext(data, ids)
+        const deadline = getSessionDeadline(token)
+        if (deadline !== undefined) {
+          if (isTokenExpired(token)) throw sessionExpiredError()
+          const context = data.context as SocketContext
+          context.setSessionDeadline(deadline)
+        }
+
+        return buildContext(data, ids, token)
       },
       { workspaceId }
     )

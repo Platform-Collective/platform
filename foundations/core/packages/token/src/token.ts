@@ -160,7 +160,9 @@ export function decodeTokenVerbose (ctx: MeasureContext, token: string): Token {
 
 /**
  * Checks whether a token has passed its `exp` (seconds since epoch) deadline.
- * `decodeToken` only verifies the signature — expiry must be checked separately.
+ * With verification enabled, `decodeToken` verifies the signature and checks
+ * `exp` and `nbf`. Use this helper after decoding without verification or
+ * when comparing against a specific millisecond timestamp.
  * @public
  */
 export function isTokenExpired (token: Token, now: number = Date.now()): boolean {

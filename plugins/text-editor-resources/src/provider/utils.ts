@@ -14,14 +14,16 @@
 //
 
 import { type Blob, type CollaborativeDoc, type Ref, generateId } from '@hcengineering/core'
-import { encodeDocumentId } from '@hcengineering/collaborator-client'
+import { COLLABORATOR_SESSION_EXPIRED, encodeDocumentId } from '@hcengineering/collaborator-client'
 import { OK, Severity, Status, getMetadata, setPlatformStatus } from '@hcengineering/platform'
 import presentation from '@hcengineering/presentation'
+import { readonly, writable } from 'svelte/store'
 import { Doc as Ydoc } from 'yjs'
 
 import plugin from '../plugin'
 
 import { HocuspocusCollabProvider } from './hocuspocus'
+import { endCollaborationSession } from './session'
 import { type Provider } from './types'
 
 /** After idle/tab sleep the WS often closes with 1006; Hocuspocus reconnects. Defer user-visible errors. */
@@ -38,6 +40,8 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
 
   const documentId = getDocumentId(doc)
 
+  const editingReady = writable(false)
+  let expired = false
   let reconnectGraceTimeout: ReturnType<typeof setTimeout> | undefined
 
   const clearReconnectGrace = (): void => {
@@ -57,12 +61,28 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
       clearReconnectGrace()
       void setPlatformStatus(OK)
     },
-    onClose: (data) => {
-      if (data.event.code === 1006) {
+    onSynced: ({ state }) => {
+      editingReady.set(state && !expired)
+    },
+    onAuthenticationFailed: ({ reason }) => {
+      editingReady.set(false)
+      if (reason === COLLABORATOR_SESSION_EXPIRED.reason) {
+        expired = true
+        clearReconnectGrace()
+        endCollaborationSession(token)
+      }
+    },
+    onClose: ({ event }) => {
+      editingReady.set(false)
+      if (event.code === COLLABORATOR_SESSION_EXPIRED.code && event.reason === COLLABORATOR_SESSION_EXPIRED.reason) {
+        expired = true
+        clearReconnectGrace()
+        endCollaborationSession(token)
+      } else if (event.code === 1006) {
         if (reconnectGraceTimeout === undefined) {
           reconnectGraceTimeout = setTimeout(() => {
             reconnectGraceTimeout = undefined
-            console.error('Failed to connect to collaborator', data.event)
+            console.error('Failed to connect to collaborator', event)
             const status = new Status(Severity.ERROR, plugin.string.CannotConnectToCollaborationService, {})
             void setPlatformStatus(status)
           }, COLLABORATOR_RECONNECT_GRACE_MS)
@@ -73,11 +93,12 @@ export function createRemoteProvider (ydoc: Ydoc, doc: CollaborativeDoc, content
 
   const baseDestroy = provider.destroy.bind(provider)
   provider.destroy = (): void => {
+    editingReady.set(false)
     clearReconnectGrace()
     baseDestroy()
   }
 
-  return provider
+  return Object.assign(provider, { editingReady: readonly(editingReady) })
 }
 
 export const createTiptapCollaborationData = (

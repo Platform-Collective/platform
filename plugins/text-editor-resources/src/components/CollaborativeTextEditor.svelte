@@ -53,9 +53,11 @@
     ThrottledCaller
   } from '@hcengineering/ui'
   import view from '@hcengineering/view'
-  import { Editor, FocusPosition, mergeAttributes } from '@tiptap/core'
+  import { Editor, Extension, FocusPosition, mergeAttributes } from '@tiptap/core'
   import { isChangeOrigin } from '@tiptap/extension-collaboration'
+  import { Plugin } from '@tiptap/pm/state'
   import { createEventDispatcher, getContext, onDestroy, onMount } from 'svelte'
+  import { readable } from 'svelte/store'
   import { Doc as YDoc } from 'yjs'
 
   import textEditor, {
@@ -128,6 +130,7 @@
   const contextProvider = getContext<Provider>(CollaborationIds.Provider)
 
   const provider = contextProvider ?? createRemoteProvider(ydoc, collaborativeDoc, content)
+  const editingReady = provider.editingReady ?? readable(true)
 
   let contentError = false
   let synced = false
@@ -145,6 +148,7 @@
     !readonly &&
     !contentError &&
     synced &&
+    $editingReady &&
     editorReady &&
     (hasAccountRole(account, AccountRole.User) || canEditAsGuestCreator)
 
@@ -416,7 +420,7 @@
           themeStore
         },
         collaboration: {
-          collaboration: { document: ydoc, field },
+          collaboration: { document: ydoc, field, isEditingReady: () => $editingReady },
           collaborationCursor: {
             provider,
             user,
@@ -435,13 +439,22 @@
       kitOptions
     )
 
-    // Create editor immediately with cached content
-    // BUT keep it read-only until remote sync completes
-    // This prevents stale cached content from overwriting newer server content
+    const connectionGuard = Extension.create({
+      name: 'connectionGuard',
+      addProseMirrorPlugins() {
+        return [
+          new Plugin({
+            filterTransaction: (transaction): boolean =>
+              $editingReady || !transaction.docChanged || isChangeOrigin(transaction)
+          })
+        ]
+      }
+    })
+
     editor = new Editor({
-      extensions: [kit],
+      extensions: [kit, connectionGuard],
       element,
-      editable: !readonly,
+      editable: false,
       editorProps: {
         attributes: mergeAttributes(defaultEditorAttributes, editorAttributes, {
           class: 'flex-grow',

@@ -14,6 +14,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
+import { COLLABORATOR_SESSION_EXPIRED } from '@hcengineering/collaborator-client'
 import { MeasureContext, generateId, metricsAggregate } from '@hcengineering/core'
 import type { StorageAdapter } from '@hcengineering/server-core'
 import { Token, TokenError, decodeToken } from '@hcengineering/server-token'
@@ -25,7 +26,7 @@ import { IncomingMessage, createServer } from 'http'
 import { WebSocket, WebSocketServer } from 'ws'
 
 import { Config } from './config'
-import { Context } from './context'
+import type { Context, SocketContext } from './context'
 import { AuthenticationExtension } from './extensions/authentication'
 import { StorageExtension } from './extensions/storage'
 import { simpleClientFactory } from './platform'
@@ -33,6 +34,44 @@ import { RpcErrorResponse, RpcRequest, RpcResponse, methods } from './rpc'
 import { PlatformStorageAdapter } from './storage/platform'
 import { MarkupTransformer } from './transformers/markup'
 import { getWorkspaceIds } from './utils'
+
+// Recheck long deadlines periodically so wall clock adjustments are observed.
+const SESSION_DEADLINE_CHECK_INTERVAL_MS = 30_000
+
+function createSocketContext (socket: WebSocket): SocketContext {
+  let deadline = Infinity
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const clearDeadline = (): void => {
+    if (timer !== undefined) clearTimeout(timer)
+    timer = undefined
+  }
+
+  const checkDeadline = (): void => {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) {
+      // Ignore application messages while the WebSocket close handshake runs.
+      socket.removeAllListeners('message')
+      socket.close(COLLABORATOR_SESSION_EXPIRED.code, COLLABORATOR_SESSION_EXPIRED.reason)
+    } else {
+      timer = setTimeout(checkDeadline, Math.min(remaining, SESSION_DEADLINE_CHECK_INTERVAL_MS))
+      timer.unref()
+    }
+  }
+
+  socket.once('close', clearDeadline)
+
+  return {
+    connectionId: generateId(),
+    setSessionDeadline: (next) => {
+      // Hocuspocus can authenticate more than one document on the same socket.
+      if (next >= deadline || socket.readyState !== WebSocket.OPEN) return
+      deadline = next
+      clearDeadline()
+      checkDeadline()
+    }
+  }
+}
 
 /**
  * @public
@@ -213,8 +252,7 @@ export async function start (ctx: MeasureContext, config: Config, storageAdapter
   })
 
   wss.on('connection', (incoming: WebSocket, request: IncomingMessage) => {
-    const context: Partial<Context> = { connectionId: generateId() }
-    hocuspocus.handleConnection(incoming, request, context)
+    hocuspocus.handleConnection(incoming, request, createSocketContext(incoming))
   })
 
   const server = createServer(app)

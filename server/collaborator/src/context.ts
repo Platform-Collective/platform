@@ -14,7 +14,7 @@
 //
 
 import { Blob, Ref, generateId, type AccountUuid, type WorkspaceIds } from '@hcengineering/core'
-import { decodeToken } from '@hcengineering/server-token'
+import type { Token } from '@hcengineering/server-token'
 import { onAuthenticatePayload } from '@hocuspocus/server'
 import { ClientFactory, simpleClientFactory } from './platform'
 
@@ -27,6 +27,11 @@ export interface Context {
   content?: Ref<Blob>
 }
 
+export interface SocketContext {
+  connectionId: string
+  setSessionDeadline: (deadline: number) => void
+}
+
 interface WithContext {
   context: any
 }
@@ -35,19 +40,18 @@ export type withContext<T extends WithContext> = Omit<T, 'context'> & {
   context: Context
 }
 
-export function buildContext (data: onAuthenticatePayload, wsIds: WorkspaceIds): Context {
+export function buildContext (data: onAuthenticatePayload, wsIds: WorkspaceIds, token: Token): Context {
   const context = data.context as Partial<Context>
 
   const connectionId = context.connectionId ?? generateId()
-  const decodedToken = decodeToken(data.token)
 
   const content = (data.requestParameters.get('content') as Ref<Blob>) ?? undefined
 
   return {
-    account: decodedToken.account,
+    account: token.account,
     connectionId,
     wsIds,
-    clientFactory: simpleClientFactory(decodedToken),
+    clientFactory: simpleClientFactory(token),
     content
   }
 }
