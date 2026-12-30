@@ -81,6 +81,32 @@ it.each(['A-1', 'B-7'])('decodes archived saved panel identifiers for %s', async
   expect(findOne.mock.calls.every((call) => call[2].showArchived === true)).toBe(true)
 })
 
+it('offers the visible source project when the moved issue cannot be opened', async () => {
+  const project = { _id: 'project-a', name: 'Source project' }
+  findOne
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce({ issue: issue._id })
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(project)
+  const loc = { path: ['workbench', 'workspace', 'tracker', 'A-1'] }
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    expect(await generateIssueLocation(loc, 'A-1')).toBeUndefined()
+    expect(denied.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { id: 'A-1' },
+        link: expect.objectContaining({
+          params: { project: project.name },
+          location: { path: ['workbench', 'workspace', 'tracker', project._id, 'issues'] }
+        })
+      })
+    )
+    expect(findOne).toHaveBeenLastCalledWith(tracker.class.Project, { identifier: 'A' })
+  } finally {
+    log.mockRestore()
+  }
+})
+
 it('leaves object ID panel fragments on the existing path', async () => {
   expect(await getIssueIdByIdentifier('object-id')).toBeUndefined()
   expect(findOne).not.toHaveBeenCalled()
