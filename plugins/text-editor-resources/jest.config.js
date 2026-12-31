@@ -6,5 +6,5 @@ module.exports = {
     '^.+\\.ts$': 'ts-jest',
     '^.+\\.(svelte|js)$': '<rootDir>/test/svelte-transformer.cjs'
   },
-  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
+  transformIgnorePatterns: ['/node_modules/(?!\\.pnpm/|(?:svelte|zeed-dom|lowlight|devlop)/)']
 }

@@ -14,7 +14,7 @@
 //
 
 import { type CommandProps } from '@tiptap/core'
-import Collaboration from '@tiptap/extension-collaboration'
+import Collaboration, { type CollaborationOptions } from '@tiptap/extension-collaboration'
 import { type Node } from '@tiptap/pm/model'
 import { Selection } from '@tiptap/pm/state'
 import { type EditorView } from '@tiptap/pm/view'
@@ -49,8 +49,14 @@ export function revealChange (view: EditorView, before: Node): void {
 
 // y-prosemirror restores the selection captured before the undo/redo, so a change made
 // outside the viewport stays invisible. Move the cursor to the changed place instead.
-function withRevealChange (command: () => (props: CommandProps) => boolean): (props: CommandProps) => boolean {
+function withRevealChange (
+  command: () => (props: CommandProps) => boolean,
+  isEditingReady: (() => boolean) | undefined
+): (props: CommandProps) => boolean {
   return (props) => {
+    // Yjs changes the document before ProseMirror can filter the resulting transaction.
+    if (isEditingReady?.() === false) return false
+
     const { view, dispatch } = props
     if (dispatch === undefined) return command()(props)
 
@@ -65,7 +71,7 @@ function withRevealChange (command: () => (props: CommandProps) => boolean): (pr
   }
 }
 
-export const CollaborationExtension = Collaboration.extend({
+export const CollaborationExtension = Collaboration.extend<CollaborationOptions & { isEditingReady?: () => boolean }>({
   addCommands () {
     const parent = this.parent?.()
     if (parent === undefined) return {}
@@ -75,8 +81,8 @@ export const CollaborationExtension = Collaboration.extend({
 
     return {
       ...parent,
-      undo: () => withRevealChange(undo),
-      redo: () => withRevealChange(redo)
+      undo: () => withRevealChange(undo, this.options.isEditingReady),
+      redo: () => withRevealChange(redo, this.options.isEditingReady)
     }
   }
 })
