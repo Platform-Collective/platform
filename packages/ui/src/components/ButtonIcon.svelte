@@ -13,7 +13,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Asset } from '@hcengineering/platform'
+  import type { Asset, IntlString } from '@hcengineering/platform'
   import { AnySvelteComponent, IconSize, LabelAndProps } from '../types'
   import { ComponentType } from 'svelte'
   import ButtonBase from './ButtonBase.svelte'
@@ -30,6 +30,7 @@
   export let loading: boolean = false
   export let inheritColor: boolean = false
   export let tooltip: LabelAndProps | undefined = undefined
+  export let ariaLabel: IntlString | undefined = undefined
   export let focusIndex = -1
   export let id: string | undefined = undefined
   export let dataId: string | undefined = undefined
@@ -55,6 +56,7 @@
   {hasMenu}
   {noPrint}
   {tooltip}
+  {ariaLabel}
   {focusIndex}
   {id}
   {dataId}

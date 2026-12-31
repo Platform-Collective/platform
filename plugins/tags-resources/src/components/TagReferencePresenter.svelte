@@ -40,7 +40,7 @@
     <button
       class="link-container"
       use:resizeObserver={(element) => {
-        realWidth = element.clientWidth
+        realWidth = element.getBoundingClientRect().width
       }}
     >
       <div class="color" style:background-color={color.color} />
@@ -51,7 +51,7 @@
       class="listitems-container"
       style:padding-right={isEditable ? '0' : '0.5rem'}
       use:resizeObserver={(element) => {
-        realWidth = element.clientWidth
+        realWidth = element.getBoundingClientRect().width
       }}
     >
       <div class="color" style:background-color={color.color} />

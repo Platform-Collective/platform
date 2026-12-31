@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 export interface Config {
   Port: number
   Secret: string
@@ -26,7 +28,7 @@ const parseNumber = (str: string | undefined): number | undefined => (str !== un
 const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseNumber(process.env.PORT) ?? 4009,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     AccountsUrl: process.env.ACCOUNTS_URL,
     ServiceID: process.env.SERVICE_ID,
     DbURL: process.env.DB_URL

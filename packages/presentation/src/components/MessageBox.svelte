@@ -13,8 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { translate, type IntlString } from '@hcengineering/platform'
-  import { Button, FocusHandler, Label, createFocusManager } from '@hcengineering/ui'
+  import { Analytics } from '@hcengineering/analytics'
+  import { translate, unknownError, type IntlString, type Status as ActionStatus } from '@hcengineering/platform'
+  import { Button, FocusHandler, Label, Status, createFocusManager } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation, { HTMLViewer } from '..'
 
@@ -31,8 +32,25 @@
 
   const dispatch = createEventDispatcher()
   let processing = false
+  let actionError: ActionStatus | undefined
 
   const manager = createFocusManager()
+
+  async function submit(): Promise<void> {
+    if (processing) return
+    processing = true
+    actionError = undefined
+    try {
+      await action?.()
+    } catch (err) {
+      actionError = unknownError(err)
+      Analytics.handleError(err instanceof Error ? err : new Error(String(err)))
+      return
+    } finally {
+      processing = false
+    }
+    dispatch('close', true)
+  }
 
   function onKeyDown(ev: KeyboardEvent): void {
     if (ev.key === 'Escape') {
@@ -64,6 +82,11 @@
       <Label label={message} {params} />
     {/if}
   </div>
+  {#if actionError !== undefined}
+    <div role="alert" class="mb-4">
+      <Status status={actionError} overflow={false} />
+    </div>
+  {/if}
   <div class="footer">
     <Button
       focus={!dangerous}
@@ -72,18 +95,7 @@
       size={'large'}
       kind={dangerous ? 'dangerous' : 'primary'}
       loading={processing}
-      on:click={() => {
-        processing = true
-        if (action !== undefined) {
-          void action().then(() => {
-            processing = false
-            dispatch('close', true)
-          })
-        } else {
-          dispatch('close', true)
-          processing = false
-        }
-      }}
+      on:click={submit}
     />
     {#if canSubmit}
       <Button

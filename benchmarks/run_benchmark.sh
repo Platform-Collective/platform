@@ -29,7 +29,7 @@ NGINX_PORT=8092
 
 # Common environment variables (from dev/docker-compose.yaml)
 ENV_ARGS=(
-  -e SERVER_SECRET=secret
+  -e SERVER_SECRET=dev-only-token-secret-change-before-deployment
   -e ACCOUNTS_URL=http://huly.local:3000
   -e UPLOAD_URL=/files
   -e "FILES_URL=http://huly.local:4030/blob/:workspace/:blobId/:filename"

@@ -4,7 +4,7 @@ export DB_URL=mongodb://localhost:27017
 
 # "DB_URL": "postgresql://postgres:example@localhost:5432",
 export STORAGE_CONFIG="minio|localhost?accessKey=minioadmin&secretKey=minioadmin"
-export SERVER_SECRET=secret
+export SERVER_SECRET=dev-only-token-secret-change-before-deployment
 export REKONI_URL=http://localhost:4004
 export MODEL_JSON=./bundle/model.json
 export ELASTIC_INDEX_NAME=local_storage_index

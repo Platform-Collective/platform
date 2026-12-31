@@ -66,8 +66,8 @@ const SECOND = 1000
 const pingTimeout = 10 * SECOND
 const hangTimeout = 5 * 60 * SECOND
 const dialTimeout = 30 * SECOND
-// After visibilitychange -> visible we probe with short timeout.
-const visibilityProbeTimeout = 1 * SECOND
+// Upper bound for the delay applied to requests when the rate limit budget is low.
+const maxSlowDownMs = 500
 // Jitter window for reconnect resend storm.
 const reconnectJitterMs = 300
 // Throttle window for noisy diagnostics logs in hot paths.
@@ -139,6 +139,7 @@ class Connection implements ClientConnection {
   private account: Account | undefined
 
   private visibilityHandler?: () => void
+  private visibilityProbe?: ReturnType<typeof setTimeout>
   private lastReconnectAt: number = 0
   private lastVisibilityLogAt: number = 0
 
@@ -188,8 +189,9 @@ class Connection implements ClientConnection {
   private installVisibilityHandler (): void {
     if (typeof document === 'undefined') return
     this.visibilityHandler = () => {
-      if (this.closed) return
-      if (document.visibilityState !== 'visible') return
+      clearTimeout(this.visibilityProbe)
+      this.visibilityProbe = undefined
+      if (this.closed || document.visibilityState !== 'visible' || !this.isConnected() || this.upgrading) return
       const sinceLastPong = platformNow() - this.pingResponse
       const pendingCount = this.requests.size
       const readyState = this.websocket?.readyState
@@ -204,36 +206,23 @@ class Connection implements ClientConnection {
           workspace: this.workspace
         })
       }
-      // If socket dead / not ready - force reconnect immediately.
-      if (this.websocket === null || readyState !== ClientSocketReadyState.OPEN || !this.helloReceived) {
-        console.log('[conn] visibility -> force reconnect (socket not ready)')
-        this.scheduleOpen(this.ctx, true)
-        return
-      }
-      // Probe with short timeout. If pong not arrive -> force reconnect.
+      // Let the pending dial finish on its own and give an open socket a full heartbeat interval.
       const probeStart = platformNow()
       const probeSocket = this.websocket
-      void this.sendRequest({
-        method: pingConst,
-        params: [],
-        once: true,
-        handleResult: async () => {
-          if (this.websocket === probeSocket) {
-            this.pingResponse = platformNow()
-          }
+      void this.sendRequest({ method: pingConst, params: [], once: true }).catch(() => {})
+      this.visibilityProbe = setTimeout(() => {
+        this.visibilityProbe = undefined
+        if (this.closed || this.upgrading || this.websocket !== probeSocket || document.visibilityState !== 'visible') {
+          return
         }
-      }).catch(() => {})
-      setTimeout(() => {
-        if (this.closed) return
-        if (this.websocket !== probeSocket) return
         if (this.pingResponse < probeStart) {
           console.log('[conn] visibility probe timeout -> force reconnect', {
-            probeTimeout: visibilityProbeTimeout,
+            probeTimeout: pingTimeout,
             pendingCount: this.requests.size
           })
           this.scheduleOpen(this.ctx, true)
         }
-      }, visibilityProbeTimeout)
+      }, pingTimeout)
     }
     document.addEventListener('visibilitychange', this.visibilityHandler)
   }
@@ -257,7 +246,12 @@ class Connection implements ClientConnection {
         clearInterval(this.interval)
         return
       }
-      if (!this.upgrading && this.pingResponse !== 0 && platformNow() - this.pingResponse > hangTimeout) {
+      if (
+        !this.upgrading &&
+        this.visibilityProbe === undefined &&
+        this.pingResponse !== 0 &&
+        platformNow() - this.pingResponse > hangTimeout
+      ) {
         // No ping response from server.
 
         if (this.websocket !== null) {
@@ -283,7 +277,6 @@ class Connection implements ClientConnection {
             socketId
           })
         }
-        // eslint-disable-next-line @typescript-eslint/no-floating-promises
         void this.sendRequest({
           method: pingConst,
           params: [],
@@ -306,6 +299,7 @@ class Connection implements ClientConnection {
     this.closed = true
     clearTimeout(this.openAction)
     clearTimeout(this.dialTimer)
+    clearTimeout(this.visibilityProbe)
     clearInterval(this.interval)
     if (this.visibilityHandler !== undefined && typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.visibilityHandler)
@@ -352,6 +346,8 @@ class Connection implements ClientConnection {
 
   scheduleOpen (ctx: MeasureContext, force: boolean): void {
     if (force) {
+      clearTimeout(this.visibilityProbe)
+      this.visibilityProbe = undefined
       ctx.withSync('close-ws', {}, () => {
         if (this.websocket !== null) {
           this.websocket.close()
@@ -380,6 +376,8 @@ class Connection implements ClientConnection {
 
   currentRateLimit: RateLimitInfo | undefined
   slowDownTimer = 0
+  // Server time when the requests that raised slowDownTimer leave the server's rate limit window.
+  slowDownResetAt = 0
 
   handleMsg (
     socketId: number,
@@ -390,15 +388,18 @@ class Connection implements ClientConnection {
       return
     }
 
-    if (resp.rateLimit !== undefined && resp.rateLimit.remaining < 50) {
+    if (resp.rateLimit !== undefined) {
       this.currentRateLimit = resp.rateLimit
-      if (this.currentRateLimit.remaining < this.currentRateLimit.limit / 3) {
+      const { remaining, limit } = resp.rateLimit
+      if (remaining < Math.min(50, limit / 3)) {
         if (this.slowDownTimer < 50) {
           this.slowDownTimer += 50
         }
-        this.slowDownTimer++
+        this.slowDownTimer = Math.min(this.slowDownTimer + 1, maxSlowDownMs)
+        this.slowDownResetAt = resp.rateLimit.reset
       } else if (this.slowDownTimer > 0) {
-        this.slowDownTimer--
+        // Must reach zero again: the connection lives as long as the application.
+        this.slowDownTimer = remaining >= limit / 3 ? Math.floor(this.slowDownTimer / 2) : this.slowDownTimer - 1
       }
     }
 
@@ -408,11 +409,19 @@ class Connection implements ClientConnection {
           resp.error.code !== platform.status.WorkspaceArchived &&
           resp.error.code !== platform.status.WorkspaceNotFound
         ) {
-          Analytics.handleError(new PlatformError(resp.error))
+          try {
+            Analytics.handleError(new PlatformError(resp.error))
+          } catch (err) {
+            console.error('RPC analytics observer failed', err)
+          }
         }
         this.closed = true
         this.websocket?.close()
-        this.opt?.onError?.(resp.error.code)
+        try {
+          this.opt?.onError?.(resp.error.code)
+        } catch (err) {
+          console.error('RPC error observer failed', err)
+        }
       }
 
       if (resp.id !== undefined) {
@@ -621,7 +630,7 @@ class Connection implements ClientConnection {
     }
   }
 
-  checkArrayBufferPing (data: ArrayBuffer): boolean {
+  checkArrayBufferPing (data: ArrayBuffer, source: ClientSocket): boolean {
     if (data.byteLength === pingConst.length || data.byteLength === pongConst.length) {
       const text = new TextDecoder().decode(data)
       if (text === pingConst) {
@@ -631,7 +640,7 @@ class Connection implements ClientConnection {
         return true
       }
       if (text === pongConst) {
-        this.pingResponse = platformNow()
+        if (source === this.websocket && !this.closed) this.pingResponse = platformNow()
         return true
       }
     }
@@ -692,14 +701,14 @@ class Connection implements ClientConnection {
         })
         return
       }
-      if (event.data instanceof ArrayBuffer && this.checkArrayBufferPing(event.data)) {
+      if (event.data instanceof ArrayBuffer && this.checkArrayBufferPing(event.data, wsocket)) {
         return
       }
       if (event.data instanceof Blob) {
         void event.data
           .arrayBuffer()
           .then((data) => {
-            if (this.checkArrayBufferPing(data)) {
+            if (this.checkArrayBufferPing(data, wsocket)) {
               // Support ping/pong
               return
             }
@@ -814,6 +823,12 @@ class Connection implements ClientConnection {
           throw new PlatformError(new Status(Severity.ERROR, platform.status.ConnectionClosed, {}))
         }
 
+        if (this.slowDownTimer > 0 && Date.now() > this.slowDownResetAt) {
+          // Nothing raised the delay for a whole rate limit window, so the budget is full again.
+          // Only responses lower the delay, and pings carry no rate limit, so drop it here after a quiet period.
+          // If the client clock runs ahead, the remaining === 0 retry still protects the server.
+          this.slowDownTimer = 0
+        }
         if (this.slowDownTimer > 0) {
           // We need to wait a bit to avoid ban.
           await new Promise((resolve) => setTimeout(resolve, this.slowDownTimer))

@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License
 
-import { type PersonId, type Ref, type Space } from '@hcengineering/core'
+import { generateId, type PersonId, type Ref, type Space } from '@hcengineering/core'
 import { type IntlString } from '@hcengineering/platform'
 import { createQuery, getClient } from '@hcengineering/presentation'
 import pulse, { type TypingIndicator } from '@hcengineering/pulse'
@@ -30,8 +30,27 @@ export interface TypingActionParams {
   onTyping: (typing: Map<string, TypingInfo>) => void
 }
 
+const tabId = generateId()
+type Client = ReturnType<typeof getClient>
+type WorkspaceModel = ReturnType<Client['getModel']>
+interface TypingRequest {
+  action: (entry: TypingWrite, isCurrent: () => boolean) => Promise<void>
+  resolve: () => void
+  reject: (error: unknown) => void
+}
+
+interface TypingWrite {
+  active: boolean
+  next?: TypingRequest
+  known?: { space: Ref<Space>, until: number }
+  cleanup?: ReturnType<typeof setTimeout>
+}
+
+const MAX_TYPING_WRITE_AGE = 3000
+const pendingWrites = new WeakMap<WorkspaceModel, Map<Ref<TypingIndicator>, TypingWrite>>()
+
 function typingDocId (objectId: string, socialId: PersonId): Ref<TypingIndicator> {
-  return `typing:${objectId}:${socialId}` as Ref<TypingIndicator>
+  return `typing:${objectId}:${socialId}:${tabId}` as Ref<TypingIndicator>
 }
 
 export function typing (node: HTMLElement, params: TypingActionParams): any {
@@ -44,12 +63,15 @@ export function typing (node: HTMLElement, params: TypingActionParams): any {
 
   function runQuery (): void {
     liveQuery.query(pulse.class.TypingIndicator, { objectId }, (result) => {
-      const next = new Map<string, TypingInfo>()
+      const latest = new Map<PersonId, TypingIndicator>()
       for (const doc of result) {
         if (doc.socialId === socialId) continue
-        next.set(doc._id, { socialId: doc.socialId, objectId: doc.objectId, status: doc.status })
+        const previous = latest.get(doc.socialId)
+        if (previous === undefined || doc.modifiedOn > previous.modifiedOn) latest.set(doc.socialId, doc)
       }
-      state = next
+      state = new Map(
+        Array.from(latest, ([id, { socialId, objectId, status }]) => [id, { socialId, objectId, status }])
+      )
       onTyping(state)
     })
   }
@@ -75,6 +97,68 @@ export function typing (node: HTMLElement, params: TypingActionParams): any {
   }
 }
 
+async function drainTypingWrites (
+  client: Client,
+  model: WorkspaceModel,
+  pending: Map<Ref<TypingIndicator>, TypingWrite>,
+  id: Ref<TypingIndicator>,
+  entry: TypingWrite
+): Promise<void> {
+  entry.active = true
+  const isCurrent = (): boolean => entry.next === undefined && client.getModel() === model
+  while (entry.next !== undefined) {
+    const request = entry.next
+    entry.next = undefined
+    try {
+      if (isCurrent()) await request.action(entry, isCurrent)
+      request.resolve()
+    } catch (error) {
+      request.reject(error)
+    }
+  }
+  entry.active = false
+
+  const remaining = (entry.known?.until ?? 0) - Date.now()
+  if (remaining <= 0) {
+    pending.delete(id)
+  } else {
+    entry.cleanup = setTimeout(() => {
+      pending.delete(id)
+    }, remaining)
+  }
+}
+
+async function writeTyping (client: Client, id: Ref<TypingIndicator>, action: TypingRequest['action']): Promise<void> {
+  // The presentation client is a proxy and retains its identity across workspace changes.
+  const model = client.getModel()
+  let pending = pendingWrites.get(model)
+  if (pending === undefined) {
+    pending = new Map()
+    pendingWrites.set(model, pending)
+  }
+
+  const entry: TypingWrite = pending.get(id) ?? { active: false }
+  pending.set(id, entry)
+  clearTimeout(entry.cleanup)
+  const done = new Promise<void>((resolve, reject) => {
+    entry.next?.resolve()
+    entry.next = { action, resolve, reject }
+  })
+  if (!entry.active) void drainTypingWrites(client, model, pending, id, entry)
+  await done
+}
+
+function knownSpace (entry: TypingWrite): Ref<Space> | undefined {
+  const known = entry.known
+  return known !== undefined && known.until > Date.now() ? known.space : undefined
+}
+
+async function readTypingSpace (client: Client, id: Ref<TypingIndicator>): Promise<Ref<Space> | undefined> {
+  // The paged read bypasses the live-query cache, which can still contain an expired or removed record.
+  const { docs } = await client.findAllPage(pulse.class.TypingIndicator, { _id: id }, { limit: 1 })
+  return docs[0]?.space
+}
+
 export async function setTyping (
   socialId: PersonId,
   objectId: string,
@@ -84,12 +168,24 @@ export async function setTyping (
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
-    if (existing !== undefined) {
-      await client.diffUpdate(existing, { status })
-      return
-    }
-    await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+    const until = Date.now() + MAX_TYPING_WRITE_AGE
+    await writeTyping(client, id, async (entry, isCurrent) => {
+      const existingSpace = knownSpace(entry) ?? (await readTypingSpace(client, id))
+      if (!isCurrent() || Date.now() >= until) return
+      if (existingSpace !== undefined) {
+        const result = await client.updateDoc(pulse.class.TypingIndicator, existingSpace, id, { status }, true)
+        if (result != null && 'object' in result && result.object != null) {
+          entry.known = { space: existingSpace, until }
+          return
+        }
+        // An empty update result can also signal a failed write, so confirm the record has expired.
+        if (!isCurrent() || Date.now() >= until) return
+        const remainingSpace = await readTypingSpace(client, id)
+        if (!isCurrent() || Date.now() >= until || remainingSpace !== undefined) return
+      }
+      await client.createDoc(pulse.class.TypingIndicator, space, { objectId, socialId, status }, id)
+      entry.known = { space, until }
+    })
   } catch (err) {
     console.warn('failed to set typing:', err)
   }
@@ -99,10 +195,13 @@ export async function clearTyping (socialId: PersonId, objectId: string): Promis
   try {
     const client = getClient()
     const id = typingDocId(objectId, socialId)
-    const existing = await client.findOne(pulse.class.TypingIndicator, { _id: id })
-    if (existing !== undefined) {
-      await client.removeDoc(pulse.class.TypingIndicator, existing.space, existing._id)
-    }
+    await writeTyping(client, id, async (entry, isCurrent) => {
+      const space = knownSpace(entry) ?? (await readTypingSpace(client, id))
+      if (!isCurrent() || space === undefined) return
+      await client.removeDoc(pulse.class.TypingIndicator, space, id)
+      // Removal and some failed writes have the same response. Read again on the next operation.
+      entry.known = undefined
+    })
   } catch (err) {
     console.warn('failed to clear typing:', err)
   }

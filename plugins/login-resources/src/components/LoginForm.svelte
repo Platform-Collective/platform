@@ -38,18 +38,25 @@
   let guestLoginAvailable = false
   let capabilitiesLoaded = false
   let signUpEnabled = true
+  let otpLoginEnabled = true
   $: effectiveSignUpDisabled = signUpDisabled || (capabilitiesLoaded && !signUpEnabled)
+  $: otpAllowed = useOTP && otpLoginEnabled
+  $: if (!otpAllowed && method === LoginMethods.Otp) {
+    method = LoginMethods.Password
+  }
 
   onMount(() => {
     signupStore.setSignUpFlow(false)
     void fetchLoginCapabilities().then((capabilities) => {
       signUpEnabled = capabilities.signUpEnabled
       guestLoginAvailable = capabilities.guestLoginAvailable
+      otpLoginEnabled = capabilities.otpLoginEnabled
       capabilitiesLoaded = true
     })
   })
 
   function changeMethod(event: CustomEvent<LoginMethods>): void {
+    if (event.detail === LoginMethods.Otp && !otpAllowed) return
     method = event.detail
   }
 
@@ -117,11 +124,15 @@
   />
 {/if}
 <div class="login-extra-actions">
-  <a class="method-toggle" href="." on:click|preventDefault={methodToggleAction.func}>
-    <Label label={methodToggleAction.i18n} />
-  </a>
+  {#if otpAllowed}
+    <a class="method-toggle" href="." on:click|preventDefault={methodToggleAction.func}>
+      <Label label={methodToggleAction.i18n} />
+    </a>
+  {/if}
   {#if guestLoginAvailable}
-    <span class="divider-dot">•</span>
+    {#if otpAllowed}
+      <span class="divider-dot">•</span>
+    {/if}
     <a class="guest-link" href="." on:click|preventDefault={loginAsGuest.func}>
       <Label label={loginAsGuest.i18n} />
     </a>

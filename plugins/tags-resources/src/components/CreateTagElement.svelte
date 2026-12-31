@@ -13,8 +13,9 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { Class, Doc, Ref } from '@hcengineering/core'
-  import { Card, createQuery } from '@hcengineering/presentation'
+  import core, { type AttachedDoc, type Class, type Collection, type Doc, type Ref } from '@hcengineering/core'
+  import { translateCB } from '@hcengineering/platform'
+  import { Card, createQuery, getClient } from '@hcengineering/presentation'
   import { findTagCategory, TagCategory } from '@hcengineering/tags'
   import {
     Button,
@@ -36,6 +37,23 @@
   export let targetClass: Ref<Class<Doc>>
   export let keyTitle: string = ''
   export let title: string = ''
+
+  const hierarchy = getClient().getHierarchy()
+  let fallbackKeyTitle = ''
+  let labelRequest = 0
+
+  function resolveKeyTitle(target: Ref<Class<Doc>>, language: string | undefined): void {
+    const request = ++labelRequest
+    const attribute = hierarchy.findAttribute(target, 'labels')
+    const type = attribute?.type
+    const itemLabel = type?._class === core.class.Collection ? (type as Collection<AttachedDoc>).itemLabel : undefined
+    translateCB(itemLabel ?? attribute?.label ?? tags.string.TagLabel, {}, language, (value) => {
+      if (request === labelRequest) fallbackKeyTitle = language === 'en' ? value.toLowerCase() : value
+    })
+  }
+
+  $: if (keyTitle === '') resolveKeyTitle(targetClass, $themeStore.language)
+  $: labelWord = keyTitle === '' ? fallbackKeyTitle : keyTitle
 
   let description = ''
   let color: number = getColorNumberByText(title)
@@ -98,7 +116,7 @@
 
 <Card
   label={tags.string.AddTag}
-  labelProps={{ word: keyTitle }}
+  labelProps={{ word: labelWord }}
   okAction={createTagElementFnc}
   canSave={title.trim().length > 0}
   on:close={() => {
@@ -114,7 +132,12 @@
           style={getTagStyle(getPlatformColorDef(color, $themeStore.dark))}
           on:click={showColorPopup}
         />
-        <EditBox bind:value={title} placeholder={tags.string.TagName} placeholderParam={{ word: keyTitle }} autoFocus />
+        <EditBox
+          bind:value={title}
+          placeholder={tags.string.TagName}
+          placeholderParam={{ word: labelWord }}
+          autoFocus
+        />
       </div>
 
       <div class="fs-title mt-4 flex-grow">

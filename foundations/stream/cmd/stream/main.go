@@ -50,7 +50,12 @@ func main() {
 	if err != nil {
 		panic(err.Error())
 	}
-	logger.Sugar().Debug("using config", zap.Any("config", cfg))
+	logger.Debug("using config",
+		zap.Bool("insecure", cfg.Insecure),
+		zap.Bool("pprofEnabled", cfg.PprofEnabled),
+		zap.Bool("otelEnabled", cfg.OtelEnabled),
+		zap.Int("maxParallelTranscodingCount", cfg.MaxParallelTranscodingCount),
+	)
 
 	// Set up OpenTelemetry.
 	otelShutdown, err := setupOTelSDK(ctx, cfg)

@@ -89,14 +89,20 @@ export function getAccountClient (
 export async function fetchLoginCapabilities (token: string | null = null): Promise<{
   signUpEnabled: boolean
   guestLoginAvailable: boolean
+  otpLoginEnabled: boolean
   workspaceCreationAllowed: boolean
 }> {
   try {
     const accountClient = getAccountClient(token)
     const capabilities = await accountClient.getLoginCapabilities()
-    return { ...capabilities, workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true }
+    return {
+      ...capabilities,
+      // Older account services do not report otpLoginEnabled: OTP login is on there.
+      otpLoginEnabled: capabilities.otpLoginEnabled !== false,
+      workspaceCreationAllowed: capabilities.workspaceCreationAllowed ?? true
+    }
   } catch {
-    return { signUpEnabled: true, guestLoginAvailable: true, workspaceCreationAllowed: true }
+    return { signUpEnabled: true, guestLoginAvailable: true, otpLoginEnabled: true, workspaceCreationAllowed: true }
   }
 }
 
@@ -245,7 +251,10 @@ function getWorkspaceSize (it: Pick<WorkspaceInfoWithStatus, 'backupInfo'>): num
   return sz
 }
 
-export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
+/**
+ * @param opts.rethrow - report a failed request to the caller instead of returning an empty list.
+ */
+export async function getWorkspaces (opts?: { rethrow?: boolean }): Promise<WorkspaceInfoWithStatus[]> {
   const token = getMetadata(presentation.metadata.Token)
   if (token == null) {
     const loc = getCurrentLocation()
@@ -260,6 +269,9 @@ export async function getWorkspaces (): Promise<WorkspaceInfoWithStatus[]> {
   try {
     workspaces = await getAccountClient(token).getUserWorkspaces()
   } catch (err: any) {
+    if (opts?.rethrow === true) {
+      throw err
+    }
     workspaces = []
   }
 
@@ -539,6 +551,18 @@ export function setLoginInfo (loginInfo: WorkspaceLoginInfo): void {
   setMetadataLocalStorage(login.metadata.LastAccount, loginInfo.account)
 }
 
+/** Last visited location of the workspace. Missing, malformed and foreign values count as none. */
+function getLastWorkspaceLocation (workspaceUrl: string): Location | undefined {
+  try {
+    const last = JSON.parse(localStorage.getItem(`${locationStorageKeyId}_${workspaceUrl}`) ?? 'null')
+    if (Array.isArray(last?.path) && last.path[0] === workbenchId && last.path[1] === workspaceUrl) {
+      return last
+    }
+  } catch (err: any) {
+    // Json parse error could be ignored
+  }
+}
+
 export function navigateToWorkspace (
   workspaceUrl: string,
   loginInfo: WorkspaceLoginInfo | null,
@@ -566,19 +590,8 @@ export function navigateToWorkspace (
       // Json parse error could be ignored
     }
   }
-  const newLoc: Location = { path: [workbenchId, workspaceUrl] }
-  let last: Location | undefined
-  try {
-    last = JSON.parse(localStorage.getItem(`${locationStorageKeyId}_${workspaceUrl}`) ?? '')
-  } catch (err: any) {
-    // Ignore
-  }
-  if (last != null && isSameSegments(last, newLoc, 2)) {
-    // If last location in our workspace path, use it.
-    navigate(last, replace)
-  } else {
-    navigate(newLoc, replace)
-  }
+  // If the last location is in our workspace path, use it.
+  navigate(getLastWorkspaceLocation(workspaceUrl) ?? { path: [workbenchId, workspaceUrl] }, replace)
 }
 
 export async function checkJoined (inviteId: string): Promise<WorkspaceLoginInfo | undefined> {

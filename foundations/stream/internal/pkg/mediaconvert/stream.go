@@ -30,7 +30,9 @@ import (
 	"go.uber.org/zap"
 )
 
-// Stream manages client's input and transcodes it based on the passed configuration
+// Stream manages client's input and transcodes it based on the passed configuration.
+// It is the legacy upload for deployments without recording recovery and stays unchanged;
+// recoveryUpload implements the opt-in protocol.
 type Stream struct {
 	logger    *zap.Logger
 	info      handler.FileInfo
@@ -192,7 +194,7 @@ func (w *Stream) FinishUpload(ctx context.Context) error {
 // AsConcatableUpload returns tusd handler.ConcatableUpload
 func (s *StreamCoordinator) AsConcatableUpload(upload handler.Upload) handler.ConcatableUpload {
 	s.logger.Debug("AsConcatableUpload is executed")
-	return upload.(*Stream)
+	return upload.(handler.ConcatableUpload)
 }
 
 func (w *Stream) start() error {

@@ -1,34 +1,42 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte'
   import { Label, Status as StatusControl, TextArea } from '@hcengineering/ui'
-  import { Class, Client, Doc, Ref, generateId, AttachedData } from '@hcengineering/core'
+  import core, { Class, Client, Doc, Ref, generateId, AttachedData, Sequence } from '@hcengineering/core'
   import { getResource, OK, Resource, Status } from '@hcengineering/platform'
   import { Card as Popup, getClient } from '@hcengineering/presentation'
   import { Card } from '@hcengineering/board'
+  import tags from '@hcengineering/tags'
   import view from '@hcengineering/view'
   import board from '../../plugin'
   import SpaceSelect from '../selectors/SpaceSelect.svelte'
   import StateSelect from '../selectors/StateSelect.svelte'
   import RankSelect from '../selectors/RankSelect.svelte'
-  import task from '@hcengineering/task'
 
   export let value: Card
   const client = getClient()
 
   const hierarchy = client.getHierarchy()
-  const dispatch = createEventDispatcher()
+  const dispatch = createEventDispatcher<{ close: undefined }>()
 
   let inputRef: TextArea
   let title = value.title
   let status: Status = OK
+  let selectedStatus: Card['status'] | undefined = value.status
+  let selectedKind: Card['kind'] | undefined
   const selected = {
     space: value.space,
-    status: value.status,
     rank: value.rank
   }
 
   async function copyCard(): Promise<void> {
-    const newCardId = generateId()
+    if (selectedStatus === undefined || selectedKind === undefined) return
+
+    const { space, rank } = selected
+    const cardStatus = selectedStatus
+    const kind = selectedKind
+    const cardTitle = title
+    const newCardId = generateId<Card>()
+    const labels = await client.findAll(tags.class.TagReference, { attachedTo: value._id, collection: 'labels' })
 
     const sequence = await client.findOne(core.class.Sequence, { attachedTo: board.class.Card })
     if (sequence === undefined) {
@@ -36,30 +44,34 @@
     }
 
     const incResult = await client.update(sequence, { $inc: { sequence: 1 } }, true)
+    const number = (incResult as { object: Sequence }).object.sequence
 
     const copy: AttachedData<Card> = {
-      status: selected.status,
-      number: (incResult as any).object.sequence,
-      title,
-      rank: selected.rank,
+      status: cardStatus,
+      number,
+      identifier: `CARD-${number}`,
+      kind,
+      title: cardTitle,
+      rank,
       assignee: null,
       description: '',
       members: [],
       location: '',
-      labels: value.labels,
       startDate: value.startDate,
       dueDate: value.dueDate
     }
 
-    await client.addCollection(
-      board.class.Card,
-      selected.space,
-      selected.space,
-      board.class.Board,
-      'cards',
-      copy,
-      newCardId
-    )
+    const operations = client.apply(newCardId)
+    await operations.addCollection(board.class.Card, space, space, board.class.Board, 'cards', copy, newCardId)
+    for (const { title, color, tag } of labels) {
+      await operations.addCollection(tags.class.TagReference, space, newCardId, board.class.Card, 'labels', {
+        title,
+        color,
+        tag
+      })
+    }
+    const result = await operations.commit()
+    if (!result.result) throw new Error('Could not copy card')
     dispatch('close')
   }
 
@@ -70,7 +82,7 @@
     return await impl(value, client)
   }
 
-  async function validate(doc: Doc, _class: Ref<Class<Doc>>): Promise<void> {
+  async function validate(doc: Card, _class: Ref<Class<Doc>>): Promise<void> {
     const clazz = hierarchy.getClass(_class)
     const validatorMixin = hierarchy.as(clazz, view.mixin.ObjectValidator)
     if (validatorMixin?.validator != null) {
@@ -82,14 +94,14 @@
     }
   }
 
-  $: validate({ ...value, ...selected }, value._class)
+  $: if (selectedStatus !== undefined) validate({ ...value, ...selected, status: selectedStatus }, value._class)
 
   onMount(() => inputRef.focus())
 </script>
 
 <Popup
   label={board.string.CopyCard}
-  canSave={status === OK}
+  canSave={status === OK && selectedStatus !== undefined && selectedKind !== undefined}
   okAction={copyCard}
   okLabel={board.string.CreateCard}
   on:close={() => {
@@ -117,21 +129,30 @@
       <Label label={board.string.List} />
     </div>
     {#key selected.space}
-      <StateSelect label={board.string.List} object={value} space={selected.space} bind:selected={selected.status} />
+      <StateSelect
+        label={board.string.List}
+        object={value}
+        space={selected.space}
+        bind:selected={selectedStatus}
+        bind:kind={selectedKind}
+      />
     {/key}
   </div>
   <div class="w-full flex ml-2">
     <div style:flex-basis="10%" class="text-md">
       <Label label={board.string.Position} />
     </div>
-    {#key selected.status}
-      <RankSelect
-        label={board.string.Position}
-        object={value}
-        state={selected.status}
-        bind:selected={selected.rank}
-        isCopying={true}
-      />
-    {/key}
+    {#if selectedStatus !== undefined}
+      {#key selectedStatus}
+        <RankSelect
+          label={board.string.Position}
+          object={value}
+          state={selectedStatus}
+          space={selected.space}
+          bind:selected={selected.rank}
+          isCopying={true}
+        />
+      {/key}
+    {/if}
   </div>
 </Popup>

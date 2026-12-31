@@ -5,7 +5,7 @@ export STORAGE_CONFIG="datalake|http://localhost:4031"
 export ACCOUNTS_URL=http://localhost:3003
 export TRANSACTOR_URL=ws://localhost:3334
 export ACCOUNT_DB_URL=postgresql://postgres:postgres@localhost:5433/postgres
-export MONGO_URL=mongodb://localhost:27018
+export MONGO_URL=mongodb://localhost:27018/?directConnection=true
 export ELASTIC_URL=http://localhost:9201
 export SERVER_SECRET=secret
 export DB_URL=postgresql://postgres:postgres@localhost:5433/postgres

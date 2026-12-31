@@ -14,11 +14,19 @@
 -->
 <script lang="ts">
   import { Class, Doc, Ref, Blob } from '@hcengineering/core'
-  import { AttrValue, MarkupNode, MarkupNodeType } from '@hcengineering/text'
+  import {
+    AttrValue,
+    getCalloutEmoji,
+    getCalloutKind,
+    MarkupNode,
+    MarkupNodeType,
+    parseCalloutEmoji
+  } from '@hcengineering/text'
 
   import CodeBlockNode from './CodeBlockNode.svelte'
   import ObjectNode from './ObjectNode.svelte'
   import MarkdownNode from './MarkdownNode.svelte'
+  import ExternalGif from './ExternalGif.svelte'
   import Node from './Node.svelte'
   import { getBlobRef } from '../../preview'
   import { ParsedTextWithEmojis } from '@hcengineering/emoji'
@@ -127,6 +135,18 @@
         {/each}
       {/if}
     </blockquote>
+  {:else if node.type === MarkupNodeType.callout}
+    <div
+      data-type="callout"
+      data-kind={getCalloutKind(attrs.kind)}
+      data-emoji={parseCalloutEmoji(attrs.emoji) ?? getCalloutEmoji(attrs.kind)}
+    >
+      {#if nodes.length > 0}
+        {#each nodes as node}
+          <Node {parseEmojisFunction} {node} {preview} />
+        {/each}
+      {/if}
+    </div>
   {:else if node.type === MarkupNodeType.horizontal_rule}
     <hr />
   {:else if node.type === MarkupNodeType.heading}
@@ -155,7 +175,9 @@
           <img src={blobSrc.src} srcset={blobSrc.srcset} {alt} {width} {height} />
         {/await}
       {:else if attrs.src != null}
-        <img src={toString(attrs.src)} {alt} {width} {height} />
+        <!-- External (GIPHY) GIF: click-to-load, so the reader's browser does not contact the
+        external host until they ask. -->
+        <ExternalGif src={toString(attrs.src) ?? ''} {alt} {width} {height} />
       {/if}
     </div>
   {:else if node.type === MarkupNodeType.image}

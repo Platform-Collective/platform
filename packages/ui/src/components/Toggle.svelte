@@ -20,6 +20,7 @@
   export let id: string | undefined = undefined
   export let on: boolean = false
   export let disabled: boolean = false
+  export let inputLabelledBy: string | undefined = undefined
   export let showTooltip: LabelAndProps | undefined = undefined
 
   const dispatch = createEventDispatcher()
@@ -30,6 +31,7 @@
     class="chBox"
     type="checkbox"
     {disabled}
+    aria-labelledby={inputLabelledBy}
     bind:checked={on}
     on:change={(e) => {
       dispatch('change', on)

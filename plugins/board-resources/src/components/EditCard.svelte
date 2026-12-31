@@ -16,7 +16,7 @@
 <script lang="ts">
   import { Attachments } from '@hcengineering/attachment-resources'
   import type { Card } from '@hcengineering/board'
-  import core, { Class, Doc, Mixin, Ref, Space } from '@hcengineering/core'
+  import core, { Class, Doc, Mixin, Ref, Space, Status } from '@hcengineering/core'
   import { Panel } from '@hcengineering/panel'
   import { createQuery, getClient } from '@hcengineering/presentation'
   import { StyledTextBox } from '@hcengineering/text-editor-resources'
@@ -37,7 +37,7 @@
   const spaceQuery = createQuery()
 
   let object: Card | undefined
-  let state: State | undefined
+  let state: Status | undefined
   let space: Space | undefined
   let handleMove: (e: Event) => void
 

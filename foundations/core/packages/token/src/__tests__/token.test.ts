@@ -15,7 +15,14 @@
 
 import { setMetadata } from '@hcengineering/platform'
 import type { AccountUuid, PersonUuid, WorkspaceUuid } from '@hcengineering/core'
-import { decodeToken, generateToken, isTokenExpired, setApiTokenRevocationChecker, verifyToken } from '../token'
+import {
+  decodeToken,
+  generateToken,
+  isTokenExpired,
+  setApiTokenRevocationChecker,
+  verifyToken,
+  requireTokenSecret
+} from '../token'
 import plugin from '../plugin'
 
 export function decodeTokenPayload (token: string): any {
@@ -31,6 +38,22 @@ describe('generateToken', () => {
   beforeEach(() => {
     setMetadata(plugin.metadata.Secret, undefined)
     setMetadata(plugin.metadata.Service, undefined)
+  })
+
+  it('requires an explicitly configured secret', () => {
+    const account = '123e4567-e89b-12d3-a456-426614174000' as PersonUuid
+    expect(() => generateToken(account)).toThrow('Token secret is not configured')
+    const token = generateToken(account, undefined, undefined, 'configured-secret')
+    expect(() => decodeToken(token)).toThrow('Token secret is not configured')
+    expect(() => generateToken(account, undefined, undefined, '')).toThrow('Token secret is not configured')
+    expect(() => decodeToken(token, true, '')).toThrow('Token secret is not configured')
+    expect(() => requireTokenSecret(undefined)).toThrow('SECRET must be set to a non-empty value')
+    expect(() => requireTokenSecret('')).toThrow('SECRET must be set to a non-empty value')
+    expect(() => requireTokenSecret('   ')).toThrow('SECRET must be set to a non-empty value')
+    expect(requireTokenSecret('configured-secret')).toBe('configured-secret')
+    setMetadata(plugin.metadata.Secret, '')
+    expect(() => generateToken(account)).toThrow('Token secret is not configured')
+    expect(() => decodeToken(token)).toThrow('Token secret is not configured')
   })
 
   it('throws TokenError for invalid account uuid', () => {
@@ -84,7 +107,7 @@ describe('generateToken', () => {
     })
   })
 
-  it('should generate token with default secret', () => {
+  it('should generate token with explicit secret', () => {
     const token = generateToken(
       '123e4567-e89b-12d3-a456-426614174000' as PersonUuid,
       '123e4567-e89b-12d3-a456-426614174001' as WorkspaceUuid,

@@ -16,6 +16,7 @@ package config
 
 import (
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
@@ -39,6 +40,9 @@ type Config struct {
 
 	OutputDir string        `split_words:"true" default:"/tmp/transcoing/" desc:"path to the directory with transcoding result."`
 	Timeout   time.Duration `default:"5m" desc:"timeout for the upload"`
+
+	RecordingRecoveryEnabled      bool `split_words:"true" default:"false" desc:"enable recording recovery protocol safeguards (requires datalake)"`
+	RecordingRecoveryAcknowledged bool `split_words:"true" default:"false" desc:"acknowledge that recording recovery requires one replica or sticky routing"`
 
 	// OpenTelemetry configuration
 	OtelEnabled        bool   `split_words:"true" default:"true" desc:"enable OpenTelemetry"`
@@ -65,8 +69,8 @@ func FromEnv() (*Config, error) {
 		result.EndpointURL = nil
 	}
 
-	if !result.Insecure && result.ServerSecret == "" {
-		return nil, errors.New("server secret must be provided for secure confgiuration")
+	if !result.Insecure && strings.TrimSpace(result.ServerSecret) == "" {
+		return nil, errors.New("STREAM_SERVER_SECRET must be set to a non-empty value")
 	}
 
 	return &result, nil

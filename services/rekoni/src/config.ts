@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 interface Config {
   Port: number
 
@@ -35,7 +37,7 @@ const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseNumber(process.env[envMap.Port] ?? '4004'),
     ServiceID: process.env[envMap.ServiceID] ?? 'rekoni-service',
-    Secret: process.env[envMap.Secret] ?? 'secret'
+    Secret: requireTokenSecret(process.env[envMap.Secret])
   }
 
   const missingEnv = required.filter((key) => params[key] === undefined).map((key) => envMap[key])

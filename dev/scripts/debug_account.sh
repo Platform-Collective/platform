@@ -7,10 +7,11 @@ rushx bundle
 port=${1:-3000}
 echo "Running account on port: ${port}"
 #MONGO_URL=mongodb://localhost:27017,
-export DB_URL="mongodb://localhost:27018"
+export PROCEED_V7_MONGO="${PROCEED_V7_MONGO:-true}"
+export DB_URL="mongodb://localhost:27018/?directConnection=true"
 # DB_URL=postgresql://postgres:example@localhost:5432,
 # DB_URL=postgresql://root@huly.local:26257/defaultdb?sslmode=disable,
-export SERVER_SECRET="secret"
+export SERVER_SECRET="dev-only-token-secret-change-before-deployment"
 export REGION_INFO="|America;europe|"
 export TRANSACTOR_URL="ws://transactor:3334;ws://localhost:3334,ws://transactor-europe:3335;ws://localhost:3335;europe,"
 export ACCOUNTS_URL="http://localhost:${port}"

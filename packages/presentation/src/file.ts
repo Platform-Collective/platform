@@ -1,5 +1,6 @@
 //
 // Copyright © 2024 Hardcore Engineering Inc.
+// Copyright © 2026 TraceX SAS.
 //
 // Licensed under the Eclipse Public License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License. You may
@@ -13,7 +14,7 @@
 // limitations under the License.
 //
 
-import { type Blob as PlatformBlob, type Ref, type WorkspaceUuid } from '@hcengineering/core'
+import { type Blob as PlatformBlob, concatLink, type Ref, type WorkspaceUuid } from '@hcengineering/core'
 import { getMetadata } from '@hcengineering/platform'
 import { type FileStorage, createFileStorage as createStorageClient } from '@hcengineering/storage-client'
 import { v4 as uuid } from 'uuid'
@@ -70,6 +71,27 @@ export function getFileUrl (file: string, filename?: string): string {
 
   const storage = getFileStorage()
   return storage.getFileUrl(workspace, file, filename)
+}
+
+/**
+ * Fixed blob key of the workspace logo, addressable by workspace uuid alone.
+ * @public
+ */
+export const workspaceLogoBlobId = 'logo' as Ref<PlatformBlob>
+
+/**
+ * Workspace logo URL for any workspace the signed-in account is a member of: the preview service
+ * checks the membership by the account session cookie. 404 if there is no logo.
+ * @public
+ */
+export function getWorkspaceAvatarUrl (workspaceUuid: WorkspaceUuid): string | undefined {
+  const previewUrl = getMetadata(plugin.metadata.PreviewUrl) ?? ''
+  // Without a preview service there is nothing to serve logos of other workspaces.
+  if (previewUrl === '') return undefined
+  return concatLink(
+    previewUrl,
+    `/image/fit=cover,width=64,height=64,dpr=2/${encodeURIComponent(workspaceUuid)}/${workspaceLogoBlobId}`
+  )
 }
 
 /**

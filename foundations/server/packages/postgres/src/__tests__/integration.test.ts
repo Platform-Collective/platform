@@ -14,25 +14,30 @@
 //
 
 /**
- * Integration tests for PostgreSQL adapter against real CockroachDB
- * These tests require a running CockroachDB instance (via docker-compose)
+ * Integration tests for PostgreSQL adapter against a real database: CockroachDB or PostgreSQL.
+ * They require a running instance (via docker-compose) and an administrative DB_URL.
  * Run: cd tests && ./prepare-tests.sh
+ * PostgreSQL: DB_URL=postgresql://postgres:postgres@localhost:5433/postgres
  */
 
 import core, {
   type Client,
   createClient,
+  type Doc,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
   type Ref,
   SortingOrder,
   type Space,
+  TxFactory,
   TxOperations,
   type WorkspaceUuid
 } from '@hcengineering/core'
-import { type DbAdapter, wrapAdapterToClient } from '@hcengineering/server-core'
+import { ConnectionMgr, createDBClient } from '@hcengineering/postgres-base'
+import { type DbAdapter, withDatabaseReadControl, wrapAdapterToClient } from '@hcengineering/server-core'
 import { runSharedIntegrationTests } from '@hcengineering/server-core/src/__tests__/shared-integration'
+import postgres from 'postgres'
 import {
   createPostgresAdapter,
   createPostgresTxAdapter,
@@ -40,8 +45,10 @@ import {
   shutdownPostgres,
   type PostgresClientReference
 } from '..'
+import { translateDomain } from '../schemas'
 import { genMinModel } from './minmodel'
 import { createTaskModel, TaskReproduce, TaskStatus, type Task, type TaskComment, taskPlugin } from './tasks'
+import { withDatabase } from './utils'
 
 const txes = genMinModel()
 createTaskModel(txes)
@@ -53,7 +60,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   const baseDbUri: string = process.env.DB_URL ?? 'postgresql://root@localhost:26258/defaultdb?sslmode=disable'
 
   // Administrative client for creating/dropping test databases
-  // This connects to 'defaultdb' and is used ONLY for DB admin operations
+  // This connects to the database of DB_URL and is used ONLY for DB admin operations
   let adminClientRef: PostgresClientReference
 
   // Test-specific variables - unique for each test
@@ -67,11 +74,12 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
   beforeAll(() => {
     // Get admin client for database creation/deletion
-    // This client stays connected to 'defaultdb' for admin operations only
+    // This client stays connected to the database of DB_URL for admin operations only
     adminClientRef = getDBClient(baseDbUri)
   })
 
   afterAll(async () => {
+    await (await adminClientRef.getClient()).end()
     adminClientRef.close()
     await shutdownPostgres()
   })
@@ -79,7 +87,7 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
   beforeEach(async () => {
     // Create a unique database for each test to ensure isolation
     dbUuid = crypto.randomUUID() as WorkspaceUuid
-    dbUri = baseDbUri.replace('defaultdb', dbUuid)
+    dbUri = withDatabase(baseDbUri, dbUuid)
 
     try {
       // Use admin client to create the test database
@@ -98,13 +106,20 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
   afterEach(async () => {
     try {
-      // Close connections to the test database
-      await client?.close()
-      await serverStorage?.close()
+      // Keep the pool alive until the adapters close, then await all connections before dropping the database.
+      const dbClientRef = getDBClient(dbUri)
+      try {
+        await client?.close()
+        await serverStorage?.close()
+        await (await dbClientRef.getClient()).end()
+      } finally {
+        dbClientRef.close()
+      }
 
       // Use admin client to drop the test database
       const adminClient = await adminClientRef.getClient()
-      await adminClient`DROP DATABASE IF EXISTS ${adminClient(dbUuid)} CASCADE`
+      // All test connections are closed, so plain DROP works on both engines (PostgreSQL has no CASCADE here).
+      await adminClient`DROP DATABASE IF EXISTS ${adminClient(dbUuid)}`
     } catch (err) {
       console.error('Cleanup error:', err)
     }
@@ -162,6 +177,227 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
 
     operations = new TxOperations(client, core.account.System)
   }
+
+  it('charges bounded batch adapter reads including security grouping', async () => {
+    const ctx = new MeasureMetricsContext('bounded-read', {})
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    await withDatabaseReadControl(read, async () => {
+      await serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })
+      await serverStorage.groupBy(ctx, hierarchy.getDomain(taskPlugin.class.Task), 'space')
+      await expect(serverStorage.findAll(ctx, taskPlugin.class.Task, {}, { limit: 1 })).rejects.toBe(exhausted)
+    })
+    expect(takeAttempt).toHaveBeenCalledTimes(3)
+  })
+
+  it('binds multiple text array values in a bounded SQL read', async () => {
+    const connection = createDBClient(await adminClientRef.getClient())
+    const takeAttempt = jest.fn(() => 2000)
+    const values = ['first', 'second, with a comma']
+    const result = await connection.execute('SELECT unnest($1::text[]) AS id', [values], {
+      signal: new AbortController().signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    })
+    expect(result.map(({ id }) => id)).toEqual(values)
+    expect(takeAttempt).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends a bounded batch SQL statement at its driver deadline', async () => {
+    const connection = createDBClient(await adminClientRef.getClient())
+    const deadline = new Error('Read deadline')
+    const takeAttempt = jest.fn(() => 150)
+    await expect(
+      connection.execute('SELECT pg_sleep(1)', undefined, {
+        signal: new AbortController().signal,
+        takeAttempt,
+        timeout (): never {
+          throw deadline
+        }
+      })
+    ).rejects.toBe(deadline)
+    expect(takeAttempt).toHaveBeenCalledTimes(1)
+    await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
+  })
+
+  it('runs bounded batch SQL reads in read-only transactions on the shared pool', async () => {
+    const pool = postgres(baseDbUri, { max: 1 })
+    const connection = createDBClient(pool)
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt: jest.fn(() => 2000),
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    const probe = `SELECT current_setting('transaction_read_only') AS ro,
+      current_setting('statement_timeout') AS timeout, pg_backend_pid()::text AS pid`
+    try {
+      await connection.execute('SET statement_timeout = 5000')
+      const [before] = await connection.execute(probe)
+      expect(before.ro).toBe('off')
+      const results = await Promise.all([0, 1, 2].map(async () => await connection.execute(probe, undefined, read)))
+      expect(results.map(([row]) => row.ro)).toEqual(['on', 'on', 'on'])
+      expect(results.map(([row]) => row.pid)).toEqual(Array(3).fill(before.pid))
+      expect(results.every(([row]) => row.timeout !== before.timeout)).toBe(true)
+      expect(read.takeAttempt).toHaveBeenCalledTimes(3)
+      const [afterCommit] = await connection.execute(probe)
+      expect(afterCommit).toEqual(before)
+
+      read.takeAttempt.mockReturnValue(150)
+      await expect(connection.execute('SELECT pg_sleep(1)', undefined, read)).rejects.toThrow('Read timed out')
+      const [afterRollback] = await connection.execute(probe)
+      expect(afterRollback).toEqual(before)
+    } finally {
+      await pool.end({ timeout: 1 })
+    }
+  })
+
+  it('lets a queued bounded read use the sole pool slot after a managed adapter closes', async () => {
+    const pool = postgres(dbUri, { max: 1 })
+    const manager = new ConnectionMgr(createDBClient(pool))
+    const id = 'closing-managed-read'
+    const owner = 'closing-adapter'
+    const read = {
+      signal: new AbortController().signal,
+      takeAttempt: jest.fn(() => 4000),
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    const probe = `SELECT current_setting('transaction_read_only') AS ro, pg_backend_pid()::text AS pid`
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    manager.getConnection(id, owner)
+    try {
+      const { before, bounded } = await manager.retry(id, owner, async (held) => {
+        manager.close(owner)
+        const [before] = await held.execute(probe)
+        // The managed callback still holds the only connection when the bounded transaction queues.
+        const bounded = manager.retry(
+          undefined,
+          'batch-adapter',
+          async (connection) => await connection.execute(probe, undefined, read),
+          read.signal
+        )
+        return { before, bounded }
+      })
+      const completion = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('Managed adapter did not return the pool slot to the bounded read'))
+        }, 2000)
+      })
+      expect(before.ro).toBe('off')
+      await expect(Promise.race([bounded, completion])).resolves.toEqual([{ ro: 'on', pid: before.pid }])
+      expect(read.takeAttempt).toHaveBeenCalledTimes(1)
+    } finally {
+      clearTimeout(timer)
+      await pool.end({ timeout: 0 })
+    }
+  })
+
+  it('does not send the data statement if the batch aborts during timeout setup', async () => {
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    const statements: string[] = []
+    const pool = postgres(baseDbUri, {
+      max: 1,
+      debug: (_id, query) => {
+        statements.push(query)
+        if (query.startsWith('SET LOCAL statement_timeout')) abort.abort(reason)
+      }
+    })
+    const connection = createDBClient(pool)
+    const dataStatement = 'SELECT 42 AS bounded_result'
+    try {
+      await expect(
+        connection.execute(dataStatement, undefined, {
+          signal: abort.signal,
+          takeAttempt: () => 2000,
+          timeout (): never {
+            throw new Error('Read timed out')
+          }
+        })
+      ).rejects.toBe(reason)
+      expect(statements.some((query) => query.startsWith('SET LOCAL statement_timeout'))).toBe(true)
+      expect(statements).not.toContain(dataStatement)
+      await expect(connection.execute('SELECT 1')).resolves.toHaveLength(1)
+    } finally {
+      await pool.end({ timeout: 1 })
+    }
+  })
+
+  it('does not start a bounded batch SQL read after its signal is aborted', async () => {
+    const connection = createDBClient(await adminClientRef.getClient())
+    const abort = new AbortController()
+    const reason = new Error('Read canceled')
+    abort.abort(reason)
+    const takeAttempt = jest.fn(() => 2000)
+    await expect(
+      connection.execute('SELECT 1', undefined, {
+        signal: abort.signal,
+        takeAttempt,
+        timeout (): never {
+          throw new Error('Read timed out')
+        }
+      })
+    ).rejects.toBe(reason)
+    expect(takeAttempt).not.toHaveBeenCalled()
+  })
+
+  it('charges the next physical bounded batch SQL attempt after a retry', async () => {
+    const manager = new ConnectionMgr(createDBClient(await adminClientRef.getClient()))
+    const exhausted = new Error('Read budget exhausted')
+    const takeAttempt = jest
+      .fn()
+      .mockReturnValueOnce(2000)
+      .mockImplementation(() => {
+        throw exhausted
+      })
+    const signal = new AbortController().signal
+    const read = {
+      signal,
+      takeAttempt,
+      timeout (): never {
+        throw new Error('Read timed out')
+      }
+    }
+    const attempt = jest.fn(async () => {
+      throw Object.assign(new Error('Serialization failure'), { code: '40001' })
+    })
+    try {
+      await expect(
+        manager.retry(
+          undefined,
+          'bounded-read',
+          async (connection) => {
+            await connection.execute('SELECT 1', undefined, read)
+            await attempt()
+          },
+          signal
+        )
+      ).rejects.toBe(exhausted)
+      expect(takeAttempt).toHaveBeenCalledTimes(2)
+      expect(attempt).toHaveBeenCalledTimes(1)
+    } finally {
+      manager.close()
+    }
+  })
 
   describe('Basic CRUD Operations', () => {
     it('should create a document in real database', async () => {
@@ -1322,19 +1558,22 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
       })
 
       // Perform concurrent increments
-      const updates = Array.from({ length: 10 }, (_, i) =>
+      const updates = Array.from({ length: 10 }, () =>
         operations.updateDoc(taskPlugin.class.Task, '' as Ref<Space>, taskId, {
           $inc: { rate: 1 }
         })
       )
 
-      await Promise.all(updates)
+      // Wait for every update before cleanup, even if one fails.
+      const results = await Promise.allSettled(updates)
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          throw result.reason
+        }
+      }
 
       const task = await client.findOne<Task>(taskPlugin.class.Task, { _id: taskId })
-      // Note: This might not always be 10 due to race conditions,
-      // but it validates the database handles concurrent writes
-      expect(task?.rate).toBeGreaterThan(0)
-      expect(task?.rate).toBeLessThanOrEqual(10)
+      expect(task?.rate).toBe(updates.length)
     })
   })
 
@@ -1702,6 +1941,252 @@ describe('PostgreSQL Integration Tests (Real Database)', () => {
         expect(cursorResult[0].rate).toBe(0)
       })
     })
+  })
+
+  describe('Connection pool', () => {
+    it.each(['running callback', 'pending reservation'])(
+      'returns the pool slot after close during a %s',
+      async (phase) => {
+        const sql = postgres(dbUri, { max: 1 })
+        const db = createDBClient(sql)
+        let markReserving = (): void => {}
+        const reserving = new Promise<void>((resolve) => {
+          markReserving = resolve
+        })
+        const mgr = new ConnectionMgr({
+          ...db,
+          reserve: async () => {
+            markReserving()
+            return await db.reserve()
+          }
+        })
+        const id = 'closing-request'
+        const owner = 'closing-adapter'
+        let timeout: ReturnType<typeof setTimeout> | undefined
+
+        mgr.getConnection(id, owner)
+        try {
+          if (phase === 'running callback') {
+            await mgr.retry(id, owner, async (conn) => {
+              mgr.close(owner)
+              for (const method of ['retry', 'write'] as const) {
+                await expect(
+                  mgr[method](id, owner, async (nested) => await nested.execute('SELECT 1'))
+                ).rejects.toThrow('PostgreSQL context has been released')
+              }
+              await conn.execute('SELECT 1')
+            })
+          } else {
+            const held = await db.reserve()
+            const running = mgr.retry(id, owner, async (conn) => await conn.execute('SELECT 1'))
+            await reserving
+            mgr.close(owner)
+            held.release()
+            await running
+          }
+          mgr.release(id)
+
+          // A different adapter must be able to use the sole connection.
+          await Promise.race([
+            mgr.retry(undefined, 'other-adapter', async (conn) => await conn.execute('SELECT 1')),
+            new Promise<never>((_resolve, reject) => {
+              timeout = setTimeout(() => {
+                reject(new Error('Closed adapter still holds the pool slot'))
+              }, 2000)
+            })
+          ])
+        } finally {
+          clearTimeout(timeout)
+          await sql.end({ timeout: 0 })
+        }
+      }
+    )
+
+    it('rolls back the outer insert after rejecting a nested write', async () => {
+      const ref = getDBClient(dbUri)
+      const sql = await ref.getClient()
+      const id = 'nested-write-request'
+      const owner = 'nested-write-adapter'
+      const outerError = new Error('Abort outer write')
+      ref.mgr.getConnection(id, owner)
+
+      try {
+        await sql`CREATE TABLE nested_write_test (id INT PRIMARY KEY)`
+        let nestedError: unknown
+        await expect(
+          ref.mgr.write(id, owner, async (conn) => {
+            await conn.execute('INSERT INTO nested_write_test VALUES (1)')
+            try {
+              await ref.mgr.write(id, owner, async (nested) => {
+                await nested.execute('INSERT INTO nested_write_test VALUES (2)')
+              })
+            } catch (err) {
+              nestedError = err
+            }
+            throw outerError
+          })
+        ).rejects.toBe(outerError)
+        expect(await sql`SELECT id FROM nested_write_test`).toHaveLength(0)
+        expect(nestedError).toEqual(new Error('Nested writes are not supported in a managed PostgreSQL context'))
+      } finally {
+        ref.mgr.release(id)
+        ref.close()
+      }
+    })
+
+    // Two writers lock the same rows in opposite order. A third session holds one gate row per writer until both
+    // wait, so each of them already owns the row the other one needs next.
+    it.each(['bulk update', 'upload'])(
+      'completes both writers after a deadlock: %s',
+      async (kind) => {
+        const sql = postgres(dbUri, { max: 2 })
+        try {
+          const [{ version }] = await sql`SELECT version()`
+          if (!String(version).startsWith('PostgreSQL')) return // CockroachDB reports a deadlock as 40001.
+
+          const ctx = new MeasureMetricsContext('deadlock-test', {})
+          const domain = hierarchy.getDomain(taskPlugin.class.Task)
+          const create = async (name: string): Promise<Ref<Task>> =>
+            await operations.createDoc(taskPlugin.class.Task, '' as Ref<Space>, { name, description: 'initial' })
+          const [a, b, gate1, gate2] = [await create('a'), await create('b'), await create('g1'), await create('g2')]
+          // With enough rows the planner looks the updated rows up one by one, in the order of the request.
+          const [template] = await serverStorage.load(ctx, domain, [a])
+          const others = Array.from({ length: 2000 }, (_, i) => ({ ...template, _id: `other-${i}` as Ref<Doc> }))
+          await serverStorage.upload(ctx, domain, others)
+          await sql.unsafe(`ANALYZE "${translateDomain(domain)}"`)
+
+          const write = async (description: string, ids: Ref<Task>[]): Promise<void> => {
+            if (kind === 'upload') {
+              const docs = await serverStorage.load(ctx, domain, ids)
+              const ordered = ids.map((id) =>
+                Object.assign(
+                  {},
+                  docs.find((doc) => doc._id === id),
+                  { description }
+                )
+              )
+              await serverStorage.upload(ctx, domain, ordered)
+            } else {
+              const factory = new TxFactory(core.account.System)
+              await serverStorage.tx(
+                ctx,
+                ...ids.map((id) =>
+                  factory.createTxUpdateDoc(taskPlugin.class.Task, '' as Ref<Space>, id, { description })
+                )
+              )
+            }
+          }
+
+          let writers: Promise<PromiseSettledResult<void>[]> | undefined
+          await sql.begin(async (blocker) => {
+            await blocker.unsafe(`SELECT 1 FROM "${translateDomain(domain)}" WHERE _id = ANY($1::text[]) FOR UPDATE`, [
+              [gate1, gate2]
+            ])
+            writers = Promise.allSettled([write('first', [a, gate1, b]), write('second', [b, gate2, a])])
+            for (let i = 0; ; i++) {
+              const [{ waiting }] = await sql`
+              SELECT count(*)::int AS waiting FROM pg_stat_activity
+              WHERE datname = current_database() AND wait_event_type = 'Lock'`
+              if (waiting === 2) break
+              if (i === 100) throw new Error('The writers did not reach their gate rows')
+              await new Promise((resolve) => setTimeout(resolve, 50))
+            }
+          })
+
+          expect(await writers).toEqual([
+            { status: 'fulfilled', value: undefined },
+            { status: 'fulfilled', value: undefined }
+          ])
+          const stored = await client.findAll<Task>(taskPlugin.class.Task, { _id: { $in: [a, b, gate1, gate2] } })
+          const description = (id: Ref<Task>): string | undefined => stored.find((task) => task._id === id)?.description
+          expect({ gate1: description(gate1), gate2: description(gate2) }).toEqual({ gate1: 'first', gate2: 'second' })
+          // Each write is atomic: the last one determines both shared rows.
+          expect(description(a)).toBe(description(b))
+          expect(['first', 'second']).toContain(description(a))
+        } finally {
+          await sql.end({ timeout: 0 })
+        }
+      },
+      30000
+    )
+
+    it('repeats the whole transaction, not its last statement, after a deadlock', async () => {
+      const ref = getDBClient(dbUri)
+      const sql = await ref.getClient()
+      try {
+        await sql`CREATE TABLE deadlock_test (id INT PRIMARY KEY, value INT NOT NULL)`
+        await sql`INSERT INTO deadlock_test VALUES (1, 0), (2, 0)`
+        let holding = 0
+        let bothHold = (): void => {}
+        const ready = new Promise<void>((resolve) => {
+          bothHold = resolve
+        })
+        let attempts = 0
+        const write = async (first: number, second: number): Promise<void> => {
+          await ref.mgr.write(undefined, 'deadlock-test', async (conn) => {
+            attempts++
+            await conn.execute('UPDATE deadlock_test SET value = value + 1 WHERE id = $1', [first])
+            if (++holding === 2) bothHold()
+            await ready
+            await conn.execute('UPDATE deadlock_test SET value = value + 1 WHERE id = $1', [second])
+          })
+        }
+
+        const outcomes = await Promise.allSettled([write(1, 2), write(2, 1)])
+
+        expect(outcomes.map(({ status }) => status)).toEqual(['fulfilled', 'fulfilled'])
+        expect(attempts).toBeGreaterThan(2)
+        const rows = await sql`SELECT id, value FROM deadlock_test ORDER BY id`
+        expect(rows.map(({ id, value }) => [Number(id), Number(value)])).toEqual([
+          [1, 2],
+          [2, 2]
+        ])
+      } finally {
+        ref.close()
+      }
+    }, 30000)
+
+    // More request contexts than pool connections (10): each must hold at most one, or they deadlock.
+    it('does not deadlock when concurrent request contexts exceed the pool size', async () => {
+      const contexts = 12
+      const releases: Array<() => void> = []
+      const run = async (i: number): Promise<void> => {
+        const id = `pool-test-${i}`
+        const release = serverStorage.reserveContext?.(id)
+        if (release !== undefined) releases.push(release)
+        const ctx = new MeasureMetricsContext('pool-test', {})
+        ctx.id = id
+        // The context now holds a connection...
+        await serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        // ...and runs concurrent queries.
+        await Promise.all([
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 }),
+          serverStorage.findAll(ctx, core.class.Tx, {}, { limit: 1 })
+        ])
+        release?.()
+      }
+
+      let timer: any
+      const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('requests did not finish: connection pool deadlock'))
+        }, 15000)
+      })
+      try {
+        await Promise.race([
+          Promise.all(
+            Array.from({ length: contexts }, async (_, i) => {
+              await run(i)
+            })
+          ),
+          timeout
+        ])
+      } finally {
+        clearTimeout(timer)
+        // Unblock on failure so cleanup can close the pool.
+        for (const release of releases) release()
+      }
+    }, 30000)
   })
 
   // Run shared integration tests

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenv } from 'dotenv'
 
 dotenv()
@@ -30,7 +31,7 @@ export interface Config {
 const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseInt(process.env.PORT ?? '4041'),
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     ServiceID: process.env.SERVICE_ID ?? 'link-preview',
     UserAgent: process.env.USER_AGENT ?? 'Huly Link Preview Service/1.0',
     DescriptionMaxSentences: parseInt(process.env.DESCRIPTION_MAX_SENTENCES ?? '3'),

@@ -20,6 +20,7 @@ type IpcHandlerFn = (...args: any[]) => any
 
 /** Captured ipcMain.handle / ipcMain.on callbacks for assertions. */
 const ipcHandlers = new Map<string, IpcHandlerFn>()
+const mockFromWebContents = jest.fn()
 
 jest.mock('electron', () => ({
   ipcMain: {
@@ -31,7 +32,7 @@ jest.mock('electron', () => ({
     })
   },
   BrowserWindow: {
-    fromWebContents: jest.fn()
+    fromWebContents: mockFromWebContents
   },
   BrowserView: jest.fn()
 }))
@@ -70,6 +71,23 @@ describe('findInPage main IPC', () => {
 
   afterEach(() => {
     console.error = originalConsoleError
+  })
+
+  test('opens the find bar in the requesting renderer window', () => {
+    const send = jest.fn()
+    const sender = makeWebContents({ id: 10, send })
+    mockFromWebContents.mockReturnValue({
+      id: 1,
+      isDestroyed: () => false,
+      webContents: sender
+    })
+
+    const open = ipcHandlers.get(`on:${IpcMessage.OpenFindInPage}`)
+    expect(open).toBeDefined()
+    open?.({ sender })
+
+    expect(mockFromWebContents).toHaveBeenCalledWith(sender)
+    expect(send).toHaveBeenCalledWith(IpcMessage.OpenFindBar)
   })
 
   test('FindInPage clears selection and returns -1 for empty text', async () => {

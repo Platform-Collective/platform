@@ -1,20 +1,26 @@
 /* eslint-disable secure-coding/no-homoglyph-identifiers */
 import core, {
+  ClassifierKind,
+  DOMAIN_SPACE,
   Hierarchy,
   MeasureMetricsContext,
   ModelDb,
+  SortingOrder,
   TxFactory,
+  type Class,
   type Domain,
   type DocumentUpdate,
+  type MeasureContext,
   type PersonId,
   type Ref,
+  type SessionData,
   type Space,
   type Tx,
   type WorkspaceUuid
 } from '@hcengineering/core'
 import { PostgresAdapter } from '../storage'
 import { convertArrayParams, decodeArray, filterProjection } from '../utils'
-import { genMinModel, test, type ComplexClass } from './minmodel'
+import { createAttribute, createClass, genMinModel, test, type ComplexClass } from './minmodel'
 import { createDummyClient, type TypedQuery } from './utils'
 import { ConnectionMgr } from '@hcengineering/postgres-base'
 
@@ -75,6 +81,7 @@ describe('array decoding', () => {
 })
 
 const factory = new TxFactory('email:test' as PersonId)
+const testSpace = 'test:class:Space' as Ref<Class<Space>>
 function upd (id: string, partial: DocumentUpdate<ComplexClass>): Tx {
   return factory.createTxUpdateDoc<ComplexClass>(
     test.class.ComplexClass,
@@ -155,6 +162,15 @@ describe('query to sql conversion tests', () => {
     )
     expect(queries[0].params).toEqual(['workspace', ['1755561600000']])
   })
+  it('includes absent category values for a non-null $nin list', async () => {
+    const { adapter, queries } = createTestContext()
+
+    await adapter.rawFindAll('test' as Domain, { category: { $nin: ['known', 'unused'] } })
+    expect(queries[0].query).toEqual(
+      `SELECT test.* FROM test WHERE "workspaceId" = $1::uuid AND (data#>>'{category}' != ALL($2::text[]) OR data#>>'{category}' IS NULL)`
+    )
+    expect(queries[0].params).toEqual(['workspace', ['known', 'unused']])
+  })
   it('check $nin with only null/undefined values', async () => {
     const { adapter, queries } = createTestContext()
 
@@ -165,12 +181,30 @@ describe('query to sql conversion tests', () => {
     expect(queries[0].params).toEqual(['workspace'])
   })
 })
-function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureMetricsContext, queries: TypedQuery[] } {
-  const ctx = new MeasureMetricsContext('test', {})
+function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureContext<SessionData>, queries: TypedQuery[] } {
+  const ctx = new MeasureMetricsContext('test', {}) as MeasureContext<SessionData>
   const queries: TypedQuery[] = []
   const c = createDummyClient(queries)
 
   const minModel = genMinModel()
+  minModel.push(
+    createClass(testSpace, {
+      label: core.string.Class,
+      extends: core.class.Space,
+      kind: ClassifierKind.CLASS,
+      domain: DOMAIN_SPACE
+    })
+  )
+  for (const attributeOf of [core.class.Space, test.class.ComplexClass, test.mixin.ComplexMixin]) {
+    minModel.push(
+      createAttribute({
+        attributeOf,
+        name: 'members',
+        label: core.string.Class,
+        type: { _class: core.class.ArrOf, of: { _class: core.class.TypeString } }
+      })
+    )
+  }
   const hierarchy = new Hierarchy()
   for (const tx of minModel) {
     hierarchy.tx(tx)
@@ -191,6 +225,93 @@ function createTestContext (): { adapter: PostgresAdapter, ctx: MeasureMetricsCo
   )
   return { adapter, ctx, queries }
 }
+
+describe('array length sorting', () => {
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])('sorts SQL arrays before limiting (%s)', async (order) => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, testSpace, {}, { sort: { 'members.length': order, name: 1 }, limit: 1 })
+
+    const length = 'COALESCE(cardinality(space."members"), 0)'
+    const direction = order === SortingOrder.Ascending ? 'ASC' : 'DESC'
+    expect(queries[0].query).toContain(`ORDER BY ${length} ${direction}, space.data#>>'{name}' ASC LIMIT 1`)
+  })
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])('sorts JSON arrays as counts (%s)', async (order) => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort: { 'members.length': order }, limit: 2 })
+
+    const length = "COALESCE(jsonb_array_length(NULLIF(pg_testing.data->'members', 'null'::jsonb)), 0)"
+    expect(queries[0].query).toContain(`ORDER BY ${length} ${order === 1 ? 'ASC' : 'DESC'} LIMIT 2`)
+  })
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])(
+    'includes missing values in concrete exclusion sorting rules in direction %s',
+    async (order) => {
+      const { adapter, ctx, queries } = createTestContext()
+      const sort = {
+        name: {
+          order,
+          cases: [
+            { query: { $nin: ['known'] }, index: 1 },
+            { query: { $ne: 'known' }, index: 2 }
+          ]
+        }
+      }
+      const direction = order === SortingOrder.Ascending ? 'ASC' : 'DESC'
+
+      await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort })
+      await adapter.rawFindAll('test' as Domain, {}, { sort })
+      expect(queries).toHaveLength(2)
+      for (const { query } of queries) {
+        const field = query.includes("pg_testing.data#>>'{name}'") ? "pg_testing.data#>>'{name}'" : "data#>>'{name}'"
+        const cases = query.split(' WHEN ').slice(1)
+        expect(cases[0]).toContain(`(${field} != ALL(`)
+        expect(cases[0]).toContain(` OR ${field} IS NULL) THEN `)
+        expect(cases[1]).toContain(`(${field} != $`)
+        expect(cases[1]).toContain(` OR ${field} IS NULL) THEN `)
+        expect(query).toContain(` END ${direction}`)
+      }
+    }
+  )
+
+  it.each([SortingOrder.Ascending, SortingOrder.Descending])(
+    'matches every value for an empty exclusion sort case in direction %s',
+    async (order) => {
+      const { adapter, ctx, queries } = createTestContext()
+      const sort = { name: { order, cases: [{ query: { $nin: [] }, index: 0 }] } }
+
+      await expect(adapter.findAll(ctx, test.class.ComplexClass, {}, { sort })).resolves.toBeDefined()
+      await adapter.rawFindAll('test' as Domain, {}, { sort })
+      expect(queries).toHaveLength(2)
+      for (const { query } of queries) {
+        expect(query).toContain('ORDER BY CASE WHEN TRUE THEN ')
+        expect(query).toContain(order === SortingOrder.Ascending ? 'END ASC' : 'END DESC')
+      }
+    }
+  )
+
+  it('resolves mixin arrays', async () => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(
+      ctx,
+      test.class.ComplexClass,
+      {},
+      {
+        sort: { [`${test.mixin.ComplexMixin}.members.length`]: 1 }
+      }
+    )
+
+    const array = `pg_testing.data->'${test.mixin.ComplexMixin}'->'members'`
+    expect(queries[0].query).toContain(`ORDER BY COALESCE(jsonb_array_length(NULLIF(${array}, 'null'::jsonb)), 0) ASC`)
+  })
+
+  it('preserves ordinary length fields', async () => {
+    const { adapter, ctx, queries } = createTestContext()
+    await adapter.findAll(ctx, test.class.ComplexClass, {}, { sort: { 'description.length': 1 } })
+
+    expect(queries[0].query).toContain("ORDER BY pg_testing.data#>>'{description,length}' ASC")
+  })
+})
 
 describe('projection', () => {
   it('mixin query projection', () => {

@@ -18,7 +18,7 @@ import { MeasureContext } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import { StorageConfiguration } from '@hcengineering/server-core'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
-import serverToken from '@hcengineering/server-token'
+import serverToken, { requireTokenSecret } from '@hcengineering/server-token'
 import { start } from '.'
 
 export function startFront (ctx: MeasureContext, extraConfig?: Record<string, string | undefined>): void {
@@ -68,6 +68,10 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
     process.exit(1)
   }
 
+  // No exit on absence, unlike the urls above: a missing key just means no Giphy tab.
+  // Setting it makes members' browsers contact GIPHY directly, since GIPHY GIFs are hot-linked.
+  const giphyApiKey = process.env.GIPHY_API_KEY
+
   const collaborator = process.env.COLLABORATOR
 
   const modelVersion = process.env.MODEL_VERSION
@@ -82,11 +86,7 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
     process.exit(1)
   }
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.log('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   let previewUrl = process.env.PREVIEW_URL
   if (previewUrl === undefined) {
@@ -107,6 +107,8 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
   const streamUrl = process.env.STREAM_URL
 
   const disableSignUp = process.env.DISABLE_SIGNUP
+
+  const disableOtpLogin = process.env.DISABLE_OTP_LOGIN
 
   const hideLocalLogin = process.env.HIDE_LOCAL_LOGIN
 
@@ -137,6 +139,7 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
     gmailUrl,
     telegramUrl,
     rekoniUrl,
+    giphyApiKey,
     calendarUrl,
     collaboratorUrl,
     collaborator,
@@ -144,6 +147,7 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
     previewUrl,
     pushPublicKey,
     disableSignUp,
+    disableOtpLogin,
     hideLocalLogin,
     linkPreviewUrl,
     streamUrl,
@@ -153,7 +157,7 @@ export function startFront (ctx: MeasureContext, extraConfig?: Record<string, st
     hulylakeUrl,
     datalakeUrl
   }
-  console.log('Starting Front service with', config)
+  console.log('Starting Front service', { port: SERVER_PORT, version, modelVersion })
   const shutdown = start(ctx, config, SERVER_PORT, extraConfig)
 
   const close = (): void => {

@@ -599,9 +599,14 @@ export const trackerOperation: MigrateOperation = {
         func: migrateRelationActivityAttachment
       },
       {
-        // Milestones became searchable (search presenter + full-text label),
-        // so existing milestones need to be indexed again.
+        // Retain the original marker; v2 sends the request for both old and new workspaces.
         state: 'milestone-search-reindex-v1',
+        func: async () => {}
+      },
+      {
+        // Repeat requests consumed before workspace reindex events were forwarded.
+        // Deploy the updated fulltext service before upgrading workspaces.
+        state: 'milestone-search-reindex-v2',
         func: async (client) => {
           await client.reindex(DOMAIN_TRACKER, [tracker.class.Milestone])
         }

@@ -13,7 +13,14 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import { type IntlString, getEmbeddedLabel, getMetadata } from '@hcengineering/platform'
+  import {
+    type IntlString,
+    getEmbeddedLabel,
+    getMetadata,
+    PlatformError,
+    setPlatformStatus,
+    unknownError
+  } from '@hcengineering/platform'
   import { getContext } from 'svelte'
   import { type Readable } from 'svelte/store'
 
@@ -31,7 +38,6 @@
     modalStore,
     eventToHTMLElement,
     getLocalWeekStart,
-    getWeekDayNames,
     hasLocalWeekStart,
     IconCalendar
   } from '../..'
@@ -39,9 +45,11 @@
   import {
     type FirstDayOfWeekPreference,
     loadFirstDayOfWeek,
+    localizedWeekdayNames,
     resolveFirstDayOfWeek,
     saveFirstDayOfWeek
   } from '../../firstDayOfWeek'
+  import { getLanguageItems } from '../../language-options'
 
   const { currentFontSize, setFontSize } = getContext<{
     currentFontSize: Readable<string>
@@ -52,9 +60,10 @@
     'theme'
   )
 
-  const { currentLanguage, setLanguage } = getContext<{
+  const { currentLanguage, languagePreference, setLanguage } = getContext<{
     currentLanguage: Readable<string>
-    setLanguage: (language: string) => void
+    languagePreference: Readable<string | null>
+    setLanguage: (language: string | null) => Promise<void>
   }>('lang')
 
   const { currentEmoji, setEmoji } = getContext<{
@@ -78,27 +87,7 @@
     { id: 'emoji-noto', label: ui.string.EmojiNoto }
   ]
 
-  const uiLangs = new Set(getMetadata(ui.metadata.Languages))
-  const langs = [
-    { id: 'en', label: ui.string.English, logo: '&#x1F1FA;&#x1F1F8;' },
-    { id: 'pl', label: ui.string.Polish, logo: '&#x1F1F5;&#x1F1F1;' },
-    { id: 'pt', label: ui.string.Portuguese, logo: '&#x1F1F5;&#x1F1F9;' },
-    { id: 'pt-br', label: ui.string.PortugueseBrazil, logo: '&#x1F1E7;&#x1F1F7;' },
-    { id: 'es', label: ui.string.Spanish, logo: '&#x1F1EA;&#x1F1F8;' },
-    { id: 'ru', label: ui.string.Russian, logo: '&#x1F1F7;&#x1F1FA;' },
-    { id: 'zh', label: ui.string.Chinese, logo: '&#x1F1E8;&#x1F1F3;' },
-    { id: 'fr', label: ui.string.French, logo: '&#x1F1EB;&#x1F1F7;' },
-    { id: 'it', label: ui.string.Italian, logo: '&#x1F1EE;&#x1F1F9;' },
-    { id: 'cs', label: ui.string.Czech, logo: '&#x1F1E8;&#x1F1FF;' },
-    { id: 'de', label: ui.string.German, logo: '&#x1F1E9;&#x1F1EA;' },
-    { id: 'ja', label: ui.string.Japanese, logo: '&#x1F1EF;&#x1F1F5;' },
-    { id: 'ko', label: ui.string.Korean, logo: '&#x1F1F0;&#x1F1F7;' },
-    { id: 'tr', label: ui.string.Turkish, logo: '&#x1F1F9;&#x1F1F7;' }
-  ].filter((lang) => uiLangs.has(lang.id))
-
-  if (langs.findIndex((l) => l.id === $currentLanguage) < 0 && langs.length !== 0) {
-    setLanguage(langs[0].id)
-  }
+  const langs = getLanguageItems()
 
   if (langs.length === 0) {
     console.error(
@@ -119,21 +108,24 @@
     setTheme(theme)
   }
 
-  function selectLanguage(language: string): void {
-    if ($currentLanguage === language) return
-    setLanguage(language)
+  async function selectLanguage(language: string): Promise<void> {
+    try {
+      await setLanguage(language === 'automatic' ? null : language)
+    } catch (error) {
+      await setPlatformStatus(error instanceof PlatformError ? error.status : unknownError(error))
+    }
   }
 
   const localWeekStart = getLocalWeekStart()
-  const weekDayNames = getWeekDayNames()
-  const localWeekStartName = weekDayNames.get(localWeekStart % 7) ?? ''
-  const firstDaysOfWeek: Array<{ id: string, label: IntlString, params?: Record<string, any> }> = [
+  let firstDaysOfWeek: Array<{ id: string, label: IntlString, params?: Record<string, string> }>
+  $: weekdayNames = localizedWeekdayNames($currentLanguage)
+  $: firstDaysOfWeek = [
     {
       id: 'system',
       label: hasLocalWeekStart() ? ui.string.FirstDayOfWeekSystem : ui.string.FirstDayOfWeekDefault,
-      params: { day: localWeekStartName }
+      params: { day: weekdayNames[localWeekStart % 7] ?? '' }
     },
-    ...Array.from(weekDayNames.entries()).map(([day, name]) => ({ id: `${day}`, label: getEmbeddedLabel(name) }))
+    ...weekdayNames.map((name, day) => ({ id: `${day}`, label: getEmbeddedLabel(name) }))
   ]
   let firstDayOfWeek: FirstDayOfWeekPreference = loadFirstDayOfWeek()
 
@@ -152,7 +144,8 @@
 
   $: $deviceInfo.theme = $currentTheme
   $: fontsize = fontsizes.find((fs) => fs.id === $currentFontSize) ?? fontsizes[0]
-  $: language = langs.find((lang) => lang.id === $currentLanguage) ?? langs[0]
+  const automatic = { id: 'automatic', label: ui.string.BrowserLanguage, logo: '&#x1F310;' }
+  $: language = langs.find((lang) => lang.id === $languagePreference) ?? automatic
   $: emoji = emojis.find((e) => e.id === $currentEmoji) ?? emojis[0]
   $: firstDayOfWeekItem = firstDaysOfWeek.find((it) => it.id === `${firstDayOfWeek}`) ?? firstDaysOfWeek[0]
 </script>
@@ -247,7 +240,7 @@
       <button
         class="ap-menuItem antiPopup-submenu withIcon noMargin flex-row-center flex-grow"
         on:click={(ev) => {
-          const items = langs.map((p) => {
+          const items = [automatic, ...langs].map((p) => {
             return {
               ...p,
               icon: Html,
@@ -258,7 +251,7 @@
           })
           showPopup(ModernPopup, { items, selected: language.id }, eventToHTMLElement(ev), (id) => {
             if (id !== undefined) {
-              selectLanguage(id)
+              void selectLanguage(id)
             }
           })
         }}

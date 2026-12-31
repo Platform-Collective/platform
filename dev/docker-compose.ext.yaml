@@ -31,7 +31,7 @@ services:
       - 3040:3040
     environment:
       - PORT=3040
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - FRONT_URL=http://huly.local:8087
       - USE_SANDBOX=${PAYMENT_USE_SANDBOX:-true}
@@ -63,7 +63,7 @@ services:
       - 4042:4042
     environment:
       - PORT=4042
-      - SECRET=secret
+      - SECRET=${SECRET:?Set SECRET in the environment}
       - ACCOUNTS_URL=http://huly.local:3000
       - DB_URL=${DB_CR_URL}
       - STORAGE_CONFIG=${STORAGE_CONFIG}

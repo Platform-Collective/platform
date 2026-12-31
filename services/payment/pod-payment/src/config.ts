@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -42,7 +43,7 @@ const parseNumber = (str: string | undefined): number | undefined => (str !== un
 const config: Config = (() => {
   const params: Partial<Config> = {
     Port: parseNumber(process.env.PORT) ?? 4040,
-    Secret: process.env.SECRET,
+    Secret: requireTokenSecret(process.env.SECRET),
     AccountsUrl: process.env.ACCOUNTS_URL,
     FrontUrl: process.env.FRONT_URL,
     UseSandbox: process.env.USE_SANDBOX === 'true',
@@ -56,7 +57,7 @@ const config: Config = (() => {
     ReconciliationIntervalMinutes: parseNumber(process.env.RECONCILIATION_INTERVAL_MINUTES)
   }
 
-  const requiredKeys: Array<keyof Config> = ['Port', 'Secret', 'AccountsUrl', 'FrontUrl']
+  const requiredKeys: Array<keyof Config> = ['Port', 'AccountsUrl', 'FrontUrl']
   const missingEnv = requiredKeys.filter((key) => params[key] === undefined)
 
   if (missingEnv.length > 0) {

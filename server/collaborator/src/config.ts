@@ -13,6 +13,8 @@
 // limitations under the License.
 //
 
+import { requireTokenSecret } from '@hcengineering/server-token'
+
 /**
  * @public
  */
@@ -39,11 +41,11 @@ const envMap: { [key in keyof Config]: string } = {
   StorageRetryInterval: 'STORAGE_RETRY_INTERVAL'
 }
 
-const required: Array<keyof Config> = ['Secret', 'ServiceID', 'Port', 'AccountsUrl']
+const required: Array<keyof Config> = ['ServiceID', 'Port', 'AccountsUrl']
 
 const config: Config = (() => {
   const params: Partial<Config> = {
-    Secret: process.env[envMap.Secret],
+    Secret: requireTokenSecret(process.env[envMap.Secret], envMap.Secret),
     ServiceID: process.env[envMap.ServiceID] ?? 'collaborator-service',
     Interval: parseInt(process.env[envMap.Interval] ?? '30000'),
     Port: parseInt(process.env[envMap.Port] ?? '3078'),

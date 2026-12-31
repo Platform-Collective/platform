@@ -25,6 +25,7 @@ import {
 } from '@hcengineering/core'
 import {
   BaseMiddleware,
+  getDatabaseReadControl,
   type Middleware,
   type PipelineContext,
   type ServerFindOptions
@@ -94,6 +95,9 @@ export class LookupMiddleware extends BaseMiddleware implements Middleware {
         new Set(options.pagination?.fields.map(({ field }) => field))
       )
     }
+
+    // Bounded reads project and resolve references from the actual documents on the server.
+    if (getDatabaseReadControl() !== undefined) return result
 
     // We need to get rid of simple query parameters matched in documents
     return this.cleanQuery<T>(result, query, undefined, new Set(options?.pagination?.fields.map(({ field }) => field)))

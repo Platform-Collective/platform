@@ -182,6 +182,20 @@ jest.mock('@hcengineering/account-client', () => ({
 }))
 
 describe('GmailClient', () => {
+  const clients: GmailClient[] = []
+
+  async function createClient (...args: Parameters<typeof GmailClient.create>): Promise<GmailClient> {
+    const client = await GmailClient.create(...args)
+    clients.push(client)
+    return client
+  }
+
+  afterEach(async () => {
+    for (const client of clients.splice(0)) {
+      await client.close()
+    }
+  })
+
   const mockContext: MeasureContext = {
     info: jest.fn(),
     error: jest.fn(),
@@ -262,7 +276,7 @@ describe('GmailClient', () => {
   })
 
   it('should create a GmailClient instance', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -278,7 +292,7 @@ describe('GmailClient', () => {
   })
 
   it('should create a GmailClient instance with auth code', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -295,7 +309,7 @@ describe('GmailClient', () => {
   })
 
   it('should generate auth URL', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -310,7 +324,7 @@ describe('GmailClient', () => {
   })
 
   it('should sign out and clean up resources', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -328,7 +342,7 @@ describe('GmailClient', () => {
   })
 
   it('should create a message', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -374,7 +388,7 @@ describe('GmailClient', () => {
   })
 
   it('should sync messages', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -395,7 +409,7 @@ describe('GmailClient', () => {
   })
 
   it('should initialize integration', async () => {
-    const client = await GmailClient.create(
+    const client = await createClient(
       mockContext as any,
       mockCredentials,
       mockUser,
@@ -425,7 +439,7 @@ describe('GmailClient', () => {
         tx: jest.fn()
       }
 
-      client = await GmailClient.create(
+      client = await createClient(
         mockContext as any,
         mockCredentials,
         mockUser,
@@ -625,7 +639,7 @@ describe('GmailClient', () => {
         tx: jest.fn().mockResolvedValue({})
       }
 
-      client = await GmailClient.create(
+      client = await createClient(
         mockContext as any,
         mockCredentials,
         mockUser,
@@ -813,7 +827,7 @@ describe('GmailClient', () => {
         })
       }
 
-      client = await GmailClient.create(
+      client = await createClient(
         mockContext as any,
         mockCredentials,
         mockUser,
@@ -982,7 +996,7 @@ describe('GmailClient', () => {
     let client: GmailClient
 
     beforeEach(async () => {
-      client = await GmailClient.create(
+      client = await createClient(
         mockContext as any,
         mockCredentials,
         mockUser,

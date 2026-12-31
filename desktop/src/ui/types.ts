@@ -16,7 +16,7 @@
 import { DownloadItem } from '@hcengineering/desktop-downloads'
 import { ScreenSource } from '@hcengineering/love'
 import { Plugin } from '@hcengineering/platform'
-import { Ref, Class, Doc } from '@hcengineering/core'
+import { Ref, Class, Doc, type BrandingTheme } from '@hcengineering/core'
 import { IpcRendererEvent } from 'electron'
 
 export interface Config {
@@ -32,6 +32,7 @@ export interface Config {
   DESKTOP_UPDATES_CHANNELS?: string
   DESKTOP_UPDATES_URL?: string
   DISABLE_SIGNUP?: string
+  DISABLE_OTP_LOGIN?: string
   HIDE_LOCAL_LOGIN?: string
   FILES_URL: string
   UPLOAD_URL: string
@@ -51,6 +52,7 @@ export interface Config {
   PRINT_URL?: string
   PUSH_PUBLIC_KEY: string
   REKONI_URL: string
+  GIPHY_API_KEY?: string
   SIGN_URL?: string
   STATS_URL?: string
   TELEGRAM_BOT_URL?: string
@@ -96,6 +98,7 @@ export interface Branding {
   initWorkspace?: string
   defaultInviteRole?: string
   inviteLinkGeneratorRoles?: string[]
+  themes?: BrandingTheme[]
 }
 
 export type BrandingMap = Record<string, Branding>
@@ -202,6 +205,7 @@ export interface IPCMainExposed {
   isAutoLaunchEnabled: () => Promise<boolean>
   onAutoLaunchSettingChanged: (callback: (enabled: boolean) => void) => void
 
+  openFindInPage: () => void
   onOpenFindBar: (callback: () => void) => void
   findInPage: (text: string, options?: DesktopFindInPageOptions) => Promise<number>
   stopFindInPage: (action: 'clearSelection' | 'keepSelection' | 'activateSelection') => Promise<void>

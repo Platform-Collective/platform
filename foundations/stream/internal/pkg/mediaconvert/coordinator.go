@@ -60,6 +60,22 @@ var _ handler.LengthDeferrerDataStore = (*StreamCoordinator)(nil)
 
 // NewStreamCoordinator creates a new scheduler for transcode operations.
 func NewStreamCoordinator(ctx context.Context, c *config.Config) *StreamCoordinator {
+	// Keep the caller's public configuration unchanged when disabling a feature
+	// that the configured backend cannot support.
+	effective := *c
+	c = &effective
+	if c.RecordingRecoveryEnabled {
+		switch {
+		case !c.RecordingRecoveryAcknowledged:
+			log.FromContext(ctx).Warn("recording recovery disabled: explicitly acknowledge the one-replica or sticky-routing requirement")
+			c.RecordingRecoveryEnabled = false
+		case c.EndpointURL == nil || c.EndpointURL.Scheme != "datalake":
+			log.FromContext(ctx).Warn("recording recovery disabled: a Datalake multipart backend is required")
+			c.RecordingRecoveryEnabled = false
+		default:
+			log.FromContext(ctx).Warn("recording recovery uses process-local state: deploy one stream replica or sticky routing for creation and every upload request")
+		}
+	}
 	outputDir := filepath.Join(c.OutputDir, recordingDir)
 
 	return &StreamCoordinator{
@@ -78,6 +94,11 @@ func NewStreamCoordinator(ctx context.Context, c *config.Config) *StreamCoordina
 	}
 }
 
+// RecoveryEnabled reports whether recovery survived startup configuration checks.
+func (s *StreamCoordinator) RecoveryEnabled() bool {
+	return s.conf.RecordingRecoveryEnabled
+}
+
 // NewUpload creates a new worker with passed parameters
 func (s *StreamCoordinator) NewUpload(ctx context.Context, info handler.FileInfo) (handler.Upload, error) {
 	if info.ID == "" {
@@ -85,6 +106,11 @@ func (s *StreamCoordinator) NewUpload(ctx context.Context, info handler.FileInfo
 	}
 	s.logger.Sugar().Debugf("stream: %v", info)
 	s.logger.Debug("NewUpload", zap.String("ID", info.ID))
+
+	// The recovery protocol has its own upload type; the legacy stream below stays unchanged.
+	if s.conf.RecordingRecoveryEnabled {
+		return s.newRecoveryUpload(ctx, info)
+	}
 
 	var stream = &Stream{
 		writer: sharedpipe.NewWriter(),
@@ -154,23 +180,29 @@ func (s *StreamCoordinator) GetUpload(ctx context.Context, id string) (upload ha
 
 	if v, ok := s.streams.Load(id); ok {
 		logger.Debug("found stream")
+		if w, ok := v.(*recoveryUpload); ok {
+			return w.lookup()
+		}
 		var w = v.(*Stream)
 		s.manageTimeout(w)
 		return w, nil
 	}
 
 	logger.Warn("stream not found")
+	if s.conf.RecordingRecoveryEnabled {
+		return nil, handler.ErrNotFound
+	}
 	return nil, fmt.Errorf("stream not found: %v", id)
 }
 
 // AsTerminatableUpload returns tusd handler.TerminatableUpload
 func (s *StreamCoordinator) AsTerminatableUpload(upload handler.Upload) handler.TerminatableUpload {
-	return upload.(*Stream)
+	return upload.(handler.TerminatableUpload)
 }
 
 // AsLengthDeclarableUpload returns tusd handler.LengthDeclarableUpload
 func (s *StreamCoordinator) AsLengthDeclarableUpload(upload handler.Upload) handler.LengthDeclarableUpload {
-	return upload.(*Stream)
+	return upload.(handler.LengthDeclarableUpload)
 }
 
 func (s *StreamCoordinator) manageTimeout(w *Stream) {

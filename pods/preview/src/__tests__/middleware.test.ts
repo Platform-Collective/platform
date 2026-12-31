@@ -19,7 +19,9 @@ import { type Token } from '@hcengineering/server-token'
 import { type NextFunction, type Response } from 'express'
 
 import { HttpError } from '../error'
-import { type RequestWithAuth, withAuthorization, withBlob } from '../middleware'
+import { createBlobAuthorization, type RequestWithAuth, withAuthorization } from '../middleware'
+
+const withBlob = createBlobAuthorization(false)
 
 jest.mock('@hcengineering/server-client', () => ({
   extractToken: jest.fn()

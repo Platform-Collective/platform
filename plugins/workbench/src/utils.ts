@@ -13,7 +13,9 @@
 // limitations under the License.
 //
 
+import type { Doc, Ref, Space } from '@hcengineering/core'
 import { getResource } from '@hcengineering/platform'
+import type { SpacePreference } from '@hcengineering/preference'
 import { workbenchPlugin as plugin } from './plugin'
 
 /** @public */
@@ -26,4 +28,9 @@ export async function logIn (loginInfo: { account: string, token?: string }): Pr
 export async function logOut (): Promise<void> {
   const res = await getResource(plugin.function.LogOut)
   await res()
+}
+
+/** @public Return active spaces with a matching star preference, in navigation order. */
+export function getStarredSpaces (spaces: Space[], preferences: ReadonlyMap<Ref<Doc>, SpacePreference>): Space[] {
+  return spaces.filter((space) => !space.archived && preferences.has(space._id))
 }

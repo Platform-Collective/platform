@@ -14,6 +14,7 @@
 -->
 
 <script lang="ts">
+  import { getTypingObjectId } from '../../typing-object'
   import { Card } from '@hcengineering/card'
   import { isAppletAttachment, isBlobAttachment } from '@hcengineering/communication-shared'
   import { BlobParams, LinkPreviewParams, Message, MessageID, BlobID } from '@hcengineering/communication-types'
@@ -31,7 +32,7 @@
   import { messageEditingStore } from '../../stores'
   import { type TextInputAction, AppletDraft, MessageDraft } from '../../types'
   import {
-    defaultMessageInputActions,
+    gifMessageInputActions,
     isCardAllowedForCommunications,
     loadLinkPreviewParams,
     showForbidden,
@@ -105,6 +106,8 @@
       return
     }
 
+    // Queue the clear before the editor can accept typing for the next draft.
+    void clearTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId))
     const markup = event.detail
     const blobsToLoad = attachmentsDraft.blobs
     const linksToLoad = attachmentsDraft.links
@@ -126,8 +129,6 @@
       await updateMessage(card, message, markdown, blobsToLoad, appletsToLoad, applets, linksToLoad)
       dispatch('edited')
     }
-
-    void clearTyping(acc.primarySocialId, card._id)
   }
 
   async function fileSelected(): Promise<void> {
@@ -306,7 +307,7 @@
     if (message !== undefined) return
     if (!isEmptyMarkup(markup)) {
       throttle.call(() => {
-        void setTyping(acc.primarySocialId, card.peerId ? `peer:${card.peerId}` : card._id, card.space)
+        void setTyping(acc.primarySocialId, getTypingObjectId(card._id, card.peerId), card.space)
       })
     }
   }
@@ -472,7 +473,7 @@
     placeholder={message == null ? communication.string.WriteMessageEllipsis : communication.string.EditMessageEllipsis}
     loading={progress}
     hasChanges={ch}
-    actions={[...defaultMessageInputActions, attachAction, ...uploadActions, ...appletActions]}
+    actions={[...gifMessageInputActions, attachAction, ...uploadActions, ...appletActions]}
     on:submit={handleSubmit}
     on:update={onUpdate}
     autofocus="end"

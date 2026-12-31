@@ -19,7 +19,7 @@
     "docker:abuild": "docker build -t platformcollective/collaborator . --platform=linux/arm64 && node ../../common/scripts/bash.js ../../common/scripts/docker_tag_push.sh platformcollective/collaborator",
     "docker:staging": "node ../../common/scripts/bash.js ../../common/scripts/docker_tag.sh platformcollective/collaborator staging",
     "docker:push": "node ../../common/scripts/bash.js ../../common/scripts/docker_tag.sh platformcollective/collaborator",
-    "run-local": "cross-env MONGO_URL=mongodb://localhost:27017 SECRET=secret MINIO_ENDPOINT=localhost MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin ts-node src/__start.ts",
+    "run-local": "cross-env MONGO_URL=mongodb://localhost:27017 SECRET=dev-only-token-secret-change-before-deployment MINIO_ENDPOINT=localhost MINIO_ACCESS_KEY=minioadmin MINIO_SECRET_KEY=minioadmin ts-node src/__start.ts",
     "format": "format src",
     "test": "jest --passWithNoTests --silent --forceExit",
     "_phase:build": "compile transpile src",

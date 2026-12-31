@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 //
+import { requireTokenSecret } from '@hcengineering/server-token'
 import { config as dotenvConfig } from 'dotenv'
 
 dotenvConfig()
@@ -38,7 +39,7 @@ interface Config {
 
 const config: Config = {
   port: parseInt(process.env.PORT ?? '4050'),
-  secret: process.env.SECRET ?? 'secret',
+  secret: requireTokenSecret(process.env.SECRET),
   accountsUrl: process.env.ACCOUNTS_URL ?? 'http://localhost:3000',
   workspaceUrl: (() => {
     if (process.env.WORKSPACE_URL !== undefined) {

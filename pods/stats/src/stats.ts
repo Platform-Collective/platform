@@ -3,7 +3,7 @@
 //
 
 import { Analytics } from '@hcengineering/analytics'
-import { metricsAggregate, type MeasureContext } from '@hcengineering/core'
+import { getSafeErrorDetails, metricsAggregate, type MeasureContext } from '@hcengineering/core'
 import { setMetadata } from '@hcengineering/platform'
 import {
   getCPUInfo,
@@ -13,7 +13,7 @@ import {
   type ServiceStatistics,
   type WorkspaceStatistics
 } from '@hcengineering/server-core'
-import serverToken, { decodeToken } from '@hcengineering/server-token'
+import serverToken, { decodeToken, requireTokenSecret } from '@hcengineering/server-token'
 import cors from '@koa/cors'
 import type { IncomingHttpHeaders } from 'http'
 import Koa from 'koa'
@@ -52,11 +52,7 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
   const servicePort = parseInt(process.env.PORT ?? '4900')
   ctx.info('Starting stats service')
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    ctx.info('Please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   setMetadata(serverToken.metadata.Secret, serverSecret)
   setMetadata(serverToken.metadata.Service, 'stats')
@@ -141,8 +137,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
         workspaces: allWorkspaces
       }
       req.body = dta
-    } catch (err: any) {
-      console.error(err, req.host, req.ip)
+    } catch (error) {
+      ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -169,9 +165,12 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       const json = {}
       req.res.setHeader('Content-Type', 'application/json')
       req.body = json
-    } catch (err: any) {
-      Analytics.handleError(err)
-      console.error(err)
+    } catch (error) {
+      const details = getSafeErrorDetails(error)
+      const reported = new Error(String(details.message))
+      reported.name = String(details.name ?? 'Error')
+      Analytics.handleError(reported)
+      ctx.error('Statistics request failed', { error: details })
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -191,8 +190,8 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
       }
       req.res.writeHead(200)
       req.res.end()
-    } catch (err: any) {
-      console.error(err, req.host, req.ip)
+    } catch (error) {
+      ctx.error('Statistics request failed', { error: getSafeErrorDetails(error) })
       req.res.writeHead(404, {})
       req.res.end()
     }
@@ -221,8 +220,12 @@ export function serveStats (ctx: MeasureContext, onClose?: () => void): void {
 
       req.res.writeHead(404, {})
       req.res.end()
-    } catch (err: any) {
-      Analytics.handleError(err)
+    } catch (error) {
+      const details = getSafeErrorDetails(error)
+      const reported = new Error(String(details.message))
+      reported.name = String(details.name ?? 'Error')
+      Analytics.handleError(reported)
+      ctx.error('Statistics request failed', { error: details })
       req.res.writeHead(404, {})
       req.res.end()
     }

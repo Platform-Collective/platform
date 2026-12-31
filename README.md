@@ -34,7 +34,10 @@ The platform uses two types of version tags to distinguish between production-re
   - Not recommended for production use
 
 ## Activity
-![Alt](https://repobeats.axiom.co/api/embed/c786b1f60ed65782ecce3f9584ea9fc505684715.svg "Repobeats analytics image")
+
+[![Repository activity over the last 30 UTC calendar days](https://raw.githubusercontent.com/Platform-Collective/platform/stats/activity.svg)](https://github.com/Platform-Collective/platform/actions/workflows/repository-activity.yml)
+
+Updated daily from GitHub. See [metric definitions and setup](docs/REPOSITORY_ACTIVITY.md).
 
 ## Architecture
 
@@ -175,6 +178,8 @@ sh ./scripts/presetup-rush.sh
 ## Build and run
 
 Development environment setup requires Docker to be installed on system.
+
+The development Compose stack supplies a development-only `SECRET` in `dev/.env`, which your environment can override. For self-hosting, configure a unique, non-empty secret consistently across all services; hulylake uses `HULY_TOKEN_SECRET` and stream uses `STREAM_SERVER_SECRET`. Changing the secret invalidates existing tokens and requires a coordinated service restart. See [token secret setup](dev/token-secret.md).
 
 Support is available for both amd64 and arm64 containers on Linux and macOS.
 

@@ -55,7 +55,7 @@ export class TalentsPage extends CommonRecruitingPage {
     this.page.locator('[id="recruit\\:string\\:CreateTalent"]').getByRole('button', { name: 'Skills' })
 
   addSkillButton = (): Locator => this.page.locator('.header > button:nth-child(3)')
-  skillTitleInput = (): Locator => this.page.getByPlaceholder('Please type  title')
+  skillTitleInput = (): Locator => this.page.getByPlaceholder(/^Please type skill title$/i)
   createSkillInput = (): Locator => this.page.getByPlaceholder('Please type skill title')
 
   createSkillButton = (): Locator => this.page.locator('form[id="tags:string:AddTag"]  button:has-text("Create")')

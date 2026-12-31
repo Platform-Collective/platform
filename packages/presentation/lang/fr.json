@@ -57,9 +57,14 @@
     "RectangleTool": "Rectangle",
     "EllipseTool": "Ellipse",
     "PaletteManagementMenu": "Gérer les préréglages de couleur",
-    "BetaVersion": "Version bêta"
+    "BetaVersion": "Version bêta",
+    "LoadGif": "Charger le GIF",
+    "ExternalGif": "GIF"
   },
   "status": {
-    "FileTooLarge": "Fichier trop volumineux"
+    "FileTooLarge": "Fichier trop volumineux",
+    "CreateAlreadyCommitted": "Déjà créé. Vérifiez les éléments existants avant de réessayer.",
+    "CreateOutcomeUnknown": "Résultat de création inconnu. Vérifiez les éléments avant de réessayer.",
+    "CreateNotCommitted": "Élément non créé. Vous pouvez réessayer."
   }
 }

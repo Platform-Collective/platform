@@ -282,6 +282,34 @@ describe('DatalakeStorage', () => {
       })
     })
 
+    describe('per-file errors in a 200 response', () => {
+      const smallFile = (): File => {
+        const file = new File(['test content'], 'test.txt', { type: 'text/plain' })
+        Object.defineProperty(file, 'size', { value: 1024 })
+        return file
+      }
+
+      it('should reject when the response carries a per-file error', async () => {
+        mockUploadXhr.mockResolvedValueOnce({
+          status: 200,
+          responseText: JSON.stringify([{ key: 'file-uuid-123', error: 'Upload failed' }])
+        })
+
+        await expect(storage.uploadFile('t', 'ws', 'file-uuid-123', smallFile())).rejects.toThrow(
+          'Upload failed: Upload failed'
+        )
+      })
+
+      it('should resolve when the response has only successful files', async () => {
+        mockUploadXhr.mockResolvedValueOnce({
+          status: 200,
+          responseText: JSON.stringify([{ key: 'file-uuid-123', metadata: { etag: 'x' } }])
+        })
+
+        await expect(storage.uploadFile('t', 'ws', 'file-uuid-123', smallFile())).resolves.toBeUndefined()
+      })
+    })
+
     describe('large file upload (> 10MB)', () => {
       it('should upload large file using multipart', async () => {
         const token = 'test-token'

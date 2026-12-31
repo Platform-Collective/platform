@@ -19,6 +19,7 @@ describe('SlidingWindowRateLimitter', () => {
       const result = limiter.checkRateLimit('user1')
       expect(result.remaining).toBe(5 - i - 1)
       expect(result.limit).toBe(5)
+      expect(result.retryAfter).toBeUndefined()
     }
 
     // The next request should hit the limit
@@ -110,19 +111,37 @@ describe('SlidingWindowRateLimitter', () => {
     }
   })
 
-  it('check for ban', () => {
-    const limiter = new SlidingWindowRateLimitter(10, 10000, () => clock)
+  it('counts only admitted requests and derives retries from their timestamps', () => {
+    const limiter = new SlidingWindowRateLimitter(2, 1000, () => clock)
+    limiter.checkRateLimit('user1')
+    limiter.checkRateLimit('user1')
 
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 10; i++) {
+      const result = limiter.checkRateLimit('user1')
+      expect(result.current).toBe(2)
+      expect(result.retryAfter).toBe(1001 - i)
+      clock++
+    }
+  })
+
+  it('recovers as admitted requests expire even while requests are being rejected', () => {
+    const limiter = new SlidingWindowRateLimitter(2, 1000, () => clock)
+    limiter.checkRateLimit('user1')
+    clock += 500
+    limiter.checkRateLimit('user1')
+
+    for (let i = 0; i < 10; i++) {
+      clock += 40
       limiter.checkRateLimit('user1')
     }
 
-    const r1 = limiter.checkRateLimit('user1')
-    expect(r1.remaining).toBe(0)
-    // Pass all window time.
-    clock += 10000
-
-    const r2 = limiter.checkRateLimit('user1')
-    expect(r2.remaining).toBe(9)
+    clock += 100
+    const atExpiry = limiter.checkRateLimit('user1')
+    clock += 1000
+    const result = limiter.checkRateLimit('user1')
+    expect(result).toMatchObject({ current: 1, remaining: 1 })
+    expect(result.retryAfter).toBeUndefined()
+    expect(atExpiry).toMatchObject({ current: 2, remaining: 0 })
+    expect(atExpiry.retryAfter).toBeUndefined()
   })
 })

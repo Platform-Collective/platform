@@ -13,7 +13,8 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { Asset, IntlString } from '@hcengineering/platform'
+  import { translateCB, type Asset, type IntlString } from '@hcengineering/platform'
+  import { themeStore } from '@hcengineering/theme'
   import { AnySvelteComponent, ButtonBaseKind, ButtonBaseSize, ButtonBaseType, IconSize, LabelAndProps } from '../types'
   import { tooltip as tp } from '../tooltips'
   import { registerFocus } from '../focus'
@@ -41,10 +42,13 @@
   export let inheritColor: boolean = false
   export let inheritFont: boolean = false
   export let tooltip: LabelAndProps | undefined = undefined
+  // Names an icon-only button that shows no tooltip.
+  export let ariaLabel: IntlString | undefined = undefined
   export let element: HTMLButtonElement | undefined = undefined
   export let shape: 'rectangle' | 'round' = 'rectangle'
   export let id: string | undefined = undefined
   export let dataId: string | undefined = undefined
+  export let hasSlottedContent: boolean | undefined = undefined
 
   let actualIconSize: IconSize = 'small'
 
@@ -54,6 +58,28 @@
     actualIconSize = 'medium'
   }
   $: iconOnly = title === undefined && label === undefined && $$slots.default === undefined && icon !== undefined
+
+  let translatedTooltip = ''
+  let translationRequest = 0
+
+  function translateTooltip(value: LabelAndProps | undefined, language: string): void {
+    const request = ++translationRequest
+    if (value?.label === undefined) {
+      translatedTooltip = ''
+      return
+    }
+    translateCB(value.label, value.props ?? {}, language, (result) => {
+      if (request === translationRequest) translatedTooltip = result
+    })
+  }
+
+  $: hasIconOnlyName =
+    title === undefined &&
+    label === undefined &&
+    !(hasSlottedContent ?? $$slots.default !== undefined) &&
+    icon !== undefined
+  $: accessibleName = ariaLabel !== undefined ? { label: ariaLabel } : tooltip
+  $: translateTooltip(hasIconOnlyName ? accessibleName : undefined, $themeStore.language)
 
   export function focus() {
     element?.focus()
@@ -104,12 +130,13 @@
   class:no-focus={noFocus}
   disabled={loading || disabled}
   data-id={dataId}
+  aria-label={translatedTooltip || undefined}
   use:tp={tooltip}
   on:click|stopPropagation|preventDefault
   on:keydown
 >
   {#if loading}
-    <div class="icon no-gap"><Spinner size={'small'} /></div>
+    <div class="icon no-gap"><Spinner size="small" /></div>
   {:else if icon}
     <div class="icon no-gap"><Icon {icon} {iconProps} size={actualIconSize} /></div>
   {/if}

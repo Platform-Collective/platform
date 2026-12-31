@@ -52,6 +52,7 @@ export default plugin(loginId, {
     LoginEndpoint: '' as Metadata<string>,
     LoginAccount: '' as Metadata<string>,
     DisableSignUp: '' as Metadata<boolean>,
+    DisableOtpLogin: '' as Metadata<boolean>,
     HideLocalLogin: '' as Metadata<boolean>,
     LoginTheme: '' as Metadata<string>,
     TransactorOverride: '' as Metadata<string>,
@@ -97,6 +98,7 @@ export default plugin(loginId, {
     WorkspaceArchivedDesc: '' as IntlString,
     WorkspaceRestoreFailed: '' as IntlString,
     WorkspaceRestoreFailedDesc: '' as IntlString,
+    WorkspaceUpgradeFailed: '' as IntlString,
     RestoreArchivedWorkspace: '' as IntlString,
     PasswordExpiredDesc: '' as IntlString,
     Email: '' as IntlString,
@@ -133,7 +135,7 @@ export default plugin(loginId, {
     ExchangeGuestToken: '' as Resource<(token: string) => Promise<string>>,
     FetchWorkspace: '' as Resource<() => Promise<[Status, WorkspaceInfoWithStatus | undefined, boolean]>>,
     GetPerson: '' as Resource<() => Promise<[Status, Person]>>,
-    GetWorkspaces: '' as Resource<() => Promise<WorkspaceInfoWithStatus[]>>,
+    GetWorkspaces: '' as Resource<(opts?: { rethrow?: boolean }) => Promise<WorkspaceInfoWithStatus[]>>,
     GetWorkspacePermissions: '' as Resource<(permission: string) => Promise<WorkspaceUuid[]>>
   }
 })

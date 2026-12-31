@@ -15,11 +15,12 @@
 <script lang="ts">
   import activity from '@hcengineering/activity'
   import { Analytics } from '@hcengineering/analytics'
-  import { Attachment } from '@hcengineering/attachment'
+  import attachment, { Attachment } from '@hcengineering/attachment'
   import { AttachmentPresenter, AttachmentStyledBox } from '@hcengineering/attachment-resources'
   import { Employee } from '@hcengineering/contact'
   import core, {
     AccountRole,
+    type AttachedData,
     Class,
     Doc,
     DocData,
@@ -33,12 +34,13 @@
     SortingOrder,
     toIdMap
   } from '@hcengineering/core'
-  import { getResource, translate } from '@hcengineering/platform'
+  import { getResource, setPlatformStatus, translate, unknownError } from '@hcengineering/platform'
   import preference, { SpacePreference } from '@hcengineering/preference'
   import {
     Card,
     createMarkup,
     createQuery,
+    deleteFile,
     DocCreateExtComponent,
     DocCreateExtensionManager,
     DraftController,
@@ -84,9 +86,17 @@
   import { createEventDispatcher, onDestroy } from 'svelte'
 
   import { fillIssueDefaults } from '../issue-defaults'
+  import {
+    findUnassignedDraftChild,
+    hasIssueAssignee,
+    isIssueFieldRequired,
+    validateIssueDraftAssignees
+  } from '../issue-field-requirements'
   import { handleIssueTitleKeyDown, normalizeIssueTitle } from '../issue-title'
   import { activeComponent, activeMilestone, generateIssueShortLink, updateIssueRelation } from '../issues'
+  import { copyMessageAttachments, getCopyableMessageAttachments, type MessageIssueData } from '../message-issue'
   import tracker from '../plugin'
+  import { createIssueTypeMixinDefaults } from '../utils'
   import SetParentIssueActionPopup from './SetParentIssueActionPopup.svelte'
   import SubIssues from './SubIssues.svelte'
   import ComponentSelector from './components/ComponentSelector.svelte'
@@ -110,6 +120,11 @@
   export let shouldSaveDraft: boolean = true
   export let parentIssue: Issue | undefined
   export let originalIssue: Issue | undefined
+  export let initialData:
+    | (Pick<IssueDraft, 'title' | 'description'> & Partial<Pick<MessageIssueData, 'sourceAttachments'>>)
+    | undefined = undefined
+  const sourceMessageAttachments = initialData?.sourceAttachments ?? []
+  let messageAttachments = getCopyableMessageAttachments(sourceMessageAttachments)
 
   const mDraftController = new MultipleDraftController(tracker.ids.IssueDraft)
   // Stored across the function/dispatch boundary so the success-path close
@@ -117,6 +132,7 @@
   // to the showPopup callback. Stays undefined on cancel → existing callers
   // see no behavior change.
   let createdIssueId: Ref<Issue> | undefined
+  let copyingAttachments: { current: number, total: number } | undefined
   const id: Ref<Issue> = generateId()
   const draftController = new DraftController<IssueDraft>(
     shouldSaveDraft ? (mDraftController.getNext() ?? id) : undefined,
@@ -139,8 +155,8 @@
   // let project: Project | undefined
   let object = getDefaultObjectFromDraft() ?? getDefaultObject(id)
   let isAssigneeTouched = false
-  let kind: Ref<TaskType> | undefined = originalIssue?.kind
-  let duplicateSource = originalIssue
+  let kind: Ref<TaskType> | undefined = draft == null ? originalIssue?.kind : undefined
+  let duplicateSource = draft == null ? originalIssue : undefined
 
   let templateId: Ref<IssueTemplate> | undefined = draft?.template?.template
   let appliedTemplateId: Ref<IssueTemplate> | undefined = draft?.template?.template
@@ -189,8 +205,8 @@
   function getDefaultObject(id: Ref<Issue> | undefined = undefined, ignoreOriginal = false): IssueDraft {
     const base: IssueDraft = {
       _id: id ?? generateId(),
-      title: '',
-      description: EmptyMarkup,
+      title: initialData?.title ?? '',
+      description: initialData?.description ?? EmptyMarkup,
       kind: '' as Ref<TaskType>,
       priority: priority ?? IssuePriority.NoPriority,
       space: _space as Ref<Project>,
@@ -212,6 +228,8 @@
         status: originalIssue.status,
         priority: originalIssue.priority,
         component: originalIssue.component,
+        milestone: originalIssue.milestone ?? null,
+        startDate: originalIssue.startDate ?? null,
         dueDate: originalIssue.dueDate,
         assignee: originalIssue.assignee,
         estimation: originalIssue.estimation,
@@ -242,12 +260,16 @@
 
   $: updateIssueStatusId(object, currentProject)
   $: updateAssigneeId(object, currentProject)
+  $: assigneeRequired = isIssueFieldRequired(currentProject, 'assignee')
+  $: missingChildAssignee = assigneeRequired && findUnassignedDraftChild(object.subIssues) !== undefined
   $: canSave =
     descriptionBox != null &&
     normalizeIssueTitle(object.title ?? '').length > 0 &&
     object.status !== undefined &&
     kind !== undefined &&
-    currentProject !== undefined
+    currentProject !== undefined &&
+    !missingChildAssignee &&
+    (!assigneeRequired || hasIssueAssignee(object.assignee))
 
   $: empty = {
     assignee: assignee ?? currentProject?.defaultAssignee,
@@ -261,6 +283,29 @@
   }
 
   $: objectChange(object, empty)
+
+  // Milestone and component belong to the original project. They are cleared when the duplicate moves to another
+  // project and restored when the user switches back, unless a different value was picked in between.
+  let milestoneClearedBySwitch = false
+  let componentClearedBySwitch = false
+
+  $: if (duplicateSource !== undefined && _space !== undefined) {
+    if (_space !== duplicateSource.space) {
+      if (object.milestone != null && object.milestone === duplicateSource.milestone) {
+        object.milestone = null
+        milestoneClearedBySwitch = true
+      }
+      if (object.component != null && object.component === duplicateSource.component) {
+        object.component = null
+        componentClearedBySwitch = true
+      }
+    } else {
+      if (milestoneClearedBySwitch && object.milestone == null) object.milestone = duplicateSource.milestone ?? null
+      if (componentClearedBySwitch && object.component == null) object.component = duplicateSource.component ?? null
+      milestoneClearedBySwitch = false
+      componentClearedBySwitch = false
+    }
+  }
 
   $: if (_space !== undefined && object.space !== _space) {
     object.space = _space
@@ -398,13 +443,9 @@
     }
   }
 
-  function updateAssigneeId(object: IssueDraft, currentProject: Project | undefined): void {
-    if (!isAssigneeTouched && object.assignee == null && currentProject !== undefined) {
-      if (currentProject.defaultAssignee !== undefined) {
-        object.assignee = currentProject.defaultAssignee
-      } else {
-        object.assignee = null
-      }
+  function updateAssigneeId(draft: IssueDraft, currentProject: Project | undefined): void {
+    if (!isAssigneeTouched && draft.assignee == null && currentProject?.defaultAssignee != null) {
+      object = { ...object, assignee: currentProject.defaultAssignee }
     }
   }
   function clearParentIssue(): void {
@@ -455,6 +496,8 @@
 
   async function createIssue(): Promise<void> {
     const _id: Ref<Issue> = generateId()
+    let copiedAttachments: AttachedData<Attachment>[] = []
+    let committed = false
     if (
       !canSave ||
       object.status === undefined ||
@@ -468,6 +511,19 @@
     // TODO: We need a measure client and mark all operations with it as measure under one root,
     // to prevent other operations to infer our measurement.
     try {
+      const targetAssignee = object.assignee
+      validateIssueDraftAssignees(currentProject, object)
+      const copied = await copyMessageAttachments(
+        sourceMessageAttachments,
+        messageAttachments,
+        object.description,
+        (current, total) => {
+          copyingAttachments = { current, total }
+        }
+      ).finally(() => {
+        copyingAttachments = undefined
+      })
+      copiedAttachments = copied.attachments
       const operations = client.apply(undefined, 'tracker.createIssue')
 
       const incResult = await client.updateDoc(
@@ -489,7 +545,7 @@
         ...customFields.attributes,
         title: normalizeIssueTitle(object.title),
         description: null,
-        assignee: object.assignee,
+        assignee: targetAssignee,
         component: object.component,
         milestone: object.milestone,
         number,
@@ -525,10 +581,11 @@
 
       if (!isEmptyMarkup(object.description)) {
         const collabId = makeCollabId(tracker.class.Issue, _id, 'description')
-        value.description = await createMarkup(collabId, object.description)
+        value.description = await createMarkup(collabId, copied.description)
       }
 
       await docCreateManager.commit(operations, _id, currentProject, value, 'pre')
+      fillDefaults(hierarchy, value, tracker.class.Issue)
 
       await operations.addCollection(
         tracker.class.Issue,
@@ -539,8 +596,16 @@
         value,
         _id
       )
+      const taskTypeMixin = operations.getModel().findObject(kind)?.targetClass
+      await createIssueTypeMixinDefaults(
+        operations,
+        _id,
+        _space,
+        kind,
+        taskTypeMixin === undefined ? undefined : customFields.mixins.get(taskTypeMixin)
+      )
       for (const [mixin, attributes] of customFields.mixins) {
-        await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
+        if (mixin !== taskTypeMixin) await operations.createMixin(_id, tracker.class.Issue, _space, mixin, attributes)
       }
       await docCreateManager.commit(operations, _id, currentProject, value, 'post')
       for (const label of object.labels) {
@@ -564,7 +629,18 @@
       }
 
       await descriptionBox?.createAttachments(_id, operations)
+      for (const file of copiedAttachments) {
+        await operations.addCollection(
+          attachment.class.Attachment,
+          _space,
+          _id,
+          tracker.class.Issue,
+          'attachments',
+          file
+        )
+      }
       const result = await operations.commit()
+      committed = true
 
       const parents: IssueParentInfo[] =
         parentIssue != null
@@ -610,12 +686,22 @@
       // handler reads this variable as the close payload.
       createdIssueId = _id
     } catch (err: any) {
-      resetObject()
-      draftController.remove()
-      descriptionBox?.removeDraft(false)
+      if (!committed) {
+        await Promise.allSettled(copiedAttachments.map((attachment) => deleteFile(attachment.file)))
+      }
       console.error(err)
       Analytics.handleEvent(TrackerEvents.IssueCreated, { ok: false, project: currentProject.identifier })
       Analytics.handleError(err)
+      if (committed) {
+        // The issue exists already, so the form is no longer needed.
+        resetObject()
+        draftController.remove()
+        descriptionBox?.removeDraft(false)
+        return
+      }
+      await setPlatformStatus(unknownError(err))
+      // Keep the form and any draft untouched and let the dialog stay open with the user's input.
+      throw err
     }
   }
 
@@ -794,7 +880,7 @@
   okLabel={tracker.string.SaveIssue}
   on:close={() => dispatch('close', createdIssueId)}
   onCancel={showConfirmationDialog}
-  hideAttachments={attachments.size === 0}
+  hideAttachments={attachments.size === 0 && messageAttachments.length === 0}
   hideSubheader={parentIssue == null}
   headerNoPadding
   noFade={true}
@@ -983,6 +1069,7 @@
       <AssigneeEditor
         focusIndex={5}
         {object}
+        required={assigneeRequired}
         kind={'regular'}
         size={'large'}
         short
@@ -1058,6 +1145,16 @@
     <DocCreateExtComponent manager={docCreateManager} kind={'pool'} space={currentProject} props={extraProps} />
   </svelte:fragment>
   <svelte:fragment slot="attachments">
+    {#each messageAttachments as file}
+      <AttachmentPresenter
+        value={file}
+        showPreview
+        removable
+        on:remove={() => {
+          messageAttachments = messageAttachments.filter((it) => it !== file)
+        }}
+      />
+    {/each}
     {#if attachments.size > 0}
       {#each Array.from(attachments.values()) as attachment}
         <AttachmentPresenter
@@ -1105,7 +1202,8 @@
         loading={okProcessing}
         focusIndex={10001}
         disabled={canSave !== true}
-        label={okLabel}
+        label={copyingAttachments !== undefined ? tracker.string.CopyingAttachments : okLabel}
+        labelParams={copyingAttachments ?? {}}
         kind={'primary'}
         size={'large'}
         on:click={handleOkClick}

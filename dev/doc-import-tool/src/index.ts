@@ -25,7 +25,7 @@ import { setMetadata } from '@hcengineering/platform'
 import serverClientPlugin from '@hcengineering/server-client'
 import { type StorageAdapter } from '@hcengineering/server-core'
 import { buildStorageFromConfig, storageConfigFromEnv } from '@hcengineering/server-storage'
-import serverToken, { generateToken } from '@hcengineering/server-token'
+import serverToken, { generateToken, requireTokenSecret } from '@hcengineering/server-token'
 import { program } from 'commander'
 
 import { importDoc } from './commands'
@@ -38,11 +38,7 @@ import { getBackend } from './convert/convert'
 export function docImportTool (): void {
   const ctx = new MeasureMetricsContext('doc-import-tool', {})
 
-  const serverSecret = process.env.SERVER_SECRET
-  if (serverSecret === undefined) {
-    console.error('please provide server secret')
-    process.exit(1)
-  }
+  const serverSecret = requireTokenSecret(process.env.SERVER_SECRET, 'SERVER_SECRET')
 
   const accountUrl = process.env.ACCOUNTS_URL
   if (accountUrl === undefined) {

@@ -37,8 +37,8 @@ function httpErrorMessage (code: number): string {
 export class HttpError extends Error {
   readonly code: number
 
-  constructor (code: number, message?: string) {
-    super(message ?? httpErrorMessage(code))
+  constructor (code: number, message?: string, options?: ErrorOptions) {
+    super(message ?? httpErrorMessage(code), options)
     this.name = 'HttpError'
     this.code = code
   }

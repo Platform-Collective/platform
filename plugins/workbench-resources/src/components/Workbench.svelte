@@ -23,6 +23,7 @@
     getCurrentAccount,
     hasAccountRole,
     Ref,
+    type RefTo,
     SortingOrder,
     Space
   } from '@hcengineering/core'
@@ -107,10 +108,12 @@
   } from '@hcengineering/workbench'
   import communication from '@hcengineering/communication'
   import { getContext, onDestroy, onMount, tick } from 'svelte'
+  import { mergeResolvedLocation } from '../locationMerge'
   import { subscribeMobile } from '../mobile'
   import workbench from '../plugin'
   import {
     buildNavModel,
+    currentWorkspaceHasInboxUnread,
     hasCrossWorkspaceUnread,
     isAllowedToRole,
     logOut,
@@ -139,7 +142,8 @@
     selectTab,
     syncWorkbenchTab,
     tabIdStore,
-    tabsStore
+    tabsStore,
+    watchTabDocuments
   } from '../workbench'
   import { get } from 'svelte/store'
 
@@ -271,6 +275,7 @@
   }
 
   onMount(() => {
+    const unwatchTabDocuments = watchTabDocuments()
     pushRootBarComponent('right', view.component.SearchSelector)
     pushRootBarComponent('left', workbench.component.WorkbenchTabs, 30)
     void getResource(login.function.GetWorkspaces).then(async (getWorkspaceFn) => {
@@ -298,6 +303,7 @@
     window.addEventListener('focus', onVisible)
 
     return () => {
+      unwatchTabDocuments()
       clearInterval(refreshInterval)
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', onVisible)
@@ -308,6 +314,7 @@
 
   const inboxClient = InboxNotificationsClientImpl.createClient()
   const inboxNotificationsByContextStore = inboxClient.inboxNotificationsByContext
+  const inboxLoadedStore = inboxClient.isLoaded
 
   let hasNotificationsFn: ((data: Map<Ref<DocNotifyContext>, InboxNotification[]>) => Promise<boolean>) | undefined =
     undefined
@@ -318,19 +325,101 @@
     hasNotificationsFn = f
   })
 
-  $: void hasNotificationsFn?.($inboxNotificationsByContextStore).then((res) => {
-    if (!res && !clearedWorkspaceUnread) {
-      // Local inbox is fully read: clear this workspace's cross-workspace unread
-      // flag. Fires both on the has-unread -> all-read transition and once on
-      // load when the inbox is already read (e.g. the items were read on another
-      // device and the server flag is stale-true). Raising it back to true is
-      // handled server-side when a new notification arrives.
-      clearedWorkspaceUnread = true
-      void reportWorkspaceRead()
-    } else if (res) {
-      clearedWorkspaceUnread = false
+  let checkingWorkspaceUnread = false
+  let recheckWorkspaceUnread = false
+  let isDestroyed = false
+
+  // Same criteria as the Inbox: the notification context must exist, activity notifications
+  // need their message and must be among the activity notifications the Inbox has loaded.
+  async function hasUnreadVisibleInInbox(): Promise<boolean> {
+    const query = {
+      user: account.uuid,
+      isViewed: false,
+      archived: false,
+      '$lookup.docNotifyContext._id': { $exists: true }
+    } as any
+    const common = await client.findOne(notification.class.CommonInboxNotification, query, {
+      lookup: { docNotifyContext: notification.class.DocNotifyContext },
+      projection: { _id: 1 }
+    })
+    if (common !== undefined) return true
+
+    const loaded = get(inboxClient.activityInboxNotifications)
+    const oldestLoaded =
+      get(inboxClient.hasMoreInboxNotifications) && loaded.length > 0 ? loaded[loaded.length - 1].createdOn : undefined
+    const attachedTo = client.getHierarchy().getAttribute(notification.class.ActivityInboxNotification, 'attachedTo')
+    const messageClass = (attachedTo.type as RefTo<Doc>).to
+    const activity = await client.findOne(
+      notification.class.ActivityInboxNotification,
+      {
+        ...query,
+        '$lookup.attachedTo._id': { $exists: true },
+        ...(oldestLoaded !== undefined ? { createdOn: { $gte: oldestLoaded } } : {})
+      },
+      {
+        lookup: { attachedTo: messageClass, docNotifyContext: notification.class.DocNotifyContext },
+        projection: { _id: 1 }
+      }
+    )
+    return activity !== undefined
+  }
+
+  // The local inbox may be briefly empty while loading; confirm in the DB before clearing.
+  async function clearWorkspaceUnreadIfNoneInDb(): Promise<void> {
+    if (checkingWorkspaceUnread) {
+      recheckWorkspaceUnread = true
+      return
     }
+    checkingWorkspaceUnread = true
+    try {
+      const hasUnread = await hasUnreadVisibleInInbox()
+      // A notification may have arrived while the check was in flight.
+      if (isDestroyed || hasUnread || hasInboxNotifications) return
+      clearedWorkspaceUnread = true
+      await reportWorkspaceRead()
+    } catch (err) {
+      console.error('Failed to check unread inbox notifications', err)
+    } finally {
+      checkingWorkspaceUnread = false
+      // Re-run once for a trigger that arrived during the check.
+      if (recheckWorkspaceUnread) {
+        recheckWorkspaceUnread = false
+        if (!isDestroyed && !hasInboxNotifications) void clearWorkspaceUnreadIfNoneInDb()
+      }
+    }
+  }
+
+  // Wait for the initial inbox sync ($inboxLoadedStore) before acting on the result:
+  // right after opening a workspace inboxNotificationsByContextStore starts out empty,
+  // which is indistinguishable from "confirmed no unread".
+  // Kept out of the reactive statement below, so the flags it updates don't re-trigger it.
+  function onInboxUnreadState(res: boolean): void {
+    if (isDestroyed) return
     hasInboxNotifications = res
+    currentWorkspaceHasInboxUnread.set(res)
+    if (res) {
+      clearedWorkspaceUnread = false
+    } else if (!clearedWorkspaceUnread) {
+      // Raising the flag back to true is handled server-side when a new notification arrives.
+      void clearWorkspaceUnreadIfNoneInDb()
+    }
+  }
+
+  $: if ($inboxLoadedStore) {
+    void hasNotificationsFn?.($inboxNotificationsByContextStore).then(onInboxUnreadState)
+  }
+
+  // The server may raise hasUnread after we cleared it; re-check on workspace list refresh.
+  const unsubscribeWorkspacesUnread = workspacesStore.subscribe((wss) => {
+    const serverUnread = wss.find((ws) => ws.url === workspaceId)?.hasUnread === true
+    if (!serverUnread || !get(inboxLoadedStore) || hasInboxNotifications || isDestroyed) return
+    void clearWorkspaceUnreadIfNoneInDb()
+  })
+
+  onDestroy(() => {
+    isDestroyed = true
+    unsubscribeWorkspacesUnread()
+    currentWorkspaceHasInboxUnread.set(false)
   })
 
   let hasNewInboxNotifications = false
@@ -415,63 +504,16 @@
   }
 
   function mergeLoc(loc: Location, resolved: ResolvedLocation): Location {
-    const resolvedApp = resolved.loc.path[2]
-    const resolvedSpace = resolved.loc.path[3]
-    const resolvedSpecial = resolved.loc.path[4]
-    if (resolvedApp === undefined) {
-      if (currentAppAlias === undefined) {
-        loc.path = [loc.path[0], loc.path[1], ...resolved.defaultLocation.path.splice(2)]
-      } else {
-        const isSameApp = currentAppAlias === loc.path[2]
-        loc.path[2] = currentAppAlias ?? resolved.defaultLocation.path[2]
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        if (loc.path[3] !== undefined && isSameApp) {
-          // setting space special/aside only if it belongs to the same app
-          if (currentSpace) {
-            loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-          } else if (currentSpecial) {
-            loc.path[4] = resolved.defaultLocation.path[4]
-          }
-        } else {
-          loc.path.length = 4
-        }
-      }
-    } else {
-      loc.path[2] = resolvedApp
-      if (resolvedSpace === undefined) {
-        loc.path[3] = currentSpace ?? currentSpecial ?? resolved.defaultLocation.path[3]
-        loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-      } else {
-        loc.path[3] = resolvedSpace
-        if (resolvedSpecial) {
-          loc.path[4] = resolvedSpecial
-        } else if (currentSpace) {
-          loc.path[4] = currentSpecial ?? resolved.defaultLocation.path[4]
-        } else if (currentSpecial) {
-          loc.path[4] = resolved.defaultLocation.path[4]
-        } else {
-          loc.path.length = 4
-        }
-      }
-    }
-    for (let index = 0; index < loc.path.length; index++) {
-      const path = loc.path[index]
-      if (path === undefined) {
-        loc.path.length = index
-        break
-      }
-    }
-    loc.query = resolved.loc.query ?? loc.query ?? currentQuery ?? resolved.defaultLocation.query
-    loc.fragment =
-      (loc.fragment ?? '') !== '' && resolved.loc.fragment === resolved.defaultLocation.fragment
-        ? loc.fragment
-        : (resolved.loc.fragment ?? resolved.defaultLocation.fragment)
-    return loc
+    return mergeResolvedLocation(loc, resolved, { currentAppAlias, currentSpace, currentSpecial, currentQuery })
   }
 
   async function syncLoc(loc: Location): Promise<void> {
     accessDeniedStore.set(false)
     const originalLoc = JSON.stringify(loc)
+    const sourceLoc = loc
+    // Redirects below replace the current history entry, so they must be skipped
+    // if the user has already navigated elsewhere while we were waiting
+    const isOutdated = (): boolean => isDestroyed || $location !== sourceLoc
     if ($tabIdStore !== $prevTabIdStore) {
       if ($prevTabIdStore) {
         const prevTab = tabs.find((t) => t._id === $prevTabIdStore)
@@ -501,7 +543,7 @@
         const lastValue = JSON.parse(last)
 
         if (isSameSegments(lastValue, loc, 2)) {
-          navigateDone = navigate(lastValue)
+          navigateDone = navigate(lastValue, true)
           if (navigateDone) {
             return
           }
@@ -526,7 +568,8 @@
             }
           }
           loc.path.length = len
-          if (navigate(loc)) {
+          if (isOutdated()) return
+          if (navigate(loc, true)) {
             return
           }
         }
@@ -561,7 +604,7 @@
             loc.path.length = 5
           }
           if (fragment === undefined) {
-            navigate(loc)
+            if (!isOutdated()) navigate(loc, true)
             return
           }
         }
@@ -655,6 +698,7 @@
       case 3:
         if (currentSpace !== undefined) {
           specialComponent = undefined
+          currentSpecial = undefined
         }
     }
   }
@@ -674,7 +718,7 @@
   }
 
   function setSpaceSpecial(spaceSpecial: string | undefined): void {
-    if (currentSpecial !== undefined && spaceSpecial === currentSpecial) return
+    if (currentSpecial !== undefined && spaceSpecial === currentSpecial && specialComponent !== undefined) return
     clear(3)
     if (spaceSpecial === undefined) return
     specialComponent = getSpecialComponent(spaceSpecial)
@@ -1159,8 +1203,25 @@
               props={{ ...currentView.componentProps, currentSpace, currentView, workbenchWidth }}
             />
           {:else if $accessDeniedStore}
-            <div class="flex-center h-full">
-              <h2><Label label={workbench.string.AccessDenied} /></h2>
+            {@const accessDenied = typeof $accessDeniedStore === 'object' ? $accessDeniedStore : undefined}
+            <div class="flex-col-center justify-center flex-gap-4 h-full">
+              <h2>
+                <Label
+                  label={accessDenied?.label ?? workbench.string.AccessDenied}
+                  params={accessDenied?.params ?? {}}
+                />
+              </h2>
+              {#if accessDenied?.link !== undefined}
+                {@const link = accessDenied.link}
+                <Button
+                  label={link.label}
+                  labelParams={link.params ?? {}}
+                  kind={'primary'}
+                  on:click={() => {
+                    navigate(link.location)
+                  }}
+                />
+              {/if}
             </div>
           {:else}
             <SpaceView {currentSpace} {currentView} {createItemDialog} {createItemLabel} />
@@ -1358,16 +1419,22 @@
   }
 
   .cover {
-    position: fixed;
+    // Cover the main pane while keeping the adjacent sidebar interactive.
+    position: absolute;
+    inset: 0;
     display: none;
-    top: 0;
-    left: 0;
-    width: 100vw;
-    height: 100vh;
     z-index: 10;
 
     &.shown {
       display: block;
+    }
+  }
+
+  @media (max-width: 480px) {
+    // The floating navigator spans the main pane in the mobile layout, so the cover has to reach
+    // the strip beside it to keep tap-outside-to-close working.
+    :global(.mobile-theme) .cover {
+      position: fixed;
     }
   }
 

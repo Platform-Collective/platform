@@ -303,6 +303,11 @@ export async function backup (
     let downloadedMb = 0
     let downloaded = 0
 
+    // Counts exhausted document-chunk retries in processDomain only. Account-domain loads and
+    // individual blob-download failures retain their existing behaviour, including for archives.
+    let skippedDocs = 0
+    const incompleteDomains = new Set<Domain>()
+
     const printDownloaded = (msg: string, size?: number | null, pending?: number): void => {
       if (size == null || Number.isNaN(size) || !Number.isInteger(size)) {
         return
@@ -330,7 +335,7 @@ export async function backup (
       digest: Map<BackupDocId, string>,
       changes: Snapshot,
       same: Map<Ref<Doc>, string>
-    ): Promise<{ changed: number, needRetrieveChunks: RetriavableChunks[] }> {
+    ): Promise<{ changed: number, needRetrieveChunks: RetriavableChunks[] } | undefined> {
       let idx: number | undefined
       let processed = 0
       let st = Date.now()
@@ -355,7 +360,14 @@ export async function backup (
       const maxRetries = 5
       while (true) {
         if (canceled()) {
-          return { changed: 0, needRetrieveChunks: [] }
+          if (idx !== undefined) {
+            try {
+              await connection.closeChunk(ctx, idx)
+            } catch (err) {
+              ctx.error('failed to close canceled domain scan', { domain, err })
+            }
+          }
+          return undefined
         }
         try {
           const currentChunk = await ctx.with('loadChunk', {}, () => connection.loadChunk(ctx, domain, idx))
@@ -521,9 +533,15 @@ export async function backup (
       if (progress !== undefined) {
         await progress(0)
       }
-      let { changed, needRetrieveChunks } = await ctx.with('load-chunks', { domain }, (ctx) =>
+      const scan = await ctx.with('load-chunks', { domain }, (ctx) =>
         loadChangesFromServer(ctx, domain, digest, changes, same)
       )
+      if (scan === undefined || canceled()) {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+        delete backupInfo.domainHashes[domain]
+        return
+      }
+      let { changed, needRetrieveChunks } = scan
       processedChanges.removed = Array.from(digest.keys())
       digest.clear()
 
@@ -612,6 +630,7 @@ export async function backup (
       let lastSize = 0
       const chunkRetryCount = new Map<RetriavableChunks, number>()
       const maxChunkRetries = 3
+      let domainIncomplete = false
 
       while (needRetrieveChunks.length > 0) {
         if (canceled()) {
@@ -686,7 +705,10 @@ export async function backup (
           })
           if (currentRetry >= maxChunkRetries) {
             ctx.error('Max retries exceeded for chunk, skipping', { domain, chunkSize: needRetrieve.size })
-            // Skip this chunk after max retries
+            // Skip this chunk after max retries, the backup is incomplete then.
+            skippedDocs += needRetrieve.size
+            domainIncomplete = true
+            incompleteDomains.add(domain)
             continue
           }
           // Put back with delay.
@@ -728,7 +750,6 @@ export async function backup (
             _pack = pack()
             stIndex++
             const storageFile = join(backupIndex, `${domain}-data-${snapshot.date}-${extendZero(stIndex)}.tar.gz`)
-            domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
             const tmpFile = join(tmpRoot, basename(storageFile) + '.tmp')
             const tempFile = createWriteStream(tmpFile)
             // const dataStream = await storage.write(storageFile)
@@ -760,6 +781,7 @@ export async function backup (
               // We need to upload file to storage
               ctx.info('>>>> upload pack', { storageFile, size: sz, url: wsIds.url, workspace: workspaceId })
               await storage.writeFile(storageFile, createReadStream(tmpFile))
+              domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
               await rm(tmpFile)
 
               _pack = undefined
@@ -904,9 +926,15 @@ export async function backup (
         changed++
       }
 
-      if (changed > 0 || (domain !== DOMAIN_BLOB && backupInfo.domainHashes[domain] !== dHash)) {
-        // Store domain hash, to be used on next time.
-        backupInfo.domainHashes[domain] = dHash
+      if (changed > 0 || domainIncomplete || (domain !== DOMAIN_BLOB && backupInfo.domainHashes[domain] !== dHash)) {
+        if (domainIncomplete) {
+          // Some documents were skipped, so the domain must be scanned again on the next run.
+          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+          delete backupInfo.domainHashes[domain]
+        } else {
+          // Store domain hash, to be used on next time.
+          backupInfo.domainHashes[domain] = dHash
+        }
 
         domainInfo.added += processedChanges.added.size
         domainInfo.updated += processedChanges.updated.size
@@ -1093,7 +1121,6 @@ export async function backup (
             _pack = pack()
             stIndex++
             const storageFile = join(backupIndex, `${domain}-data-${snapshot.date}-${extendZero(stIndex)}.tar.gz`)
-            domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
             const tmpFile = join(tmpRoot, basename(storageFile) + '.tmp')
             const tempFile = createWriteStream(tmpFile)
             // const dataStream = await storage.write(storageFile)
@@ -1125,6 +1152,7 @@ export async function backup (
               // We need to upload file to storage
               ctx.info('>>>> upload pack', { storageFile, size: sz, url: wsIds.url, workspace: workspaceId })
               await storage.writeFile(storageFile, createReadStream(tmpFile))
+              domainInfo.storage = [...(domainInfo.storage ?? []), storageFile]
               await rm(tmpFile)
 
               _pack = undefined
@@ -1225,12 +1253,29 @@ export async function backup (
       await options.progress?.(Math.round((domainProgress / domains.length) * 10000) / 100)
     }
 
-    result.result = true
+    const wasCanceled = canceled()
+    if (wasCanceled) {
+      ctx.error('Backup was canceled before all domains were processed', { workspace: workspaceId, url: wsIds.url })
+    }
+    if (skippedDocs > 0) {
+      ctx.error('Backup is incomplete, some documents could not be loaded', {
+        workspace: workspaceId,
+        url: wsIds.url,
+        skippedDocs,
+        domains: Array.from(incompleteDomains)
+      })
+    }
 
-    if (!canceled() && domainChanges > 0) {
-      backupInfo.lastTxId = lastTx?._id ?? '0' // We could store last tx, since full backup is complete
-      backupInfo.migrations.forcedFullCheck = forcedFullCheck
-      backupInfo.migrations.forcedCompact = forcedCompact
+    const complete = !wasCanceled && skippedDocs === 0
+
+    if (domainChanges > 0 || !complete) {
+      // Incomplete domains count as changes because their cleared hashes must be persisted too.
+      // Keep partial blob/size progress, but never mark an incomplete backup as up to date.
+      if (complete) {
+        backupInfo.lastTxId = lastTx?._id ?? '0'
+        backupInfo.migrations.forcedFullCheck = forcedFullCheck
+        backupInfo.migrations.forcedCompact = forcedCompact
+      }
       backupInfo.dataSize = result.dataSize
       backupInfo.blobsSize = result.blobsSize
       backupInfo.backupSize = result.backupSize
@@ -1241,9 +1286,11 @@ export async function backup (
       await rebuildSizeInfo(storage, recheckSizes, ctx, result, backupInfo, infoFile, blobInfoFile)
 
       // Same one more time with recalculated sizes
+      backupInfo.backupSize = result.backupSize
       await storage.writeFile(infoFile, gzipSync(JSON.stringify(backupInfo, undefined, 2), { level: defaultLevel }))
     }
 
+    result.result = complete
     return result
   } catch (err: any) {
     ctx.error('backup error', { err, workspace: workspaceId })

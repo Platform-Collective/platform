@@ -15,7 +15,7 @@
 //
 
 import { createRestTxOperations } from '@hcengineering/api-client'
-import { type Class, type Doc, generateId, newMetrics, type Ref, type WorkspaceIds } from '@hcengineering/core'
+import { type Class, type Doc, generateUuid, newMetrics, type Ref, type WorkspaceIds } from '@hcengineering/core'
 import { StorageConfiguration, initStatisticsContext } from '@hcengineering/server-core'
 import { buildStorageFromConfig } from '@hcengineering/server-storage'
 import {
@@ -234,7 +234,7 @@ export function createServer (
         throw new ApiError(400, 'Failed to print')
       }
 
-      const printId = `print-${generateId()}`
+      const printId = `print-${generateUuid()}`
 
       await storageAdapter.put(ctx, wsIds, printId, printRes, `application/${options.kind}`, printRes.length)
 

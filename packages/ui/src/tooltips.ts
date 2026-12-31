@@ -26,15 +26,46 @@ export const tooltipstore = derived(modalStore, (modals) => {
   return tooltip.length > 0 ? (tooltip[tooltip.length - 1] as LabelAndProps) : emptyTooltip
 })
 
-let toHandler: any
+let toHandler: ReturnType<typeof setTimeout> | undefined
+let pendingTooltip: { element: HTMLElement, kind: LabelAndProps['kind'] } | undefined
+
+function cancelPendingTooltip (): void {
+  clearTimeout(toHandler)
+  pendingTooltip = undefined
+}
+
+export function dismissTriggerTooltip (trigger: HTMLElement): void {
+  if (pendingTooltip !== undefined && trigger.contains(pendingTooltip.element) && isOrdinaryTooltip(pendingTooltip)) {
+    cancelPendingTooltip()
+  }
+  modalStore.update((modals) => {
+    const next = modals.filter(
+      (modal) =>
+        modal?.type !== 'tooltip' ||
+        modal.element === undefined ||
+        !trigger.contains(modal.element) ||
+        !isOrdinaryTooltip(modal)
+    )
+    storedValue = next.filter((modal): modal is LabelAndProps => modal?.type === 'tooltip').at(-1) ?? emptyTooltip
+    return next.length < modals.length ? next : modals
+  })
+}
+
+function isOrdinaryTooltip (options: Pick<LabelAndProps, 'kind'>): boolean {
+  return options.kind === undefined || options.kind === 'tooltip'
+}
 export function tooltip (node: HTMLElement, options?: LabelAndProps): any {
   let opt = options
   const show = (): void => {
+    if (!hasContent(opt)) return
     const shown = !!(storedValue.label !== undefined || storedValue.component !== undefined)
     if (!shown) {
       if (opt?.kind !== 'submenu' || opt.timeout !== undefined) {
-        clearTimeout(toHandler)
+        cancelPendingTooltip()
+        pendingTooltip = { element: node, kind: opt?.kind }
         toHandler = setTimeout(() => {
+          pendingTooltip = undefined
+          if (!hasContent(opt)) return
           showTooltip(
             opt?.label,
             node,
@@ -69,7 +100,7 @@ export function tooltip (node: HTMLElement, options?: LabelAndProps): any {
     }
   }
   const hide = (): void => {
-    clearTimeout(toHandler)
+    cancelPendingTooltip()
   }
 
   const hasContent = (o?: LabelAndProps): boolean => o?.label !== undefined || o?.component !== undefined
@@ -80,7 +111,7 @@ export function tooltip (node: HTMLElement, options?: LabelAndProps): any {
   }
 
   return {
-    update (options: LabelAndProps) {
+    update (options?: LabelAndProps) {
       const hadContent = hasContent(opt)
       const hasNowContent = hasContent(options)
       opt = options
@@ -91,9 +122,11 @@ export function tooltip (node: HTMLElement, options?: LabelAndProps): any {
       } else if (hadContent && !hasNowContent) {
         node.removeEventListener('mousemove', show)
         node.removeEventListener('mouseleave', hide)
+        if (pendingTooltip?.element === node) cancelPendingTooltip()
+        if (node === storedValue.element) closeTooltip()
       }
 
-      if (hasNowContent && node === storedValue.element) {
+      if (hasNowContent && opt !== undefined && node === storedValue.element) {
         const shown = !!(storedValue.label !== undefined || storedValue.component !== undefined)
         if (shown) {
           showTooltip(
@@ -172,7 +205,7 @@ export function showTooltip (
 }
 
 export function closeTooltip (): void {
-  clearTimeout(toHandler)
+  cancelPendingTooltip()
   storedValue = emptyTooltip
   modalStore.update((old) => {
     old = old.filter((m) => m?.type !== 'tooltip')

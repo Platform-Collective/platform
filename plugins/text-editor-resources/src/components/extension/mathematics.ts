@@ -16,7 +16,7 @@
 import { type Editor } from '@tiptap/core'
 import Mathematics from '@tiptap/extension-mathematics'
 import katex from 'katex'
-import { type Node } from '@tiptap/pm/model'
+import { Fragment, type Node } from '@tiptap/pm/model'
 import { type EditorState, Plugin, PluginKey, type Transaction, TextSelection } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { hasTableMetadataMarker } from './shortcuts/tableMetadata'
@@ -38,20 +38,208 @@ function renderKatex (content: string, element: HTMLElement, options: katex.Kate
   }
 }
 
-function findInlineMathBoundaries (state: EditorState): { before: number, after: number } | null {
-  const { from } = state.selection
-  const $pos = state.doc.resolve(from)
-  const parentStart = $pos.start()
-  const parent = $pos.parent
-  const text = parent.textBetween(0, parent.content.size, null, '\n')
-  const posInParent = from - parentStart
-  const before = text.lastIndexOf('$', posInParent - 1)
-  if (before === -1) return null
-  if (before > 0 && text[before - 1] === '$') return null
-  const after = text.indexOf('$', posInParent)
-  if (after === -1 || after < posInParent) return null
-  if (after + 1 < text.length && text[after + 1] === '$') return null
-  return { before: parentStart + before, after: parentStart + after }
+// Rules for the `$` delimiters of an inline formula. The rendering, the button and its active state
+// share them. A delimiter is neither part of `$$`, nor escaped, nor directly next to a digit, which
+// keeps prices such as `$11 first month, then $22` plain text.
+const OPENING_DELIMITER = /(?<![\d$\\])\$/
+// A closing delimiter is escaped behind an odd number of backslashes. The source of a formula may
+// end with `\\`.
+const CLOSING_DELIMITER = /(?<=(?:^|[^\\])(?:\\\\)*)\$(?![\d$])/
+
+// No whitespace directly inside the delimiters, as in Pandoc. For existing documents, exactly one
+// space on both sides is a formula as well: the button used to insert `$  $` and to leave the cursor
+// between the spaces, which produced `$ x^2 $`.
+const TIGHT_CONTENT = /[^$\s](?:[^$]*[^$\s])?/
+const SPACED_CONTENT = / [^$\s](?:[^$]*[^$\s])? /
+
+// In the single-space form, a digit one space outside of a delimiter makes it the sign of a price,
+// as in `$ 5 or $ 7` and `96 $ or 48 $`. The two lookarounds are the whole of this rule.
+const SPACED_OPENING_DELIMITER = new RegExp(`(?<!\\d )${OPENING_DELIMITER.source}`)
+const SPACED_CLOSING_DELIMITER = new RegExp(`${CLOSING_DELIMITER.source}(?! \\d)`)
+
+const INLINE_FORMULA = [
+  `${OPENING_DELIMITER.source}${TIGHT_CONTENT.source}${CLOSING_DELIMITER.source}`,
+  `${SPACED_OPENING_DELIMITER.source}${SPACED_CONTENT.source}${SPACED_CLOSING_DELIMITER.source}`
+].join('|')
+// A pair of delimiters with nothing but whitespace between them is a formula that is being typed.
+const INLINE_MATH_PAIR = new RegExp(`(?=(${OPENING_DELIMITER.source}\\s*${CLOSING_DELIMITER.source}))`, 'g')
+const BLOCK_MATH = /\$\$([\s\S]+?)\$\$/g
+
+interface MathMatch {
+  index: number
+  length: number
+  content: string
+}
+
+type MathFinder = (node: Node) => MathMatch[]
+
+interface BlockText {
+  text: string
+  positions: number[]
+}
+
+function projectBlockText (node: Node): BlockText {
+  let text = ''
+  const positions: number[] = []
+  // Non-leaf inline nodes add document positions but no enclosing characters to the text.
+  node.descendants((child, offset) => {
+    const part = child.text ?? (child.isLeaf ? '\n' : '')
+    text += part
+    for (let index = 0; index < part.length; index++) positions.push(offset + index)
+  })
+  return { text, positions }
+}
+
+interface InlineTextRun {
+  start: number
+  text: string
+}
+
+function inlineTextRuns (node: Node): InlineTextRun[] {
+  const runs: InlineTextRun[] = []
+  let current: InlineTextRun | undefined
+  node.forEach((child, offset) => {
+    const isCode = child.marks.some((mark) => mark.type.name === 'code')
+    const part = child.isText && !isCode ? child.text : child.type.name === 'hardBreak' ? '\n' : undefined
+    if (part === undefined) {
+      current = undefined
+      return
+    }
+    if (current !== undefined) {
+      current.text += part
+    } else {
+      current = { start: offset, text: part }
+      runs.push(current)
+    }
+  })
+  return runs
+}
+
+function matchMath (regex: RegExp, delimiter: string, text: string): MathMatch[] {
+  return Array.from(text.matchAll(regex), (match) => ({
+    index: match.index,
+    length: match[0].length,
+    content: match[0].slice(delimiter.length, -delimiter.length)
+  }))
+}
+
+function overlapsMath (matches: MathMatch[], from: number, to: number): boolean {
+  return matches.some(({ index, length }) => from < index + length && index < to)
+}
+
+function findInlineMathInRun (run: InlineTextRun, blocks: MathMatch[]): MathMatch[] {
+  const pattern = new RegExp(INLINE_FORMULA, 'g')
+  const matches: MathMatch[] = []
+  let block = 0
+  for (let match = pattern.exec(run.text); match !== null; match = pattern.exec(run.text)) {
+    const index = run.start + match.index
+    const length = match[0].length
+    while (block < blocks.length && blocks[block].index + blocks[block].length <= index) block++
+    if (block < blocks.length && blocks[block].index < index + length) {
+      // Resume after the block so its dollar cannot consume the next inline opener.
+      pattern.lastIndex = blocks[block].index + blocks[block].length - run.start
+      continue
+    }
+    matches.push({ index, length, content: match[0].slice(1, -1) })
+  }
+  return matches
+}
+
+const findBlockMath: MathFinder = (node) => {
+  const { text, positions } = projectBlockText(node)
+  return matchMath(BLOCK_MATH, '$$', text).map(({ index, length, content }) => {
+    const start = positions[index]
+    const end = positions[index + length - 1] + 1
+    return { index: start, length: end - start, content }
+  })
+}
+const findInlineMath: MathFinder = (node) => {
+  const blocks = findBlockMath(node)
+  return inlineTextRuns(node).flatMap((run) => findInlineMathInRun(run, blocks))
+}
+
+interface MathBoundaries {
+  before: number
+  after: number
+}
+
+interface InlineSelection {
+  position: number
+  run: InlineTextRun
+  blocks: MathMatch[]
+}
+
+function getInlineSelection (state: EditorState): InlineSelection | undefined {
+  const { $from, $to, empty } = state.selection
+  if (!$from.sameParent($to) || !$from.parent.inlineContent || !supportsInlineMath($from.parent)) return
+  if (empty && (state.storedMarks ?? $from.marks()).some((mark) => mark.type.name === 'code')) return
+
+  const position = $from.start()
+  const from = $from.pos - position
+  const to = $to.pos - position
+  const blocks = findBlockMath($from.parent)
+  if (overlapsMath(blocks, from, to)) return
+
+  const run = inlineTextRuns($from.parent).find(({ start, text }) => start <= from && to <= start + text.length)
+  if (run !== undefined) return { position, run, blocks }
+  return empty ? { position, run: { start: from, text: '' }, blocks } : undefined
+}
+
+function findInlineMathBoundaries (state: EditorState, inline: InlineSelection): MathBoundaries | undefined {
+  const { from, to, empty } = state.selection
+  const { position, run, blocks } = inline
+  const start = position + run.start
+  const complete = findInlineMathInRun(run, blocks).map((match) => ({ ...match, index: position + match.index }))
+  for (const { index, length } of complete) {
+    const after = index + length - 1
+    if (empty ? index < from && from <= after : index <= from && to <= after + 1) {
+      return { before: index, after }
+    }
+  }
+  if (!empty) return
+  for (const match of run.text.matchAll(INLINE_MATH_PAIR)) {
+    const before = start + match.index
+    const after = before + match[1].length - 1
+    if (before >= from || from > after || overlapsMath(blocks, before - position, after + 1 - position)) continue
+    if (complete.some(({ index, length }) => before < index + length && index <= after)) continue
+    return { before, after }
+  }
+}
+
+function canInsertInlineMath (state: EditorState, inline: InlineSelection): boolean {
+  const { position, run } = inline
+  const { from, to, empty } = state.selection
+  const start = from - position - run.start
+  const end = to - position - run.start
+  const before = run.text.slice(0, start)
+  const after = run.text.slice(end)
+  const parent = state.selection.$from.parent
+  const opening = from - position
+  const closing = to - position + 1
+  const dollar = Fragment.from(state.schema.text('$'))
+  const left = parent.content.cut(0, opening).append(dollar)
+  const right = dollar.append(parent.content.cut(closing - 1))
+  const getBlocks = (content: Fragment): MathMatch[] => findBlockMath(parent.copy(left.append(content).append(right)))
+  const blocksWithDelimiters = getBlocks(parent.content.cut(opening, closing - 1))
+  const joinsBlock = blocksWithDelimiters.some(({ index, length }) => {
+    const end = index + length
+    return (index <= opening && opening < end) || (index <= closing && closing < end)
+  })
+  if (joinsBlock) return false
+
+  if (empty) {
+    const pairs = Array.from((before + '$$' + after).matchAll(INLINE_MATH_PAIR))
+    if (!pairs.some((match) => match.index === start && match[1].length === 2)) return false
+  }
+
+  // Check where the delimiters will pair after typing begins, including any earlier dollar sign.
+  const content = empty ? 'x' : run.text.slice(start, end)
+  const formula = '$' + content + '$'
+  const text = before + formula + after
+  const blocks = empty ? getBlocks(Fragment.from(state.schema.text(content))) : blocksWithDelimiters
+  return findInlineMathInRun({ start: run.start, text }, blocks).some(
+    ({ index, length }) => index === opening && length === formula.length
+  )
 }
 
 function wrapWithMath (
@@ -88,22 +276,8 @@ function wrapWithMath (
 }
 
 export async function isMathInlineActive (editor: Editor): Promise<boolean> {
-  const { state } = editor
-  const { selection } = state
-  const { from, to } = selection
-  if (!selection.empty) {
-    const text = state.doc.textBetween(from, to)
-    if (text.startsWith('$') && !text.startsWith('$$') && text.endsWith('$') && !text.endsWith('$$')) return true
-    const before = from > 0 ? state.doc.textBetween(from - 1, from) : ''
-    const after = to < state.doc.content.size ? state.doc.textBetween(to, to + 1) : ''
-    if (before === '$' && after === '$') {
-      const charBefore2 = from > 1 ? state.doc.textBetween(from - 2, from - 1) : ''
-      const charAfter2 = to + 1 < state.doc.content.size ? state.doc.textBetween(to + 1, to + 2) : ''
-      return charBefore2 !== '$' && charAfter2 !== '$'
-    }
-    return false
-  }
-  return findInlineMathBoundaries(state) !== null
+  const inline = getInlineSelection(editor.state)
+  return inline !== undefined && findInlineMathBoundaries(editor.state, inline) !== undefined
 }
 
 export async function isMathBlockActive (editor: Editor): Promise<boolean> {
@@ -120,22 +294,25 @@ export async function isMathBlockActive (editor: Editor): Promise<boolean> {
   const $pos = state.doc.resolve(from)
   const parentStart = $pos.start()
   const parent = $pos.parent
-  const text = parent.textBetween(0, parent.content.size, null, '\n')
+  const { text, positions } = projectBlockText(parent)
   const posInParent = from - parentStart
-  const before = text.lastIndexOf('$$', posInParent - 1)
+  const offset = positions.findIndex((position) => position >= posInParent)
+  const posInText = offset === -1 ? text.length : offset
+  const before = text.lastIndexOf('$$', posInText - 1)
   if (before === -1) return false
-  const after = text.indexOf('$$', posInParent)
-  return after !== -1 && after >= posInParent
+  const after = text.indexOf('$$', posInText)
+  return after !== -1 && after >= posInText
 }
 
 function createMathPlugin (
-  regex: RegExp,
+  key: string,
+  findMath: MathFinder,
   katexOptions: katex.KatexOptions,
   editor: Editor,
   shouldRender: (state: EditorState, pos: number, node: Node) => boolean
 ): Plugin {
   return new Plugin({
-    key: new PluginKey('mathematics-' + regex.source),
+    key: new PluginKey(key),
     state: {
       init () {
         return { decorations: undefined as DecorationSet | undefined }
@@ -153,15 +330,9 @@ function createMathPlugin (
           if (!node.inlineContent) return true
           if (!shouldRender(newState, pos, node)) return false
 
-          const text = node.textBetween(0, node.content.size, null, '\n')
-          regex.lastIndex = 0
-          let match: RegExpExecArray | null
-
-          while ((match = regex.exec(text)) !== null) {
-            const from = pos + 1 + match.index
-            const to = from + match[0].length
-            const content = match.slice(1).find(Boolean)
-            if (content === undefined) continue
+          for (const { index, length, content } of findMath(node)) {
+            const from = pos + 1 + index
+            const to = from + length
 
             const isCollapsed = selection.from === selection.to
             const anchorIsInside = selection.anchor >= from && selection.anchor <= to
@@ -252,9 +423,11 @@ function MathPastePlugin (): Plugin {
   })
 }
 
-const shouldRender = (_state: EditorState, _pos: number, node: Node): boolean => {
-  return node.type.name !== 'codeBlock'
+function supportsInlineMath (node: Node): boolean {
+  return node.type.spec.code !== true
 }
+
+const shouldRender = (_state: EditorState, _pos: number, node: Node): boolean => node.type.name !== 'codeBlock'
 
 export const MathematicsExtension = Mathematics.extend({
   addCommands () {
@@ -262,27 +435,25 @@ export const MathematicsExtension = Mathematics.extend({
       insertMathInline:
         () =>
         ({ state, dispatch }) => {
-          const { selection } = state
-          const { from } = selection
+          const inline = getInlineSelection(state)
+          if (inline === undefined) return false
 
-          if (selection.empty) {
-            const boundaries = findInlineMathBoundaries(state)
-            if (boundaries !== null) {
-              if (dispatch !== undefined) {
-                dispatch(
-                  state.tr
-                    .delete(boundaries.after, boundaries.after + 1)
-                    .delete(boundaries.before, boundaries.before + 1)
-                )
-              }
-              return true
-            }
-            const tr = state.tr.insertText('$  $', from)
-            if (dispatch !== undefined) dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 2)))
-            return true
+          const { from, to, empty, $from, $to } = state.selection
+          const boundaries = findInlineMathBoundaries(state, inline)
+          if (boundaries === undefined && !canInsertInlineMath(state, inline)) return false
+          if (dispatch === undefined) return true
+          if (boundaries !== undefined) {
+            const { before, after } = boundaries
+            dispatch(state.tr.delete(after, after + 1).delete(before, before + 1))
+          } else if (empty) {
+            const tr = state.tr.insertText('$$', from)
+            dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1)))
+          } else {
+            const opening = state.schema.text('$', $from.nodeAfter?.marks)
+            const closing = state.schema.text('$', $to.nodeBefore?.marks)
+            dispatch(state.tr.insert(to, closing).insert(from, opening))
           }
-
-          return wrapWithMath(state, dispatch, '$')
+          return true
         },
 
       insertMathBlock:
@@ -303,12 +474,19 @@ export const MathematicsExtension = Mathematics.extend({
   },
   addProseMirrorPlugins () {
     return [
-      createMathPlugin(/\$\$([\s\S]+?)\$\$/g, { displayMode: true, throwOnError: false }, this.editor, shouldRender),
       createMathPlugin(
-        /(?<!\$)\$([^$]+?)\$(?!\$)/g,
-        { displayMode: false, throwOnError: false },
+        'mathematics-block',
+        findBlockMath,
+        { displayMode: true, throwOnError: false },
         this.editor,
         shouldRender
+      ),
+      createMathPlugin(
+        'mathematics-inline',
+        findInlineMath,
+        { displayMode: false, throwOnError: false },
+        this.editor,
+        (_state, _pos, node) => supportsInlineMath(node)
       ),
       MathPastePlugin()
     ]

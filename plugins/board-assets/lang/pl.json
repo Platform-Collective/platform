@@ -67,6 +67,7 @@
     "CardTitlePlaceholder": "Wpisz nazwę dla tej karty...",
     "MoveCard": "Przenieś kartę",
     "SelectDestination": "Wybierz miejsce docelowe",
+    "NoDestinationCardType": "Tablica docelowa nie zawiera listy z dostępnym typem karty.",
     "Create": "Utwórz",
     "CreateDescription": "Jeśli chcesz, możesz utworzyć kartę dla każdej nowej linii ({number}). Możesz również utworzyć jedną kartę z długim tytułem.",
     "CreateSingle": "Tylko jedna karta",

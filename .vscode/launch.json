@@ -43,7 +43,7 @@
         "METRICS_CONSOLE": "false",
         "METRICS_FILE": "./metrics.txt", // Show metrics in console evert 30 seconds.,
         "STORAGE_CONFIG": "datalake|http://huly.local:4030",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "ENABLE_CONSOLE": "true",
         "COLLABORATOR_URL": "ws://localhost:3078",
         "REKONI_URL": "http://localhost:4004",
@@ -88,7 +88,7 @@
         "DEBUG_PRINT_SQL": "true",
         "METRICS_FILE": "${workspaceRoot}/metrics.txt", // Show metrics in console evert 30 seconds.,
         "STORAGE_CONFIG": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "ENABLE_CONSOLE": "true",
         "COLLABORATOR_URL": "ws://localhost:3079",
         "FRONT_URL": "http://localhost:8083",
@@ -119,7 +119,7 @@
         // "DB_URL": "postgresql://postgres:example@localhost:5432",
         "DB_URL": "postgresql://root@huly.local:26258/defaultdb?sslmode=disable",
         "STORAGE_CONFIG": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "REKONI_URL": "http://localhost:4004",
         "MODEL_JSON": "${workspaceRoot}/models/all/bundle/model.json",
         "ELASTIC_INDEX_NAME": "local_storage_index",
@@ -145,7 +145,7 @@
         "MONGO_URL": "mongodb://localhost:27017",
         // "DB_URL": "mongodb://localhost:27017",
         "DB_URL": "postgresql://root@huly.local:26257/defaultdb?sslmode=disable",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "REGION_INFO": "|Mongo;cockroach|CockroachDB",
         "TRANSACTOR_URL": "ws://huly.local:3333,ws://huly.local:3332;;cockroach",
         "ACCOUNTS_URL": "http://localhost:3000",
@@ -182,7 +182,7 @@
         // "DB_URL": "mongodb://localhost:27018",
         // "DB_URL": "postgresql://postgres:example@localhost:5432",
         "DB_URL": "postgresql://root@huly.local:26258/defaultdb?sslmode=disable",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "REGION_INFO": "|Mongo;pg|Postgres;cockroach|CockroachDB",
         "TRANSACTOR_URL": "ws://transactor:3334;ws://localhost:3334",
         "ACCOUNTS_URL": "http://localhost:3003",
@@ -211,7 +211,7 @@
       "args": ["src/__start.ts"],
       "env": {
         "PORT": "4901",
-        "SERVER_SECRET": "secret"
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment"
       },
       "runtimeVersion": "20",
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -231,7 +231,7 @@
         // "DB_URL": "postgresql://root@huly.local:26257/defaultdb?sslmode=disable",
 
         "REGION": "",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "TRANSACTOR_URL": "ws://localhost:3333",
         "ACCOUNTS_URL": "http://localhost:3000",
         "FRONT_URL": "http://localhost:8080",
@@ -266,7 +266,7 @@
         "DB_URL": "postgresql://root@huly.local:26257/defaultdb?sslmode=disable",
         "FULLTEXT_URL": "http://huly.local:4702",
         "REGION": "cockroach",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "TRANSACTOR_URL": "ws://localhost:3332",
         "ACCOUNTS_URL": "http://localhost:3000",
         "ACCOUNTS_DB_URL": "postgresql://root@huly.local:26257/defaultdb?sslmode=disable",
@@ -297,7 +297,7 @@
         "MONGO_URL": "mongodb://localhost:27017",
         "METRICS_CONSOLE": "false",
         "STORAGE_CONFIG": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "REKONI_URL": "http://localhost:4004",
         "FRONT_URL": "http://localhost:8080",
         "ACCOUNTS_URL": "http://localhost:3000",
@@ -324,7 +324,7 @@
       "request": "launch",
       "args": ["src/__start.ts"],
       "env": {
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "METRICS_CONSOLE": "true",
         "ACCOUNTS_URL": "http://localhost:3000",
         "MONGO_URL": "mongodb://localhost:27017",
@@ -376,7 +376,7 @@
         "ACCOUNT_DB_URL": "postgresql://root@localhost:26257/defaultdb?sslmode=disable",
         "MONGO_URL": "mongodb://localhost:27017",
         "ELASTIC_URL": "http://localhost:9200",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "DB_URL": "postgresql://root@localhost:26257/defaultdb?sslmode=disable",
         "QUEUE_CONFIG": "huly.local:19092",
         "REGION": "cockroach",
@@ -399,7 +399,7 @@
       "request": "launch",
       "args": ["src/__start.ts", "migrate-github-account", "--region", "cockroach", "--db", "%github"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
         "MINIO_ENDPOINT": "localhost:9000",
@@ -424,7 +424,7 @@
       "request": "launch",
       "args": ["src/__start.ts", "upgrade-workspace", "platform"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
         "MINIO_ENDPOINT": "localhost:9000",
@@ -450,7 +450,7 @@
       "request": "launch",
       "args": ["src/__start.ts", "move-to-pg"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
         "MINIO_ENDPOINT": "localhost",
@@ -478,7 +478,7 @@
         "WORKSPACE_STORAGE": "datalake|http://huly.local:4030",
         "DB_URL": "postgresql://postgres:postgres@huly.local:5432",
         "MODEL_JSON": "${workspaceRoot}/models/all/bundle/model.json",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "REGION": "",
         "BUCKET_NAME": "backups",
         "INTERVAL": "300",
@@ -499,7 +499,7 @@
       "env": {
         "ACCOUNTS_URL": "http://localhost:3000",
         "STORAGE": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "BUCKET_NAME": "backups"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -520,8 +520,8 @@
         "WORKSPACE_STORAGE": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
         "MONGO_URL": "mongodb://localhost:27017",
         "DB_URL": "mongodb://localhost:27017",
-        "SERVER_SECRET": "secret",
-        "SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "BUCKET_NAME": "backups"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -541,7 +541,7 @@
         "STORAGE": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
         // "DB_URL": "mongodb://localhost:27017",
         "DB_URL": "postgresql://root@host.docker.internal:26258/defaultdb?sslmode=disable",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "BUCKET_NAME": "dev-backups"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -557,7 +557,7 @@
       "request": "launch",
       "args": ["src/index.ts"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://localhost:3000",
         "APP_ID": "${env:POD_GITHUB_APPID}",
         "CLIENT_ID": "${env:POD_GITHUB_CLIENTID}",
@@ -584,7 +584,7 @@
       "request": "launch",
       "args": ["src/__start__.ts"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "MODEL_VERSION": "0.7.278",
         "STORAGE_CONFIG": "datalake|http://huly.local:4030",
         "ACCOUNTS_URL": "http://localhost:3000",
@@ -612,7 +612,7 @@
       "args": ["src/index.ts"],
       "env": {
         "ACCOUNTS_URL": "http://localhost:3000",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "DOCS_RELEASE_INTERVAL": "10000",
         "DOCS_IN_REVIEW_CHECK_INTERVAL": "10000",
         "DOCS_REVIEW_PERIOD_IN_MONTHS": "1"
@@ -628,7 +628,7 @@
       "request": "launch",
       "args": ["src/__start.ts", "import", "--spec", "toc.json", "docx", "ws", "person-owner"],
       "env": {
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://localhost:3000",
         "COLLABORATOR_URL": "ws://localhost:3078",
         "STORAGE_CONFIG": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin",
@@ -647,7 +647,7 @@
       "request": "launch",
       "args": ["src/index.ts"],
       "env": {
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://localhost:3000",
         "QUEUE_CONFIG": "localhost:19092",
         "QUEUE_REGION": "cockroach",
@@ -666,7 +666,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "4005",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "MONGO_URL": "mongodb://localhost:27017",
         "STORAGE_CONFIG": "minio|localhost?accessKey=minioadmin&secretKey=minioadmin"
       },
@@ -682,7 +682,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "4006",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "CERTIFICATE_PATH": "${workspaceRoot}/services/sign/pod-sign/debug/certificate.p12",
         "MONGO_URL": "mongodb://localhost:27017",
         "MINIO_ENDPOINT": "localhost",
@@ -704,7 +704,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "3040",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "SERVICE_ID": "payment-service",
         "ACCOUNTS_URL": "http://huly.local:3000",
         "FRONT_URL": "http://huly.local:8087",
@@ -726,7 +726,7 @@
       "env": {
         "PORT": "4004",
         "SERVICE_ID": "rekoni-service",
-        "SECRET": "secret"
+        "SECRET": "dev-only-token-secret-change-before-deployment"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
       "sourceMaps": true,
@@ -740,12 +740,12 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "4017",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "MONGO_URL": "mongodb://localhost:27017",
         "MINIO_ENDPOINT": "localhost",
         "MINIO_ACCESS_KEY": "minioadmin",
         "MINIO_SECRET_KEY": "minioadmin",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "SERVICE_ID": "analytics-collector",
         "ACCOUNTS_URL": "http://localhost:3000"
       },
@@ -765,7 +765,7 @@
         "ACCOUNTS_URL": "http://localhost:3000",
         "Credentials": "",
         "KVS_URL": "http://localhost:8094",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "WATCH_URL": "https://calendar.hc.engineering/push"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -783,7 +783,7 @@
       "env": {
         "ACCOUNTS_URL": "http://huly.local:3000",
         "PORT": "4010",
-        "SERVER_SECRET": "secret",
+        "SERVER_SECRET": "dev-only-token-secret-change-before-deployment",
         "FIRST_NAME": "Julia",
         "LAST_NAME": "AI",
         "API_TOKEN": "api-secret",
@@ -833,7 +833,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "8096",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://huly.local:3000",
         "STORAGE_CONFIG": "datalake|http://huly.local:4030",
         "S3_STORAGE_CONFIG": "s3|http://minio:9000?accessKey=minioadmin&secretKey=minioadmin&rootBucket=love-recordings",
@@ -841,7 +841,7 @@
         "LIVEKIT_API_KEY": "devkey",
         "LIVEKIT_API_SECRET": "secret",
         "LIVEKIT_WEBHOOK_API_KEY": "whkey",
-        "LIVEKIT_WEBHOOK_API_SECRET":"whsecret",
+        "LIVEKIT_WEBHOOK_API_SECRET": "whsecret",
         "BILLING_URL": "http://huly.local:4041",
         "BILLING_POLL_INTERVAL": "15",
         "QUEUE_CONFIG": "huly.local:19092",
@@ -865,7 +865,7 @@
         "BOT_TOKEN": "token",
         "MONGO_URL": "mongodb://localhost:27017",
         "MONGO_DB": "telegram-bot",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://huly.local:3000",
         "SERVICE_ID": "telegram-bot-service",
         "MINIO_ACCESS_KEY": "minioadmin",
@@ -887,7 +887,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "4030",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "DB_URL": "postgresql://root@localhost:26257/defaultdb?sslmode=disable",
         "BUCKETS": "blobs,eu|http://localhost:9000?accessKey=minioadmin&secretKey=minioadmin",
         "ACCOUNTS_URL": "http://huly.local:3000",
@@ -906,7 +906,7 @@
       "args": ["src/index.ts"],
       "env": {
         "ACCOUNTS_URL": "http://huly.local:3000",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "REGION": "cockroach",
         "QUEUE_CONFIG": "localhost:19092"
       },
@@ -923,7 +923,7 @@
       "env": {
         "ACCOUNTS_URL": "http://huly.local:3000",
         "STORAGE_CONFIG": "datalake|http://huly.local:4030",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "CACHE_PATH": "/tmp/preview"
       },
       "runtimeArgs": ["--nolazy", "-r", "ts-node/register"],
@@ -1023,7 +1023,7 @@
       "args": ["src/index.ts"],
       "env": {
         "PORT": "4009",
-        "SECRET": "secret",
+        "SECRET": "dev-only-token-secret-change-before-deployment",
         "ACCOUNTS_URL": "http://localhost:3000",
         "STORAGE_CONFIG": "datalake|http://huly.local:4030",
         "TRANSACTOR_URL": "ws://localhost:3333",

@@ -14,7 +14,7 @@
 // limitations under the License.
 -->
 <script lang="ts">
-  import type { IntlString } from '@hcengineering/platform'
+  import type { IntlString, Status as ActionStatus } from '@hcengineering/platform'
   import {
     Button,
     IconClose,
@@ -23,15 +23,19 @@
     deviceOptionsStore as deviceInfo,
     resizeObserver,
     IconBack,
-    getFocusManager
+    getFocusManager,
+    Status
   } from '@hcengineering/ui'
   import { createEventDispatcher } from 'svelte'
   import presentation from '..'
+  import { executeCardAction } from '../card-error'
   import IconForward from './icons/Forward.svelte'
 
   export let label: IntlString
   export let labelProps: any | undefined = undefined
   export let okAction: () => Promise<void> | void
+  // Prevent dismissing an in-flight action when its caller retains transient state until it settles.
+  export let preventCloseWhileProcessing = false
   export let canSave: boolean = false
   export let okLabel: IntlString = presentation.string.Create
   export let onCancel: (() => void) | undefined = undefined
@@ -56,6 +60,7 @@
   const focusManager = getFocusManager()
 
   let okProcessing = false
+  let actionError: ActionStatus | undefined
   $: headerDivide = hideContent && numberOfBlocks > 1
 
   function handleKeyDown(event: KeyboardEvent) {
@@ -76,22 +81,19 @@
   }
 
   function handleOkClick(): void {
-    if (canSave) {
-      if (okProcessing) {
-        return
-      }
-      okProcessing = true
-      const r = okAction()
-      if (r instanceof Promise) {
-        r.then(() => {
-          okProcessing = false
-          dispatch('close')
-        })
-      } else {
-        okProcessing = false
-        dispatch('close')
-      }
-    }
+    if (!canSave || okProcessing) return
+    actionError = undefined
+    executeCardAction(okAction, {
+      onProcessing: (processing) => (okProcessing = processing),
+      onClose: () => dispatch('close'),
+      onError: (status) => (actionError = status)
+    })
+  }
+
+  function handleCancel(): void {
+    if (preventCloseWhileProcessing && okProcessing) return
+    if (onCancel) onCancel()
+    else dispatch('close')
   }
 </script>
 
@@ -138,13 +140,8 @@
           iconProps={{ size: 'medium', fill: 'var(--theme-dark-color)' }}
           kind={'ghost'}
           size={'small'}
-          on:click={() => {
-            if (onCancel) {
-              onCancel()
-            } else {
-              dispatch('close')
-            }
-          }}
+          disabled={preventCloseWhileProcessing && okProcessing}
+          on:click={handleCancel}
         />
       </div>
     {/if}
@@ -188,6 +185,11 @@
           <slot name="attachments" />
         </div>
       </Scroller>
+    </div>
+  {/if}
+  {#if actionError !== undefined}
+    <div role="alert">
+      <Status status={actionError} overflow={false} />
     </div>
   {/if}
   {#if !hideFooter}

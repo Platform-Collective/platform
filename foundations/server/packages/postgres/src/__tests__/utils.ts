@@ -16,3 +16,13 @@ export function createDummyClient (queries: TypedQuery[]): DBClient {
   }
   return client
 }
+
+/**
+ * URL of another database on the same server. The admin URL names `defaultdb` on CockroachDB
+ * and `postgres` on PostgreSQL, so the database is replaced by path, not by name.
+ */
+export function withDatabase (baseUri: string, database: string): string {
+  const url = new URL(baseUri)
+  url.pathname = '/' + database
+  return url.toString()
+}
