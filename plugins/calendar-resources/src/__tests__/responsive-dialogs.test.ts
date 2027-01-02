@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: EPL-2.0
 
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+const { readFileSync } = jest.requireActual<{ readFileSync: (path: string, encoding: 'utf8') => string }>('node:fs')
+const { dirname, resolve } = jest.requireActual<{
+  dirname: (path: string) => string
+  resolve: (...parts: string[]) => string
+}>('node:path')
 
-const calendar = resolve(__dirname, '../components')
+const testPath = expect.getState().testPath
+if (testPath === undefined) throw new Error('Missing Jest test path')
+const testDirectory = dirname(testPath)
+
+const calendar = resolve(testDirectory, '../components')
 
 test.each([
   ['IntegrationConfigure.svelte', 'min(25rem, calc(100vw - 4rem))'],
@@ -19,13 +26,13 @@ test('the weekly recurrence controls can wrap', () => {
 })
 
 test('the resizable picker can shrink below its desktop minimum', () => {
-  const theme = readFileSync(resolve(__dirname, '../../../../packages/theme/styles/popups.scss'), 'utf8')
+  const theme = readFileSync(resolve(testDirectory, '../../../../packages/theme/styles/popups.scss'), 'utf8')
   expect(theme).toMatch(/&\.width-resizable\s*\{[^}]*min-width: min\(calc\(100vw - 2rem\), 28rem\)/)
 })
 
 test('teamspace form rows stack when the viewport is narrow', () => {
   const teamspace = readFileSync(
-    resolve(__dirname, '../../../document-resources/src/components/teamspace/CreateTeamspace.svelte'),
+    resolve(testDirectory, '../../../document-resources/src/components/teamspace/CreateTeamspace.svelte'),
     'utf8'
   )
   expect(teamspace).toMatch(/@media \(max-width: 36rem\)\s*\{\s*\.antiGrid-row\s*\{[^}]*flex-direction: column/)
