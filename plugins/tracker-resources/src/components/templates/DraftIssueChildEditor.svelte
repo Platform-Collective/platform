@@ -271,6 +271,10 @@
 </div>
 
 <style lang="scss">
+  .antiPopup {
+    max-width: 100%;
+  }
+
   @media (max-width: 768px) {
     .antiPopup {
       max-width: min(30rem, calc(100vw - 2rem));
