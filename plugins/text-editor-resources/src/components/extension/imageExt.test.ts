@@ -96,9 +96,10 @@ describe('image node view', () => {
       dispatch: jest.fn(),
       dom: { ownerDocument: { defaultView: { matchMedia: () => ({ matches: options.coarsePointer ?? true }) } } },
       state: {
-        doc: options.nodeAtType === undefined && options.docSize === undefined
-          ? state.doc
-          : { content: { size: options.docSize ?? 1 }, nodeAt: () => ({ type: options.nodeAtType ?? imageType }) },
+        doc:
+          options.nodeAtType === undefined && options.docSize === undefined
+            ? state.doc
+            : { content: { size: options.docSize ?? 1 }, nodeAt: () => ({ type: options.nodeAtType ?? imageType }) },
         tr: state.tr
       }
     }
@@ -129,24 +130,20 @@ describe('image node view', () => {
     expect(preventDefault).toHaveBeenCalledTimes(1)
     expect(view).toMatchObject({ dispatch: expect.any(Function), focus: expect.any(Function) })
     const editor = view as { dispatch: jest.Mock, focus: jest.Mock }
-    expect(editor.dispatch).toHaveBeenCalledWith(
-      expect.objectContaining({ selection: expect.any(NodeSelection) })
-    )
+    expect(editor.dispatch).toHaveBeenCalledWith(expect.objectContaining({ selection: expect.any(NodeSelection) }))
     expect(editor.focus).toHaveBeenCalledTimes(1)
     expect(editor.dispatch.mock.invocationCallOrder[0]).toBeLessThan(editor.focus.mock.invocationCallOrder[0])
   })
 
-  it.each([
-    { coarsePointer: false },
-    { focused: true },
-    { editable: false },
-    { docSize: 0 }
-  ])('preserves ordinary image mouse handling with %j', (options) => {
-    const { selectImage } = renderImage({}, options)
-    const preventDefault = jest.fn()
-    selectImage({ button: 0, preventDefault } as unknown as MouseEvent)
-    expect(preventDefault).not.toHaveBeenCalled()
-  })
+  it.each([{ coarsePointer: false }, { focused: true }, { editable: false }, { docSize: 0 }])(
+    'preserves ordinary image mouse handling with %j',
+    (options) => {
+      const { selectImage } = renderImage({}, options)
+      const preventDefault = jest.fn()
+      selectImage({ button: 0, preventDefault } as unknown as MouseEvent)
+      expect(preventDefault).not.toHaveBeenCalled()
+    }
+  )
 
   it('resolves a copied src-only platform image through the workspace storage', async () => {
     renderImage({ src: platformSrc })
