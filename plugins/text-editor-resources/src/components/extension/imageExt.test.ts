@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: EPL-2.0
 
 import { type Editor, type NodeViewRendererProps } from '@tiptap/core'
-import { type NodeType } from '@tiptap/pm/model'
+import { Schema, type NodeType } from '@tiptap/pm/model'
+import { EditorState, NodeSelection } from '@tiptap/pm/state'
 
 import { ImageExtension } from './imageExt'
 import { setLoadingState } from './toolbar/toolbar'
@@ -24,7 +25,7 @@ jest.mock('./toolbar/toolbar', () => ({
 describe('image node view', () => {
   const getBlobRef = jest.fn(async (file: string) => ({ src: `https://storage.example/${file}`, srcset: '' }))
   const originalDocument = globalThis.document
-  const image = { src: '', srcset: '', setAttribute: jest.fn(), decode: async () => {} }
+  const image = { src: '', srcset: '', setAttribute: jest.fn(), addEventListener: jest.fn(), decode: async () => {} }
   const container = { append: jest.fn(), setAttribute: jest.fn() }
 
   beforeEach(() => {
@@ -40,11 +41,19 @@ describe('image node view', () => {
     globalThis.document = originalDocument
   })
 
-  const imageType = {} as unknown as NodeType
+  const schema = new Schema({
+    nodes: {
+      doc: { content: 'image*' },
+      image: { atom: true },
+      text: {}
+    }
+  })
+  const imageType = schema.nodes.image
   const otherType = {} as unknown as NodeType
 
   interface RenderedImage {
     view: unknown
+    selectImage: (event: MouseEvent) => void
     destroy: () => void
   }
 
@@ -55,7 +64,13 @@ describe('image node view', () => {
 
   function renderImage (
     attributes: Record<string, string>,
-    options: { nodeAtType?: NodeType, docSize?: number } = {}
+    options: {
+      nodeAtType?: NodeType
+      docSize?: number
+      coarsePointer?: boolean
+      focused?: boolean
+      editable?: boolean
+    } = {}
   ): RenderedImage {
     const extension = ImageExtension.configure({ getBlobRef })
     const addNodeView = extension.config.addNodeView
@@ -72,13 +87,19 @@ describe('image node view', () => {
     if (render === null) throw new Error('Image node view renderer must be defined')
 
     const node = { attrs: attributes, type: imageType }
+    const state = EditorState.create({ doc: schema.nodes.doc.create(null, imageType.create()) })
     const view = {
       isDestroyed: false,
+      editable: options.editable ?? true,
+      hasFocus: () => options.focused ?? false,
+      focus: jest.fn(),
+      dispatch: jest.fn(),
+      dom: { ownerDocument: { defaultView: { matchMedia: () => ({ matches: options.coarsePointer ?? true }) } } },
       state: {
-        doc: {
-          content: { size: options.docSize ?? 1 },
-          nodeAt: () => ({ type: options.nodeAtType ?? imageType })
-        }
+        doc: options.nodeAtType === undefined && options.docSize === undefined
+          ? state.doc
+          : { content: { size: options.docSize ?? 1 }, nodeAt: () => ({ type: options.nodeAtType ?? imageType }) },
+        tr: state.tr
       }
     }
     const nodeView = render({
@@ -88,8 +109,44 @@ describe('image node view', () => {
       getPos: () => 0
     } as unknown as NodeViewRendererProps) as { destroy?: () => void }
 
-    return { view, destroy: () => nodeView.destroy?.() }
+    return {
+      view,
+      selectImage: (event) => {
+        const listener = image.addEventListener.mock.calls.find(([type]) => type === 'mousedown')?.[1] as
+          | ((event: MouseEvent) => void)
+          | undefined
+        listener?.(event)
+      },
+      destroy: () => nodeView.destroy?.()
+    }
   }
+
+  it('selects an image before focusing an unfocused touch editor', () => {
+    const { selectImage, view } = renderImage({})
+    const preventDefault = jest.fn()
+    selectImage({ button: 0, preventDefault } as unknown as MouseEvent)
+
+    expect(preventDefault).toHaveBeenCalledTimes(1)
+    expect(view).toMatchObject({ dispatch: expect.any(Function), focus: expect.any(Function) })
+    const editor = view as { dispatch: jest.Mock, focus: jest.Mock }
+    expect(editor.dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ selection: expect.any(NodeSelection) })
+    )
+    expect(editor.focus).toHaveBeenCalledTimes(1)
+    expect(editor.dispatch.mock.invocationCallOrder[0]).toBeLessThan(editor.focus.mock.invocationCallOrder[0])
+  })
+
+  it.each([
+    { coarsePointer: false },
+    { focused: true },
+    { editable: false },
+    { docSize: 0 }
+  ])('preserves ordinary image mouse handling with %j', (options) => {
+    const { selectImage } = renderImage({}, options)
+    const preventDefault = jest.fn()
+    selectImage({ button: 0, preventDefault } as unknown as MouseEvent)
+    expect(preventDefault).not.toHaveBeenCalled()
+  })
 
   it('resolves a copied src-only platform image through the workspace storage', async () => {
     renderImage({ src: platformSrc })
