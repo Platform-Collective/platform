@@ -59,7 +59,7 @@
   on:close={() => dispatch('close')}
   on:changeContent
 >
-  <div style="width: 25rem;">
+  <div style="width: min(25rem, calc(100vw - 4rem));">
     <Grid rowGap={1}>
       <span>
         <Label label={calendar.string.Calendar} />

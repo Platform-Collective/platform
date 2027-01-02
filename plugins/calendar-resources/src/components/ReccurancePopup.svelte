@@ -151,7 +151,7 @@
     {#if periodType === 'WEEKLY'}
       <div class="flex-row-center mt-3">
         <span class="min-w-12"><Label label={calendar.string.On} /></span>
-        <div class="flex-row-center gap-1-5 ml-1-5">
+        <div class="flex-row-center flex-wrap gap-1-5 ml-1-5">
           {#each weekdays as day}
             <CircleButton
               size={'medium'}
@@ -263,7 +263,7 @@
     min-height: 0;
     background: var(--theme-popup-color);
     box-shadow: var(--theme-popup-shadow);
-    width: 25rem;
+    width: min(25rem, calc(100vw - 2rem));
     border-radius: 1rem;
 
     .header {
