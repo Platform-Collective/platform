@@ -119,7 +119,7 @@
     e.preventDefault()
     e.stopPropagation()
     if (e.metaKey || e.ctrlKey) {
-      window.open((e.target as HTMLAnchorElement).href, '_blank')
+      window.open((e.currentTarget as HTMLAnchorElement).href, '_blank')
       return
     }
     // Renderable inline types open in sidebar; everything else (incl. thumbnail-only
@@ -143,7 +143,7 @@
     if (e.button !== 1) return
     e.preventDefault()
     e.stopPropagation()
-    window.open((e.target as HTMLAnchorElement).href, '_blank')
+    window.open((e.currentTarget as HTMLAnchorElement).href, '_blank')
   }
 
   let download: HTMLAnchorElement
