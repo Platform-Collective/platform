@@ -192,8 +192,8 @@
       {/key}
     </div>
   </div>
-  <div class="mt-4 flex-between">
-    <div class="buttons-group xsmall-gap">
+  <div class="mt-4 flex-between editor-footer">
+    <div class="buttons-group xsmall-gap editor-properties">
       <div id="sub-issue-status-editor">
         <StatusEditor
           value={object}
@@ -257,7 +257,7 @@
         }}
       />
     </div>
-    <div class="buttons-group small-gap">
+    <div class="buttons-group small-gap editor-actions">
       <Button label={presentation.string.Cancel} size="small" kind="ghost" on:click={close} />
       <Button
         disabled={!canSave}
@@ -273,5 +273,35 @@
 <style lang="scss">
   .antiPopup {
     max-width: 100%;
+  }
+
+  @media (max-width: 768px) {
+    .antiPopup {
+      max-width: min(30rem, calc(100vw - 2rem));
+      max-height: calc(100dvh - 2rem);
+      overflow-y: auto;
+    }
+
+    .editor-footer {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 1rem;
+    }
+
+    .editor-properties {
+      display: flex;
+      flex-wrap: wrap;
+      min-width: 0;
+
+      > :global(*) {
+        min-width: 0;
+        max-width: 100%;
+      }
+    }
+
+    .editor-actions {
+      width: 100%;
+      justify-content: flex-end;
+    }
   }
 </style>
