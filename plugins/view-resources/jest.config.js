@@ -8,5 +8,10 @@ module.exports = {
   // stand-in, mirroring the @hcengineering/presentation package.
   moduleNameMapper: {
     '^svelte/store$': '<rootDir>/src/__mocks__/svelte-store.ts'
-  }
+  },
+  transform: {
+    '^.+\\.ts$': 'ts-jest',
+    '^.+\\.(svelte|js)$': '<rootDir>/../../packages/presentation/test/svelte-transformer.cjs'
+  },
+  transformIgnorePatterns: ['/node_modules/(?!svelte/|\\.pnpm/svelte@)']
 }

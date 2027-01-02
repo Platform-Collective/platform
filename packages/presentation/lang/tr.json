@@ -33,6 +33,7 @@
     "Selected": "Seçildi",
     "NoResults": "Gösterilecek sonuç yok",
     "Next": "İleri",
+    "Previous": "Önceki",
     "FailedToPreview": "Önizleme başarısız",
     "ContentType": "İçerik türü",
     "ContentTypeNotSupported": "Bu içerik türü için önizleme mevcut değil",

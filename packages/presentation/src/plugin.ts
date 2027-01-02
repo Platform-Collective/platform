@@ -137,6 +137,7 @@ export default plugin(presentationId, {
     Selected: '' as IntlString,
     NoResults: '' as IntlString,
     Next: '' as IntlString,
+    Previous: '' as IntlString,
     FailedToPreview: '' as IntlString,
     ContentType: '' as IntlString,
     ContentTypeNotSupported: '' as IntlString,

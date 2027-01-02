@@ -33,6 +33,7 @@
     "Selected": "Vybráno",
     "NoResults": "Žádné výsledky k zobrazení",
     "Next": "Další",
+    "Previous": "Předchozí",
     "FailedToPreview": "Náhled se nezdařil",
     "ContentType": "Typ obsahu",
     "ContentTypeNotSupported": "Náhled není dostupný pro tento typ obsahu",

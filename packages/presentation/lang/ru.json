@@ -33,6 +33,7 @@
     "Selected": "Выбрано",
     "NoResults": "Нет результатов",
     "Next": "Далее",
+    "Previous": "Назад",
     "FailedToPreview": "Ошибка предпросмотра",
     "ContentType": "Тип контента",
     "ContentTypeNotSupported": "Предварительный просмотр недоступен для этого типа контента",

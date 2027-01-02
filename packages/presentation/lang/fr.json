@@ -33,6 +33,7 @@
     "Selected": "Sélectionné",
     "NoResults": "Aucun résultat à afficher",
     "Next": "Suivant",
+    "Previous": "Précédent",
     "FailedToPreview": "Échec de l'aperçu",
     "ContentType": "Type de contenu",
     "ContentTypeNotSupported": "L'aperçu n'est pas disponible pour ce type de contenu",

@@ -74,7 +74,7 @@
 >
   {#if error}
     <div class="image-overlay">
-      <BrokenImage size={'large'} />
+      <BrokenImage size="large" />
     </div>
   {/if}
 
@@ -90,6 +90,7 @@
     showLoading={loading}
     on:load={handleLoad}
     on:error={handleError}
+    on:error
     on:loadstart={handleLoadStart}
   />
 </div>

@@ -19,7 +19,7 @@
   import { ListSelectionProvider } from '@hcengineering/view-resources'
   import { createEventDispatcher } from 'svelte'
   import { AttachmentImageSize } from '../types'
-  import { getType, isAttachment, showAttachmentPreviewPopup } from '../utils'
+  import { getType, isAttachment, isSupportedImage, showAttachmentPreviewPopup } from '../utils'
   import AttachmentActions from './AttachmentActions.svelte'
   import AttachmentImagePreview from './AttachmentImagePreview.svelte'
   import AttachmentPresenter from './AttachmentPresenter.svelte'
@@ -29,15 +29,30 @@
   export let value: WithLookup<Attachment> | BlobType
   export let isSaved: boolean = false
   export let listProvider: ListSelectionProvider | undefined = undefined
+  export let images: Array<WithLookup<Attachment> | BlobType> | undefined = undefined
   export let imageSize: AttachmentImageSize = 'auto'
   export let removable: boolean = false
   export let videoPreload = false
 
+  // eslint-disable-next-line svelte/require-event-dispatcher-types
   const dispatch = createEventDispatcher()
 
   let hovered = false
+  let failedPreview: typeof value | undefined
 
   $: type = getType(value.type)
+
+  function openPreview(): void {
+    if (listProvider !== undefined && isAttachment(value)) listProvider.updateFocus(value)
+    const imageIndex = images?.indexOf(value) ?? -1
+    const popupInfo =
+      imageIndex < 0 ? showAttachmentPreviewPopup(value) : showAttachmentPreviewPopup(value, true, images, imageIndex)
+    dispatch('open', popupInfo.id)
+  }
+
+  function handlePreviewError(): void {
+    failedPreview = value
+  }
 </script>
 
 {#if type === 'video'}
@@ -47,27 +62,19 @@
       <AttachmentActions bind:hovered attachment={value} {isSaved} {removable} />
     </div>
   </div>
-{:else if value.metadata?.thumbnail !== undefined || type === 'image'}
+{:else if value.metadata?.thumbnail !== undefined || isSupportedImage(value.type) || (type === 'image' && failedPreview !== value)}
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div
-    class="content image flex-center buttonContainer cursor-pointer"
-    class:hovered
-    on:click={() => {
-      if (listProvider !== undefined && isAttachment(value)) listProvider.updateFocus(value)
-      const popupInfo = showAttachmentPreviewPopup(value)
-      dispatch('open', popupInfo.id)
-    }}
-  >
-    <AttachmentImagePreview {value} size={imageSize} />
+  <div class="content image flex-center buttonContainer cursor-pointer" class:hovered on:click={openPreview}>
+    <AttachmentImagePreview {value} size={imageSize} on:error={handlePreviewError} />
     <div class="actions">
-      <AttachmentActions bind:hovered attachment={value} {isSaved} {removable} />
+      <AttachmentActions bind:hovered attachment={value} {isSaved} {removable} {openPreview} />
     </div>
   </div>
 {:else if type === 'audio'}
   <div class="buttonContainer" class:hovered>
     <AudioPlayer {value} />
-    <div class="actions" style:padding={'0.125rem 0.25rem'}>
+    <div class="actions" style:padding="0.125rem 0.25rem">
       <AttachmentActions attachment={value} {isSaved} {removable} />
     </div>
   </div>

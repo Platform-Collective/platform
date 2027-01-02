@@ -25,6 +25,8 @@ jest.mock('@hcengineering/ui', () => ({
 jest.mock('../utils', () => ({
   getType: (type: string) => type,
   isAttachment: () => false,
+  isSupportedImage: (type: string) => type === 'image/png',
+  normalizeImageContentType: (type: string) => type,
   openAttachmentInSidebar: jest.fn(),
   showAttachmentPreviewPopup: jest.fn()
 }))
@@ -149,6 +151,30 @@ test('a failed preview lookup leaves download available and reports its cause', 
       expect.objectContaining({ message: 'Attachment preview availability check failed', cause })
     )
   } finally {
+    presenter.$destroy()
+  }
+})
+
+test.each([
+  ['click', { ctrlKey: true }],
+  ['click', { metaKey: true }],
+  ['auxclick', { button: 1 }]
+] as const)('opens the attachment URL when %s starts on the icon', async (type, options) => {
+  jest.mocked(canPreviewFile).mockResolvedValueOnce(true)
+  const target = document.createElement('div')
+  const presenter = new AttachmentPresenter({ target, props: { value: file('sample.pdf', 'application/pdf') } })
+  const open = jest.spyOn(window, 'open').mockImplementation(() => null)
+
+  try {
+    await render()
+    const icon = target.querySelector('a.no-line > .icon')
+    if (icon === null) throw new Error('Missing attachment icon')
+    const event = new MouseEvent(type, { ...options, bubbles: true, cancelable: true })
+    icon.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(open).toHaveBeenCalledWith(new URL('/test-file', window.location.href).href, '_blank')
+  } finally {
+    open.mockRestore()
     presenter.$destroy()
   }
 })

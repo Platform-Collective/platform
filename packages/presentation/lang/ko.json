@@ -58,7 +58,8 @@
         "EllipseTool": "타원",
         "PaletteManagementMenu": "색상 프리셋 관리",
         "LoadGif": "GIF 불러오기",
-        "ExternalGif": "GIF"
+        "ExternalGif": "GIF",
+        "Previous": "이전"
     },
     "status": {
         "FileTooLarge": "파일 크기가 너무 큽니다",
