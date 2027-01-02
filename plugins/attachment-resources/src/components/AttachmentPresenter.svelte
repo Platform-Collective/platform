@@ -218,7 +218,7 @@
             href={valueRef.src}
             download={value.name}
             on:click={clickHandler}
-            on:mousedown={middleClickHandler}
+            on:auxclick={middleClickHandler}
             on:dragstart={dragStart}
           >
             {#if showPreview && canShowImage}
@@ -239,7 +239,7 @@
           </a>
           <div class="flex-col info-container">
             <div class="name">
-              <a href={valueRef.src} download={value.name} on:click={clickHandler} on:mousedown={middleClickHandler}>
+              <a href={valueRef.src} download={value.name} on:click={clickHandler} on:auxclick={middleClickHandler}>
                 {trimFilename(value.name)}
               </a>
             </div>

@@ -158,7 +158,7 @@ test('a failed preview lookup leaves download available and reports its cause', 
 test.each([
   ['click', { ctrlKey: true }],
   ['click', { metaKey: true }],
-  ['mousedown', { button: 1 }]
+  ['auxclick', { button: 1 }]
 ] as const)('opens the attachment URL when %s starts on the icon', async (type, options) => {
   jest.mocked(canPreviewFile).mockResolvedValueOnce(true)
   const target = document.createElement('div')
