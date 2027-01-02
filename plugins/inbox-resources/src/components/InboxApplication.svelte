@@ -14,13 +14,15 @@
 -->
 
 <script lang="ts">
-  import {
+  import ui, {
     defineSeparators,
     Separator,
     deviceOptionsStore as deviceInfo,
     resolvedLocationStore,
     Location,
+    resizeObserver,
     restoreLocation,
+    Button,
     Component,
     closePanel,
     getCurrentLocation
@@ -45,6 +47,16 @@
   import { NavigationItem } from '../type'
   import { shouldLookupLegacyContext } from './inbox-navigation'
 
+  export let compact = false
+
+  const INBOX_SPLIT_MIN_WIDTH = 720
+  let inboxWidth = 0
+  $: singlePane = compact || inboxWidth <= INBOX_SPLIT_MIN_WIDTH
+
+  function resizeInbox(element: Element): void {
+    inboxWidth = element.clientWidth
+  }
+
   const client = getClient()
   const hierarchy = client.getHierarchy()
 
@@ -58,11 +70,13 @@
   let legacyContext: DocNotifyContext | undefined = undefined
   let legacyMessage: ActivityMessage | undefined = undefined
   let needRestoreLoc = true
+  let locationRevision = 0
 
   let urlObjectId: Ref<Doc> | undefined = undefined
   let urlObjectClass: Ref<Class<Doc>> | undefined = undefined
 
   async function syncLocation(loc: Location): Promise<void> {
+    const revision = ++locationRevision
     if (loc.path[2] !== inboxId) {
       return
     }
@@ -89,7 +103,9 @@
     const thread = loc?.path[4] as Ref<ActivityMessage>
 
     if (docInfo._id !== doc?._id) {
-      doc = await client.findOne(docInfo._class, { _id: docInfo._id })
+      const found = await client.findOne(docInfo._class, { _id: docInfo._id })
+      if (revision !== locationRevision) return
+      doc = found
     }
 
     if (doc != null) {
@@ -100,10 +116,12 @@
       if (ctx != null) {
         legacyContext = ctx
       } else if (shouldLookupLegacyContext(doc._id, queryContext, legacyContext)) {
-        legacyContext = await client.findOne(notification.class.DocNotifyContext, {
+        const context = await client.findOne(notification.class.DocNotifyContext, {
           objectId: doc._id,
           user: getCurrentAccount().uuid
         })
+        if (revision !== locationRevision) return
+        legacyContext = context
       }
     }
 
@@ -112,6 +130,7 @@
 
     if (thread !== undefined) {
       const fn = await getResource(chunter.function.OpenThreadInSidebar)
+      if (revision !== locationRevision) return
       void fn(thread, undefined, undefined, messageInfo?.id as Ref<ActivityMessage>, { autofocus: false }, false)
     }
 
@@ -119,7 +138,9 @@
       legacyMessage = get(inboxClient.activityInboxNotifications).find(({ attachedTo }) => attachedTo === messageId)
         ?.$lookup?.attachedTo
       if (legacyMessage === undefined) {
-        legacyMessage = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        const message = await client.findOne(activity.class.ActivityMessage, { _id: messageId as Ref<ActivityMessage> })
+        if (revision !== locationRevision) return
+        legacyMessage = message
       }
     }
   }
@@ -162,6 +183,8 @@
   }
 
   function handleClose(): void {
+    locationRevision++
+    needRestoreLoc = false
     closePanel()
     doc = undefined
     legacyContext = undefined
@@ -216,35 +239,34 @@
   onDestroy(() => ($deviceInfo.replacedPanel = undefined))
 </script>
 
-<div class="hulyPanels-container inbox">
-  {#if $deviceInfo.navigator.visible}
-    <div
-      class="antiPanel-navigator {$deviceInfo.navigator.direction === 'horizontal'
-        ? 'portrait'
-        : 'landscape'} border-left inbox__navigator"
-      class:fly={$deviceInfo.navigator.float}
-    >
+<div class="hulyPanels-container inbox" use:resizeObserver={resizeInbox}>
+  <div
+    class="inbox__navigator"
+    class:antiPanel-navigator={!singlePane}
+    class:border-left={!singlePane}
+    class:hulyComponent={singlePane}
+    class:compact-hidden={singlePane && doc !== undefined}
+  >
+    <div class="antiPanel-wrap__content hulyNavPanel-container">
+      <InboxHeader />
       <div class="antiPanel-wrap__content hulyNavPanel-container">
-        <InboxHeader />
-        <div class="antiPanel-wrap__content hulyNavPanel-container">
-          <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
-        </div>
+        <InboxNavigation {doc} {legacyContext} on:select={select} on:clear={handleClose} />
       </div>
-      {#if !($deviceInfo.isMobile && $deviceInfo.isPortrait && $deviceInfo.minWidth)}
-        <Separator name="new-inbox" float={$deviceInfo.navigator.float ? 'navigator' : true} index={0} />
-      {/if}
     </div>
-    <Separator
-      name="new-inbox"
-      float={$deviceInfo.navigator.float}
-      index={0}
-      color={'transparent'}
-      separatorSize={0}
-      short
-    />
+  </div>
+  {#if !singlePane}
+    <Separator name="new-inbox" index={0} color={'transparent'} separatorSize={0} short />
   {/if}
-
-  <div bind:this={replacedPanelElement} class="hulyComponent inbox__panel">
+  <div
+    bind:this={replacedPanelElement}
+    class="hulyComponent inbox__panel"
+    class:compact-hidden={singlePane && doc === undefined}
+  >
+    {#if singlePane && doc !== undefined}
+      <div class="compact-inbox-back">
+        <Button label={ui.string.Back} height="44px" on:click={handleClose} />
+      </div>
+    {/if}
     {#if doc}
       {@const panel = client.getHierarchy().classHierarchyMixin(doc._class, view.mixin.ObjectPanel)}
       <Component
@@ -265,11 +287,25 @@
 </div>
 
 <style lang="scss">
-  .inbox {
-    &__navigator {
-      position: relative;
-    }
+  .inbox__navigator.antiPanel-navigator {
+    // The separator assigns the list an inline width and minimum width.
+    min-width: 0 !important;
+    max-width: calc(100% - 20rem) !important;
+  }
 
+  .inbox__navigator {
+    position: relative;
+  }
+
+  .compact-hidden {
+    display: none;
+  }
+
+  .compact-inbox-back {
+    flex-shrink: 0;
+  }
+
+  .inbox {
     &__panel {
       position: relative;
     }

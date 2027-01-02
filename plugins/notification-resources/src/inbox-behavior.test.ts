@@ -171,6 +171,11 @@ function fixture (
     getLocation: () => ({ path: [...route.path] }),
     getCurrentLocation: () => route,
     navigate: jest.fn(),
+    resizeObserver: (element: HTMLElement, onResize: (element: HTMLElement) => void): { destroy: () => void } => {
+      Object.defineProperty(element, 'clientWidth', { value: 900 })
+      onResize(element)
+      return { destroy: jest.fn() }
+    },
     restoreLocation: jest.fn(),
     showPopup: async (_component: unknown, { action, ...text }: { action: () => Promise<void> }) => {
       confirmations.push(text)

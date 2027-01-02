@@ -21,7 +21,7 @@ import textEditor from '@hcengineering/text-editor'
 import { getEventPositionElement, SelectPopup, showPopup } from '@hcengineering/ui'
 import { type Editor, mergeAttributes, nodeInputRule } from '@tiptap/core'
 import { type Node, type ResolvedPos } from '@tiptap/pm/model'
-import { type EditorState, Plugin, PluginKey } from '@tiptap/pm/state'
+import { type EditorState, NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state'
 import {
   CursorSource,
   getToolbarCursor,
@@ -161,6 +161,37 @@ export const ImageExtension = ImageNode.extend<ImageOptions>({
       let destroyed = false
       let setBrokenImg: ReturnType<typeof setTimeout> | undefined
       container.append(imgElement)
+
+      imgElement.addEventListener('mousedown', (event) => {
+        if (
+          event.button !== 0 ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey ||
+          !view.editable ||
+          view.hasFocus() ||
+          view.dom.ownerDocument.defaultView?.matchMedia('(pointer: coarse)').matches !== true
+        ) {
+          return
+        }
+
+        const pos = typeof getPos === 'function' ? getPos() : undefined
+        if (
+          pos == null ||
+          pos < 0 ||
+          pos >= view.state.doc.content.size ||
+          view.state.doc.nodeAt(pos)?.type !== node.type
+        ) {
+          return
+        }
+
+        // Focusing the editor can move the tapped image before mouseup.
+        event.preventDefault()
+        view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)))
+        view.focus()
+      })
+
       const divAttributes = {
         class: 'text-editor-image-container',
         'data-type': this.name,

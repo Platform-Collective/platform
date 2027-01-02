@@ -39,6 +39,13 @@
     "WorkspaceIsArchived": "Çalışma alanı kullanılmadığı için arşivlendi. Geri yüklemek için lütfen bizimle iletişime geçin...",
     "WorkspaceIsMigrating": "Çalışma alanı güncelleniyor. Lütfen bekleyin...",
     "FailedToLoadWorkspaces": "Çalışma alanları yüklenemedi",
-    "NoWorkspacesFound": "Çalışma alanı bulunamadı"
+    "NoWorkspacesFound": "Çalışma alanı bulunamadı",
+    "Account": "Hesap",
+    "Applications": "Uygulamalar",
+    "Issues": "Görevler",
+    "MobileMore": "Daha fazla",
+    "Navigation": "Gezinme",
+    "SwitchWorkspace": "Çalışma alanını değiştir",
+    "Tabs": "Sekmeler"
   }
 }
