@@ -49,7 +49,7 @@ test.describe('Teamspace tests', () => {
     await documentsPage.divTeamspacesParent().hover()
     await documentsPage.buttonCreateTeamspace().click()
     const form = documentsPage.formNewTeamspace()
-    const field = form.locator('#teamspace-title')
+    const field = page.locator('#teamspace-title')
     const label = form.locator('.antiGrid-row').filter({ has: field }).locator('.antiGrid-row__header')
     await expect(label).toBeVisible()
 
