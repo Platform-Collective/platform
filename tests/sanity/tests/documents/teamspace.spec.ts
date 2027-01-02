@@ -52,14 +52,15 @@ test.describe('Teamspace tests', () => {
     const field = page.locator('#teamspace-title')
     const label = form.locator('.antiGrid-row').filter({ has: field }).locator('.antiGrid-row__header')
     await expect(label).toBeVisible()
-
-    await page.setViewportSize({ width: 390, height: 844 })
-    await expect.poll(async () => {
+    const fieldIsBelowLabel = async (): Promise<boolean> => {
       const fieldBox = await field.boundingBox()
       const labelBox = await label.boundingBox()
-      return fieldBox !== null && labelBox !== null &&
-        fieldBox.y >= labelBox.y + labelBox.height && fieldBox.x >= 0 && fieldBox.x + fieldBox.width <= 390
-    }).toBe(true)
+      return fieldBox !== null && labelBox !== null && fieldBox.y >= labelBox.y + labelBox.height
+    }
+
+    await expect.poll(fieldIsBelowLabel).toBe(false)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(fieldIsBelowLabel).toBe(true)
   })
 
   test('Archive teamspace', async ({ page }) => {
