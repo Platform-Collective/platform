@@ -271,22 +271,28 @@
 </div>
 
 <style lang="scss">
-  .antiPopup {
-    max-width: 100%;
-    max-height: calc(100dvh - 2rem);
-    overflow-y: auto;
-  }
+  @media (max-width: 768px) {
+    .antiPopup {
+      max-width: min(30rem, calc(100vw - 2rem));
+      max-height: calc(100dvh - 2rem);
+      overflow-y: auto;
+    }
 
-  @media (max-width: 600px) {
     .editor-footer {
-      flex-wrap: wrap;
+      flex-direction: column;
+      align-items: stretch;
       gap: 1rem;
     }
 
     .editor-properties {
+      display: flex;
       flex-wrap: wrap;
       min-width: 0;
-      width: 100%;
+
+      > :global(*) {
+        min-width: 0;
+        max-width: 100%;
+      }
     }
 
     .editor-actions {
