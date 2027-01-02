@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { TestData } from '../chat/types'
 import { SignUpData } from '../model/common-types'
 import { DocumentsPage } from '../model/documents/documents-page'
@@ -42,6 +42,25 @@ test.describe('Teamspace tests', () => {
     await documentsPage.checkTeamspaceNotExist(newTeamspace.title)
     await documentsPage.createNewTeamspace(newTeamspace)
     await documentsPage.checkTeamspaceExist(newTeamspace.title)
+  })
+
+  test('Stack teamspace fields on narrow screens', async ({ page }) => {
+    await leftSideMenuPage.clickDocuments()
+    await documentsPage.divTeamspacesParent().hover()
+    await documentsPage.buttonCreateTeamspace().click()
+    const form = documentsPage.formNewTeamspace()
+    const field = page.locator('#teamspace-title')
+    const label = form.locator('.antiGrid-row').filter({ has: field }).locator('.antiGrid-row__header')
+    await expect(label).toBeVisible()
+    const fieldIsBelowLabel = async (): Promise<boolean> => {
+      const fieldBox = await field.boundingBox()
+      const labelBox = await label.boundingBox()
+      return fieldBox !== null && labelBox !== null && fieldBox.y >= labelBox.y + labelBox.height
+    }
+
+    await expect.poll(fieldIsBelowLabel).toBe(false)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect.poll(fieldIsBelowLabel).toBe(true)
   })
 
   test('Archive teamspace', async ({ page }) => {

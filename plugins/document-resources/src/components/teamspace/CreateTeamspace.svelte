@@ -446,3 +446,31 @@
     {/each}
   </div>
 </Card>
+
+<style lang="scss">
+  @media (max-width: 36rem) {
+    .antiGrid-row {
+      align-items: flex-start;
+      flex-direction: column;
+
+      &__header {
+        width: auto;
+        padding-right: 0;
+      }
+
+      &__header.topAlign {
+        margin-top: 0;
+      }
+
+      .padding {
+        width: 100%;
+        padding: 0;
+      }
+
+      > :global(*) {
+        max-width: 100%;
+        min-width: 0;
+      }
+    }
+  }
+</style>

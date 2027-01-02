@@ -89,8 +89,8 @@
     display: flex;
     flex-direction: column;
     padding: 2rem 1.75rem 1.75rem;
-    width: 30rem;
-    max-width: 40rem;
+    box-sizing: border-box;
+    width: min(30rem, calc(100vw - 2rem));
     background: var(--theme-popup-color);
     border-radius: 0.5rem;
     -webkit-user-select: none;
